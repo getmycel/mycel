@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/doc-model", "crates/typst-world"]
+members = ["crates/doc-model", "crates/typst-world", "crates/engine-wasm"]
 
 [workspace.package]
 version = "0.0.1"
@@ -39,3 +39,9 @@ must_use_candidate = { level = "allow", priority = 11 }
 opt-level = "s"
 lto = true
 
+# WebAssembly builds: small download size matters more than peak speed.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+strip = "debuginfo"
+codegen-units = 1
