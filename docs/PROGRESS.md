@@ -107,7 +107,7 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
   atoms with no way to edit them. Add framework-free DOM node views in `packages/editor` (show the
   source; click/Enter opens a textarea; Escape/blur/Mod-Enter commits via attrs; empty inline deletes).
   Input rules: `$x$` → `mathInline`, `$$ ` on an empty line → `mathBlock`.
-- [ ] **B. Slash menu.** `/` in an empty paragraph opens a filterable list (headings, lists, task list,
+- [x] **B. Slash menu.** Done 2026-11-29 (`packages/editor/src/slash.ts`; image item still missing, needs an upload/URL flow). `/` in an empty paragraph opens a filterable list (headings, lists, task list,
   quote, code, math, raw Typst, image, divider). Own small ProseMirror plugin + Vue popup in `apps/web`
   (no `@tiptap/suggestion` dependency unless it becomes painful).
 - [ ] **C. Function-block arguments.** Node view header with editable `name`/`args` (`{ name, value }`,

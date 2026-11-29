@@ -5,6 +5,18 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-11-29
 
+### Editor UX B: slash menu
+- `SlashMenu` extension + `SLASH_ITEMS` (`packages/editor/src/slash.ts`), framework-free: the plugin
+  tracks `/query` in an empty paragraph (cursor at end, ≤ 30 chars), filters (all words must match label,
+  id or keywords), handles ArrowUp/Down, Enter/Tab, Escape (dismissed until the text changes) and sets
+  combobox ARIA (`aria-expanded`, `aria-controls`, `aria-activedescendant`) on the editable.
+- Vue popup in `App.vue`, positioned with `coordsAtPos`. It must live **outside** the panes:
+  `contain: strict` makes the pane the containing block for `position: fixed` and clips it.
+- Math/Typst items insert an empty atom whose node view opens its editor immediately.
+- Bug fixed on the way: Enter after a labelled block copied `label` (and `id`) to the new block, so
+  Typst would see a duplicate label. Global attributes now use `keepOnSplit: false` for both.
+- No image item yet (needs an upload or URL flow).
+
 ### Editor UX A: editable math and raw Typst
 - `sourceNodeView` (`packages/editor/src/source-view.ts`): framework-free DOM node view for the four
   source atoms. Button shows the source (`$..$` for math); click or Enter on a selected atom opens an
