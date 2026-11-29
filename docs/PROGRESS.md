@@ -12,7 +12,7 @@ Milestone 0 (spikes):
 |---|---|---|
 | (a) Typst compile with our World, virtual `@mycel/sdk`, async fetch → recompile | ✅ done (native **and WASM in a Web Worker**) | `crates/typst-world`, `crates/engine-wasm`, `packages/engine`, `apps/web`. The browser demo recompiles in about 5–8 ms after an edit. |
 | (b) Tiptap ↔ `.typ` round trip | ✅ done | `crates/doc-model` (Rust) and `packages/editor` (Tiptap schema). Rendering stays identical for ~96% of sampled Universe templates. |
-| (c) Tauri 2 Android build runs the WASM worker | ⏳ not started | |
+| (c) Tauri 2 Android build runs the WASM worker | ✅ passed (uncommitted) | Emulator x86_64 debug APK: editor + preview, compile ≈3 s incl. Universe package |
 | (d) Linux WebKitGTK performance benchmark | ⏳ not started | |
 
 ### Done
@@ -86,6 +86,11 @@ Milestone 0 (spikes):
 - `*`/`_` only toggle strong/emph at word boundaries (lexer `in_word`). Mid-word marks need `#strong[..]`.
 - Balanced `[`/`]` in markup are text; an unbalanced `]` is an error.
 - The dev machine has about 2 GB of free RAM while building, so use `-j 6`. A release build of typst takes about 2 minutes.
+- **Memory:** OOM crashes the terminal (happened twice). Run the emulator headless inside a capped scope:
+  `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=2G --unit=mycel-emu ~/Android/Sdk/emulator/emulator -avd Medium_Phone -no-window -gpu swiftshader_indirect -memory 2048 -cores 2 -no-snapshot-save -no-audio -no-boot-anim`
+  (~5.3 GB idle, ~7.3 GB with the app; 4.5/6 GB caps were too low). Never build while it runs. The real Pixel 10a (arm64, adb wifi) needs `--target aarch64`.
+- mobile-mcp addresses the emulator by AVD name (`Medium_Phone`), not `emulator-5554`.
+- A first-boot LTE→Wi-Fi switch can fail the package fetch (`ERR_NETWORK_CHANGED`); relaunching the app fixes it.
 - TeX Gyre fonts used by some templates aren't embedded (only a warning, with a fallback). The planned font store will fix this.
 
 ### Known issues
@@ -95,7 +100,7 @@ Milestone 0 (spikes):
 - Multi-line arguments are reformatted onto one line.
 
 ## Next steps
-1. Spike (c): add a Tauri 2 shell (`apps/desktop-mobile`) wrapping `apps/web`, and build for Android.
+1. Commit spike (c): `apps/desktop-mobile/` (Tauri 2, id `eu.snoozyman.mycel`, Android project in `src-tauri/gen/android`), workspace member in `Cargo.toml`, and `apps/web` now fetching packages directly from Typst Universe (dev proxy removed; Universe sends CORS headers). Build: `bun run build` in `apps/web`, then `cargo tauri android build --debug --apk --target x86_64` in `apps/desktop-mobile` (cap jobs). Check that `gen/android` build outputs are gitignored. Optional: test on the Pixel 10a (aarch64).
 2. Spike (d): benchmark typing latency in a 5,000-block document under WebKitGTK (the Tauri webview) against Chromium, and native compile against WASM compile.
 3. Editor UX: a slash menu (template functions → function blocks), editing function-block args, inline editors for math and raw Typst, and click-to-block in the preview (span map + `jump_from_click`).
 4. Fix the known template issues above. Consider `wasm-opt` (binaryen isn't installed) to shrink the WASM.
