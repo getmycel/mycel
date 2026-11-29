@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/typst-world"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/getmycel/mycel"
+
+[workspace.dependencies]
+typst = "0.15.1"
+typst-syntax = "0.15.1"
+typst-svg = "0.15.1"
+typst-pdf = "0.15.1"
+typst-ide = "0.15.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+mycel-world = { path = "crates/typst-world" }
+
+# Lint policy follows the rust-best-practices guide (Apollo handbook), see AGENTS.md.
+[workspace.lints.rust]
+future_incompatible = { level = "warn", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = 10 }
+redundant_clone = { level = "deny", priority = 9 }
+pedantic = { level = "warn", priority = 3 }
+unwrap_used = { level = "deny", priority = 8 }
+expect_used = { level = "warn", priority = 8 }
+module_name_repetitions = { level = "allow", priority = 11 }
+must_use_candidate = { level = "allow", priority = 11 }
+
+[profile.release]
+opt-level = "s"
+lto = true
+
