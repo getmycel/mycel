@@ -1,0 +1,47 @@
+# Dev log
+
+Dated, append-only notes: what was tried, measured and learned in each session. Newest first.
+`PROGRESS.md` holds the current status and next steps; `PLAN.md` holds the design.
+
+## 2026-11-29
+
+### Editor UX A: editable math and raw Typst
+- `sourceNodeView` (`packages/editor/src/source-view.ts`): framework-free DOM node view for the four
+  source atoms. Button shows the source (`$..$` for math); click or Enter on a selected atom opens an
+  auto-growing textarea (`field-sizing: content`). Escape cancels; blur, Mod-Enter (and Enter for inline)
+  commit, IME-safe (`isComposing`/`keyCode 229`). Committing an empty inline atom deletes it.
+- Input rules: `$a^2$` → `mathInline` (custom `InputRule`: Tiptap's `nodeInputRule` replaces only the
+  capture group and would leave the `$` delimiters), `$$ ` on an empty line → `mathBlock`.
+- Smoke test covers the inline rule, click-to-edit and Ctrl+Enter on display math. `$$ ` and raw Typst
+  editing are only checked by hand/typecheck so far.
+
+### Spike (c): Tauri 2 on Android
+- `apps/desktop-mobile` wraps `apps/web`; debug APK (x86_64, 69 MB) runs in the `Medium_Phone` emulator.
+- The editor and the WASM engine work in the Android WebView: the sample (IEEE template from Typst
+  Universe, math, plugin card) compiles in ≈3 s.
+- Typst packages are now fetched straight from Typst Universe (it sends CORS headers); the Vite proxy is gone.
+- The first session crashed (OOM) running the emulator next to everything else. The emulator now runs
+  headless in an 8 GB systemd scope; see the memory gotcha in `PROGRESS.md`.
+
+### Spike (d): typing latency and compile speed
+Bench mode: open the demo with `?bench=N` (`apps/web/src/bench.ts`). It generates N blocks, times the
+compile, then types 200 characters via `execCommand("insertText")` (60 ms apart) and times each one until
+the next paint. Results are appended to `apps/web/bench-results.jsonl` by a dev-only Vite middleware.
+Chromium: `bun e2e/bench.ts 5000` (optional `STYLE=<css>` injects CSS). WebKitGTK: in `apps/desktop-mobile`,
+`cargo tauri dev --config '{"build":{"devUrl":"http://localhost:5174/?bench=5000","beforeDevCommand":""}}'`.
+
+| 5,000 blocks (411 KB .typ) | Chromium 158 (headless) | WebKitGTK 2.54 (Tauri) |
+|---|---|---|
+| Keystroke p50 / p95, before fix | 78 / 129 ms | not measured |
+| Keystroke p50 / p95, with `contain: strict` | 23 / 26 ms (frame-pacing floor; 100 blocks also 23) | 7 / 19 ms, one 2.4 s stall |
+| JS work per keystroke p50 | 2.7 ms | 2 ms |
+| WASM compile cold / warm | 815 / 497 ms | 796 / 547 ms |
+| `getJSON` + `structuredClone` per render | 15 + 13 ms | ≈1 ms timer resolution |
+
+Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is roughly 2× slower.
+- **Cause of the slow typing:** each keystroke re-laid out the preview pane (hundreds of SVG pages).
+  `contain: strict` on `.editor-pane`/`.preview-pane` fixes it; `content-visibility` on blocks doesn't help.
+- **Open:** the single 2.4 s stall in WebKitGTK is unexplained (GC? the render landing?). Investigate
+  before trusting WebKitGTK p99. Compiles of ~0.5 s at this size argue for incremental/partial rendering
+  later. The Tauri desktop debug build peaks at ~6 GB, so run it in a capped scope.
+
