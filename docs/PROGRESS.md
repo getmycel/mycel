@@ -110,7 +110,7 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
 - [x] **B. Slash menu.** Done 2026-11-29 (`packages/editor/src/slash.ts`; image item still missing, needs an upload/URL flow). `/` in an empty paragraph opens a filterable list (headings, lists, task list,
   quote, code, math, raw Typst, image, divider). Own small ProseMirror plugin + Vue popup in `apps/web`
   (no `@tiptap/suggestion` dependency unless it becomes painful).
-- [ ] **C. Function-block arguments.** Node view header with editable `name`/`args` (`{ name, value }`,
+- [x] **C. Function-block arguments.** Done 2026-11-29 (`packages/editor/src/function-view.ts`). Still open: list the template's *exported* functions (needs engine introspection); for now the slash menu offers a generic call plus functions already used in the document. Node view header with editable `name`/`args` (`{ name, value }`,
   value is Typst code). Then template functions (from the imported template) in the slash menu.
 - [ ] **D. Click-to-block in the preview.** Span map from the Typst compile + `jump_from_click` in the
   engine; scroll/select the block in the editor. Biggest part (Rust + WASM API + UI).

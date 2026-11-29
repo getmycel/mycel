@@ -5,6 +5,17 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-11-29
 
+### Editor UX C: function-block arguments
+- `functionNodeView` (`packages/editor/src/function-view.ts`): header button shows the call
+  (`#figure(caption: [A])`, `formatCall`); click opens a form (function name, argument rows with
+  name/value/remove, Add/Cancel/Done). Native validation: name `pattern` (dotted Typst identifier),
+  value `required`; Enter submits via implicit form submission (IME-safe natively), Escape cancels.
+  `contentDOM` is the editable body; `ignoreMutation` ignores everything outside it.
+- Slash menu: "Function call" (empty name → form opens at once) plus `#name` items for functions already
+  used in the document (scanned only while the menu is open, max 20).
+- UX fix: committing a block source atom (math, raw Typst) now moves the caret into an empty paragraph
+  below (reused or created). Before, the atom stayed selected and the next Enter reopened its editor.
+
 ### Editor UX B: slash menu
 - `SlashMenu` extension + `SLASH_ITEMS` (`packages/editor/src/slash.ts`), framework-free: the plugin
   tracks `/query` in an empty paragraph (cursor at end, ≤ 30 chars), filters (all words must match label,
