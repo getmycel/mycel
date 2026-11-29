@@ -13,7 +13,7 @@ Milestone 0 (spikes):
 | (a) Typst compile with our World, virtual `@mycel/sdk`, async fetch → recompile | ✅ done (native **and WASM in a Web Worker**) | `crates/typst-world`, `crates/engine-wasm`, `packages/engine`, `apps/web`. The browser demo recompiles in about 5–8 ms after an edit. |
 | (b) Tiptap ↔ `.typ` round trip | ✅ done | `crates/doc-model` (Rust) and `packages/editor` (Tiptap schema). Rendering stays identical for ~96% of sampled Universe templates. |
 | (c) Tauri 2 Android build runs the WASM worker | ✅ passed (uncommitted) | Emulator x86_64 debug APK: editor + preview, compile ≈3 s incl. Universe package |
-| (d) Linux WebKitGTK performance benchmark | ⏳ not started | |
+| (d) Typing latency at 5,000 blocks, WebKitGTK vs Chromium; native vs WASM compile | ✅ passed (uncommitted) | See "Spike (d) results" |
 
 ### Done
 - The repo was renamed from `wip-name-1` to `mycel`, with git initialized and the remote set to `git@github.com:getmycel/mycel.git`.
@@ -81,6 +81,28 @@ Milestone 0 (spikes):
 - Tiptap's `setContent` doesn't set document attributes. Set the `template` attribute with `tr.setDocAttribute`.
 - The web app pins TypeScript ~5.9: `vue-tsc` doesn't support TypeScript 7 (the native compiler) yet.
 
+### Spike (d) results (2026-11-29)
+Bench mode: open the demo with `?bench=N` (`apps/web/src/bench.ts`). It generates N blocks, times the
+compile, then types 200 characters via `execCommand("insertText")` (60 ms apart) and times each one until
+the next paint. Results are appended to `apps/web/bench-results.jsonl` by a dev-only Vite middleware.
+Chromium: `bun e2e/bench.ts 5000` (optional `STYLE=<css>` injects CSS). WebKitGTK: in `apps/desktop-mobile`,
+`cargo tauri dev --config '{"build":{"devUrl":"http://localhost:5174/?bench=5000","beforeDevCommand":""}}'`.
+
+| 5,000 blocks (411 KB .typ) | Chromium 158 (headless) | WebKitGTK 2.54 (Tauri) |
+|---|---|---|
+| Keystroke p50 / p95, before fix | 78 / 129 ms | not measured |
+| Keystroke p50 / p95, with `contain: strict` | 23 / 26 ms (frame-pacing floor; 100 blocks also 23) | 7 / 19 ms, one 2.4 s stall |
+| JS work per keystroke p50 | 2.7 ms | 2 ms |
+| WASM compile cold / warm | 815 / 497 ms | 796 / 547 ms |
+| `getJSON` + `structuredClone` per render | 15 + 13 ms | ≈1 ms timer resolution |
+
+Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is roughly 2× slower.
+- **Cause of the slow typing:** each keystroke re-laid out the preview pane (hundreds of SVG pages).
+  `contain: strict` on `.editor-pane`/`.preview-pane` fixes it; `content-visibility` on blocks doesn't help.
+- **Open:** the single 2.4 s stall in WebKitGTK is unexplained (GC? the render landing?). Investigate
+  before trusting WebKitGTK p99. Compiles of ~0.5 s at this size argue for incremental/partial rendering
+  later. The Tauri desktop debug build peaks at ~6 GB, so run it in a capped scope.
+
 ### Gotchas
 - In Typst markup, a method chain inside `#let` does **not** continue onto the next line. Wrap it in `{}`.
 - `*`/`_` only toggle strong/emph at word boundaries (lexer `in_word`). Mid-word marks need `#strong[..]`.
@@ -100,10 +122,9 @@ Milestone 0 (spikes):
 - Multi-line arguments are reformatted onto one line.
 
 ## Next steps
-1. Commit spike (c): `apps/desktop-mobile/` (Tauri 2, id `eu.snoozyman.mycel`, Android project in `src-tauri/gen/android`), workspace member in `Cargo.toml`, and `apps/web` now fetching packages directly from Typst Universe (dev proxy removed; Universe sends CORS headers). Build: `bun run build` in `apps/web`, then `cargo tauri android build --debug --apk --target x86_64` in `apps/desktop-mobile` (cap jobs). Check that `gen/android` build outputs are gitignored. Optional: test on the Pixel 10a (aarch64).
-2. Spike (d): benchmark typing latency in a 5,000-block document under WebKitGTK (the Tauri webview) against Chromium, and native compile against WASM compile.
-3. Editor UX: a slash menu (template functions → function blocks), editing function-block args, inline editors for math and raw Typst, and click-to-block in the preview (span map + `jump_from_click`).
-4. Fix the known template issues above. Consider `wasm-opt` (binaryen isn't installed) to shrink the WASM.
+1. Commit spike (d): bench mode (`apps/web/src/bench.ts`, `e2e/bench.ts`, Vite sink), the `contain: strict` fix, and Vite pinned to port 5174 (`strictPort`, matching Tauri `devUrl`). Then look into the WebKitGTK 2.4 s stall.
+2. Editor UX: a slash menu (template functions → function blocks), editing function-block args, inline editors for math and raw Typst, and click-to-block in the preview (span map + `jump_from_click`).
+3. Fix the known template issues above. Consider `wasm-opt` (binaryen isn't installed) to shrink the WASM.
 
 ### Web guidance applied (modern-web-guidance skill)
 - `dark-mode`: `light-dark()` tokens with a `prefers-color-scheme` fallback, plus `accent-color` and `scrollbar-color`.
