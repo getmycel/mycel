@@ -85,3 +85,18 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - Collaboration with `yrs` and remote cursors.
   - Mobile and web targets.
   - Large-document latency.
+
+### Click-to-block in the preview (next step D)
+- **Flow:** a click on an SVG page is converted to points (`viewBox` units) and sent to the worker.
+  1. `Engine::jump_from_click` uses `typst_ide::jump_from_click` on the last good document.
+  2. A `/doc.typ` offset goes through `blockAt` with that render's spans.
+  3. The editor selects the block (caret at its start; node selection for atoms), smooth-scrolls it to the centre, then flashes it with a decoration.
+- **Not jumps to a block:**
+  - Clicks on template output (the title from `charged-ieee`) land in the package, so they don't jump.
+  - Links open in a new tab, and internal links scroll the preview.
+- **WASM size:** 25.4 MB raw, 6.3 MB brotli. `typst-ide` added ~1 MB raw.
+- **Tests:**
+  - 6 Rust tests (`crates/typst-world/tests/jump.rs`) and 3 engine tests, including one through WASM.
+  - 5 editor tests (`reveal.test.ts`).
+  - A smoke step clicks glyphs until one reveals a block (it reveals "Introduction") and saves `web-jump.png`.
+- **Found:** `mycel-app` isn't clippy-clean on Rust 1.99. The errors are pre-existing and noted in PROGRESS.
