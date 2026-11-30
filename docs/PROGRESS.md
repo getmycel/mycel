@@ -264,7 +264,7 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
   - **Later (decided 2026-11-30):** pasting Typst source as blocks belongs in step 4; a real "Open" that saves back to the file on disk (native dialog, `.typ` file association) in step 6.
   - **Tests:** store/editor/web unit tests; smoke steps for importing a folder, paste, drop, slash Image, zip export, reload, re-importing the exported zip, and dropping files on the sidebar; the self-test has an "image file" step (native engine too, not run natively yet).
   - **Not done:**
-    - Assets are never garbage-collected (deleting a page keeps its bytes).
+    - ~~Assets are never garbage-collected~~: done in 5b.
     - No UI for an image's alt text or width.
     - A pasted remote `<img>` without a file keeps its URL, which Typst can't load.
     - Importing a lone `.typ` that uses images finds none; pick its images with it, or import its folder or zip.
@@ -292,6 +292,16 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - Following the caret skips edits; after typing, the preview catches up on the next caret move.
     - The marker sits at the start of the text run (`find_in_frame` matches the whole text leaf), not at the exact character.
     - The native self-test wasn't run (new Tauri command `engine_jump_from_cursor`); WebKitGTK untested.
+- [x] **5b. Page files view and asset cleanup.** Done 2026-11-30 (asked for: deleting an image block left its file with the page, and asset bytes were never deleted).
+  - **Engine:** `MycelWorld` records the project files a compile reads (`take_read_files`). `CompileOutput.files_read` lists them as sorted absolute paths, with `/main.typ` left out. The list is complete after incremental compiles, because comemo re-checks cached dependencies through the `World`. The host sends them as `filesRead` (relative paths, without `/doc.typ`), and `useEngineClient.filesRead` keeps the last settled ok compile's set, or `null` while the document has errors.
+  - **View:** "Files…" in the page menu (`PageFilesDialog.vue`) lists each file with its path, a thumbnail for images, its size and whether it's used ("Used", "Not used", or "Unknown" while there are errors). Each file can be downloaded or deleted. "Add files…" stores files under `assets/` (`usePageFiles.addUploads`), and "Remove unused (N)" deletes the files the document doesn't read. Deleting asks first, and says so when the document still uses the file. Files are never deleted automatically when a block goes, because undo would bring back an image without its file.
+  - **Store:** `AssetStore` gains `delete` and `keys`. The index document's `assetRefs` map (page id → asset keys) is kept current by `openPage` and dropped by `remove`. `Workspace.collectAssets(assets, keep)` deletes bytes no page refers to, after loading once any page that has no entry yet (pages saved before 5b). `usePageFiles.collect` runs collections one at a time and keeps keys that are being stored. It runs after files are removed and after a page is deleted.
+  - **Tests:** Rust `tests/files.rs` (files read, including after an edit), store collection tests, the engine's `filesRead`, and a smoke step (used → delete the image block → not used → remove unused).
+  - **Not done:**
+    - Deleted files can't be brought back. Undo doesn't cover the `files` map.
+    - Files can't be renamed.
+    - Typst code that refers to a deleted file just shows the compile error.
+    - Two tabs could race: one tab collects while another is storing a file. There is no cross-tab lock.
 - [ ] **6. Desktop finish.** Native save dialogs, menus, the window title, `.typ` file association, and SQLite storage.
 
 Later:

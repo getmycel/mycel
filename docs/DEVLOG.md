@@ -275,3 +275,13 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - `focusgroup` needs a behaviour token (`toolbar`), not `horizontal`; Chromium logs an error otherwise (the smoke test fails on console errors).
 - Checked: clippy, `cargo test --workspace`, `bun run test`, web typecheck, full `bun run smoke` (new steps: Ctrl+Alt+P marker, zoom in and Ctrl+0), and the self-test in Chromium (WASM): "jump from cursor" (block 1 → page 1) and "unchanged pages are not resent" (1 page reused). Not checked: the native self-test and WebKitGTK. No timing yet for long documents; the 5,000-block benchmark is the place to measure it.
 
+
+### Page files view and asset cleanup (polish step 5b), 2026-11-30
+
+- Asked for: deleting an image block left its file in the page's `files` map (still sent to the engine and put in exports), and asset bytes were never deleted, not even with their page.
+- "Used" means "read by the last successful compile". Options weighed: scanning blocks for image nodes (misses `#image` in raw Typst, a template's `#bibliography`, `#include`d chapters), searching the serialized source for the path string (misses computed paths) and asking the engine. Chosen: the engine. `MycelWorld` records project files `source()`/`file()` serve; `CompileOutput.files_read` returns them.
+- Checked first: comemo validates a cached result by calling the tracked `World` methods again, so a compile reports every file it depends on, not only the files whose results weren't cached (Rust test `compile_should_report_files_read_by_cached_results_after_an_edit`).
+- Files are never deleted automatically when a block goes: undo would bring back an image without its file. Deletion happens in the Files dialog, with a confirmation that says when the document still uses the file.
+- Reference tracking: the index document keeps `assetRefs` (page id → asset keys). `Workspace.openPage` writes the page's entry and keeps it current while the page is open, and `remove` drops it. `collectAssets` loads any page without an entry once (pages saved before this change), so their bytes are never deleted by mistake. Keys stored but not yet put in a page's map (`usePageFiles`' `storing` set) are kept. Collections run one at a time.
+- Collection runs after files are removed in the dialog and after a page or folder is deleted.
+- Checked: clippy, `cargo test -p mycel-world`, `bun run test` (store +4 collection tests, engine +1 `filesRead`), web typecheck, full `bun run smoke` (new step: pic.png "Used" → delete the image block → "Not used" → "Remove unused" → no files; screenshot `web-files.png`). Not checked: the native self-test (no new Tauri command; `files_read` travels in `CompileOutput`) and WebKitGTK.
