@@ -81,6 +81,7 @@ Milestone 0 (spikes):
   - `+ ` → numbered list.
   - Text typed *without* the shortcut stays literal, and the export escapes it (`\==`). That's intended.
 - Tiptap's `setContent` doesn't set document attributes. Set the `template` attribute with `tr.setDocAttribute`.
+- `cargo tauri dev` builds debug, where Typst is ~10× slower (7.4 s vs 0.58 s cold at 5,000 blocks). Benchmark the native engine with `cargo tauri dev --release`.
 - Keep values that go back into the ProseMirror doc (such as the `template` attribute) in `shallowRef`. A deep `ref` wraps them in proxies, and the next render's `postMessage` then throws `DataCloneError`.
 - The web app pins TypeScript ~5.9: `vue-tsc` doesn't support TypeScript 7 (the native compiler) yet.
 
@@ -150,7 +151,12 @@ Milestone 1 (local single-user editor), in this order:
   - After a reload the sample compiles in ~25 ms with no Universe requests (smoke test).
   - The default fonts come from the app's server and rely on the HTTP cache.
 - [ ] **Font store.** Fetch fonts that templates name but we don't ship, such as TeX Gyre, and cache them like packages.
-- [ ] **Native compile on Tauri desktop**, behind the same TS `Engine` interface.
+- [x] **Native compile on Tauri desktop.** Done 2026-11-30.
+  - **Interface:** `EngineCore` (`@mycel/engine`) is the async engine interface. `wasmCore()` runs in the worker; `nativeCore()` (`apps/web/src/native-host.ts`) calls the Tauri commands in `apps/desktop-mobile/src-tauri/src/engine.rs`.
+  - **Host:** the message handling lives in `apps/web/src/engine-host.ts`, shared by the worker and the desktop main thread. `connect.ts` picks native on Tauri desktop; Android and iOS keep WASM. `?engine=wasm` forces the worker.
+  - **IPC:** bytes travel as raw IPC bodies with percent-encoded headers. Commands run in `spawn_blocking`.
+  - **Speed:** at 5,000 blocks in WebKitGTK, a release build compiles cold in 576 ms native vs 809 ms WASM, and warm in 459 vs 533 ms.
+  - **Untested:** whether the `<a download>` PDF save works inside WebKitGTK.
 
 Later:
 - WebKitGTK: one 2.4 s keystroke stall in spike (d), unexplained (GC? the render landing?).

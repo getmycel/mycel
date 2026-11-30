@@ -123,3 +123,18 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Universe index:** 5,305 package versions, 2,594 with `[template]`, 921 distinct template packages. It sends CORS headers, and thumbnails too (`max-age` 90 days).
 - **Starters:** the gallery smoke step picks `basic-resume`, whose starter needs `scienceicons`. Both come through the request loop, and the result compiles.
 - **WASM size:** 25.6 MB raw, 6.4 MB brotli. The toml dependency added ~0.2 MB raw.
+
+### Native engine on Tauri desktop (Milestone 1)
+- **Same interface, two cores:** `MycelEngine` (the fetch and request loop) is now async over an `EngineCore`. The worker's message handling moved to `engine-host.ts`. In the desktop app it runs on the main thread with `nativeCore()`, whose calls are Tauri commands running in `spawn_blocking` on one `Mutex<Engine>`.
+- **Bench, 5,000 blocks, WebKitGTK 2.54, same release app, `?bench=5000` with and without `&engine=wasm`:**
+
+  | | WASM worker | Native |
+  |---|---|---|
+  | Compile, cold | 809 ms | 576 ms |
+  | Compile, warm | 533 ms | 459 ms |
+  | Cold round trip (serialize + compile + IPC) | 1,504 ms | 1,317 ms |
+  | Keystroke p50 / p95 / max | 7 / 19 / 23 ms | 7 / 18 / 21 ms |
+
+  The gain is smaller than spike (d)'s 2× (process, fonts and PDF) because the timings include rendering hundreds of pages to SVG and shipping them back as JSON.
+- **Debug builds:** `cargo tauri dev` without `--release` compiled cold in 7.4 s and warm in 4.2 s.
+- **2.4 s stall:** the stall from spike (d) didn't show up in either release run. It did appear once in the debug native run (2,453 ms), so it isn't specific to WASM.

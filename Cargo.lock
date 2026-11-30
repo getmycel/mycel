@@ -2942,6 +2942,8 @@ name = "mycel-app"
 version = "0.0.1"
 dependencies = [
  "log",
+ "mycel-doc-model",
+ "mycel-world",
  "serde",
  "serde_json",
  "tauri",
