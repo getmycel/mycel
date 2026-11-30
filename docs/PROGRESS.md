@@ -81,6 +81,7 @@ Milestone 0 (spikes):
   - `+ ` → numbered list.
   - Text typed *without* the shortcut stays literal, and the export escapes it (`\==`). That's intended.
 - Tiptap's `setContent` doesn't set document attributes. Set the `template` attribute with `tr.setDocAttribute`.
+- Keep values that go back into the ProseMirror doc (such as the `template` attribute) in `shallowRef`. A deep `ref` wraps them in proxies, and the next render's `postMessage` then throws `DataCloneError`.
 - The web app pins TypeScript ~5.9: `vue-tsc` doesn't support TypeScript 7 (the native compiler) yet.
 
 Measurements and session notes live in `docs/DEVLOG.md`.
@@ -115,7 +116,7 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
 - [x] **B. Slash menu.** Done 2026-11-29 (`packages/editor/src/slash.ts`; image item still missing, needs an upload/URL flow). `/` in an empty paragraph opens a filterable list (headings, lists, task list,
   quote, code, math, raw Typst, image, divider). Own small ProseMirror plugin + Vue popup in `apps/web`
   (no `@tiptap/suggestion` dependency unless it becomes painful).
-- [x] **C. Function-block arguments.** Done 2026-11-29 (`packages/editor/src/function-view.ts`). Still open: list the template's *exported* functions (needs engine introspection); for now the slash menu offers a generic call plus functions already used in the document. Node view header with editable `name`/`args` (`{ name, value }`,
+- [x] **C. Function-block arguments.** Done 2026-11-29 (`packages/editor/src/function-view.ts`). The template's exported functions are in the slash menu since 2026-11-30 (Milestone 1 below). Node view header with editable `name`/`args` (`{ name, value }`,
   value is Typst code). Then template functions (from the imported template) in the slash menu.
 - [x] **D. Click-to-block in the preview.** Done 2026-11-30.
   - **Engine:** `Engine::jump_from_click` uses `typst-ide`, via `impl IdeWorld for MycelWorld`. It is exposed as `jumpFromClick` in WASM.
@@ -125,6 +126,18 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
   - **Still open:**
     - The caret lands at the block's *start*, not at the clicked character.
     - There is no editor → preview direction (`jump_from_cursor`).
+
+Milestone 1 (local single-user editor), in this order:
+- [x] **Template functions in the slash menu.** Done 2026-11-30.
+  - **Engine:** `Engine::package_functions(spec)` (`crates/typst-world/src/inspect.rs`) lists the package's exported functions. Each comes with its parameters (kind, default as source text) and `///` docs.
+  - **Loading:** a missing package returns requests, like `compile`. `MycelEngine.packageFunctions` fetches and retries.
+  - **Slash menu:** `templateFunctionItem` inserts a call and adds the name to the template's import `items`.
+  - Try it with `cargo run -p mycel-world --release --example inspect -- @preview/touying:0.6.1`.
+- [ ] **Template options form.** Generated from the template function's signature.
+- [ ] **Template gallery.** Built from each package's `[template]` in `typst.toml`, with thumbnails. "New from template" imports the starter.
+- [ ] **Package and font caching** (Cache API or IndexedDB). The first compile refetches everything, and TeX Gyre fonts are missing.
+- [ ] **PDF export button.** The engine already exports PDF.
+- [ ] **Native compile on Tauri desktop**, behind the same TS `Engine` interface.
 
 Later:
 - WebKitGTK: one 2.4 s keystroke stall in spike (d), unexplained (GC? the render landing?).
