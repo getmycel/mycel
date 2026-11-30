@@ -162,3 +162,8 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - `textarea.select()` doesn't move focus in Chromium; call `focus()` first.
   - Tiptap's `commands.focus()` waits a frame, so keys typed right after Enter in the title still landed in the title ("Meeting notesAgenda"). Now `view.focus()` and `setTextSelection` run synchronously.
   - Headless Chromium reports `hover: none`, so the row actions always show in its screenshots, as intended for touch.
+- **Highlight fix:** the open page was highlighted in Starred, Recent and the tree at once (reported with a screenshot). Only the tree row marks it now, across the whole row.
+- **Drag and drop:** pointer events with pointer capture, per the drag-and-drop guide, rather than HTML5 DnD.
+  - The drop spot comes from the visible rows' rectangles.
+  - Nothing reorders mid-drag; a `position: fixed` `::before` line on the list marks the gap.
+  - **Bug found by the smoke test:** after a drop, the row re-renders, no click follows `pointerup`, and the "swallow the drag's click" flag ate the next real click (the "⋯" trigger). The flag now lives for one task. An escaped drag keeps tracking its pointer until release, so letting go can't open the page.

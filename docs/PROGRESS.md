@@ -191,8 +191,12 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - It collapses with Ctrl+\\.
   - **Header:** breadcrumbs, the view modes and a "⋯" page menu (Template options, Export PDF, star, Delete). It's a popover menu per the menu guide (`ActionMenu.vue`), with focusgroup and anchor-positioning fallbacks.
   - **Document:** the title is a large heading at the top of a 46rem column. Enter or ArrowDown moves into the content.
+  - **Moving tree items:**
+    - Drag with mouse or pen. The top or bottom quarter of a row means before or after; the middle means inside. The "Pages" heading means the top level.
+    - A fixed marker line or an "inside" outline shows the spot; Esc cancels, and the sidebar scrolls near its edges.
+    - The "⋯" menu's Move up, Move down and Move out of parent are the non-drag alternative (WCAG 2.5.7), and the touch path.
+    - The status region announces the new position.
   - **Not done yet:**
-    - Drag-to-reorder: `Workspace.move` exists, but there's no UI.
     - Search.
     - Page icons.
     - The menu's keyboard fallback (no native focusgroup, e.g. WebKitGTK and Firefox) is untested.
