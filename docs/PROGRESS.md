@@ -12,8 +12,8 @@ Milestone 0 (spikes):
 |---|---|---|
 | (a) Typst compile with our World, virtual `@mycel/sdk`, async fetch → recompile | ✅ done (native **and WASM in a Web Worker**) | `crates/typst-world`, `crates/engine-wasm`, `packages/engine`, `apps/web`. The browser demo recompiles in about 5–8 ms after an edit. |
 | (b) Tiptap ↔ `.typ` round trip | ✅ done | `crates/doc-model` (Rust) and `packages/editor` (Tiptap schema). Rendering stays identical for ~96% of sampled Universe templates. |
-| (c) Tauri 2 Android build runs the WASM worker | ✅ passed (uncommitted) | Emulator x86_64 debug APK: editor + preview, compile ≈3 s incl. Universe package |
-| (d) Typing latency at 5,000 blocks, WebKitGTK vs Chromium; native vs WASM compile | ✅ passed (uncommitted) | See `docs/DEVLOG.md` |
+| (c) Tauri 2 Android build runs the WASM worker | ✅ passed | Emulator x86_64 debug APK: editor + preview, compile ≈3 s incl. Universe package |
+| (d) Typing latency at 5,000 blocks, WebKitGTK vs Chromium; native vs WASM compile | ✅ passed | See `docs/DEVLOG.md` |
 
 ### Done
 - The repo was renamed from `wip-name-1` to `mycel`, with git initialized and the remote set to `git@github.com:getmycel/mycel.git`.
