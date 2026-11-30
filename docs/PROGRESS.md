@@ -56,7 +56,9 @@ Milestone 0 (spikes):
   - The preview wrapper `main.typ` adds `show "[ ]"/"[x]"` checkbox rules and includes `/doc.typ`, so the exported `.typ` stays clean.
   - Run `bun run dev`, then `bun run smoke` (puppeteer-core with `/usr/bin/chromium`: waits for the compile, types, checks the recompile, takes screenshots).
   - Measured: first compile about 1.1–1.6 s, including the template download and the GitHub request; after an edit, 5–8 ms.
-- `docs/options/`: evaluated technology options (Slint and GPUI not adopted, see `slint.md`).
+- `docs/options/`: evaluated technology options.
+  - Slint and GPUI were not adopted (see `slint.md`).
+  - Native Shell (NSH) is a serious candidate after a working spike, but not adopted (see `nsh.md`).
 
 ### Decisions made during implementation
 - Resource keys are the **hex-encoded JSON descriptor**, so each key is one valid Typst path segment. The paths are `/r/<kind>/<hex>` and `/r/<kind>-body/<hex>`.

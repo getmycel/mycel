@@ -5,6 +5,7 @@ Technology options that were investigated, with the outcome. Check here before r
 | Option | Area | Outcome | Doc |
 |---|---|---|---|
 | Slint | Desktop/mobile UI | Not adopted for the main app (no rich-text editing, canvas-only web). Possible later for a companion app. | [slint.md](slint.md) |
+| Native Shell (NSH) | Desktop/mobile UI | Not adopted yet, but a serious candidate. Its native `RichEditor` is ProseMirror-style with Tiptap extensions, and a spike rendered our model through Typst natively. The UI would need a rewrite, and custom nodes and collaboration are untested. It is pre-1.0. | [nsh.md](nsh.md) |
 | GPUI (Zed) | Desktop UI | Not adopted: desktop-only (a second UI next to web/mobile), no rich-text or block editor, tier-3 plugins couldn't run, unstable API. Possible later for a narrow native tool. | (decided in planning, 2026-11-29) |
 | Electron / Capacitor | Shells | Fallback only: switch the desktop shell to Electron if spike (d) shows WebKitGTK is too slow. | `../PLAN.md` |
 | Loro | CRDT | Fallback if moving pages in the tree is painful with Yjs. | `../PLAN.md` |

@@ -68,3 +68,20 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   before trusting WebKitGTK p99. Compiles of ~0.5 s at this size argue for incremental/partial rendering
   later. The Tauri desktop debug build peaks at ~6 GB, so run it in a capped scope.
 
+
+## 2026-11-30
+
+### Native Shell (NSH) evaluation and spike
+- **What:** evaluated NSH 0.7.2 (nsh.dev, Longbridge, Apache-2.0) as an alternative shell. Details are in `options/nsh.md`.
+- **Spike:** in `.spikes/nshtest/` (git-excluded). A native `RichEditor` with `StarterKit` feeds an nshm crate that calls `mycel-doc-model::to_typst` and `mycel-world::Engine::compile`. The SVG pages show in `<Image>` via data URLs.
+- **Result:** it worked headless (`nsh test`) and in the GTK window.
+  - StarterKit's JSON serialized unchanged.
+  - Timings (headless, small doc): compile + SVG 1–6 ms warm, round trip 3–10 ms.
+- **Build cost and gotchas:**
+  - Cold Rust builds take about 2.5 min each, and `target/` reached 8.5 GB (see `options/nsh.md`, "Build cost").
+  - Build outside tmpfs `/tmp`: it hit the quota.
+- **Untested:**
+  - Custom nodes and node views.
+  - Collaboration with `yrs` and remote cursors.
+  - Mobile and web targets.
+  - Large-document latency.
