@@ -146,7 +146,6 @@ Measurements and session notes live in `docs/DEVLOG.md`.
 ### Known issues
 
 - Default template (`apps/web/src/default-template.typ`, used when no template is chosen): keep its numbers in sync with the document CSS in `style.css`. Task lists drop their bullets only in Mycel's preview/PDF (`preview-checkboxes.typ`); exported `.typ` keeps portable `- [ ] text`.
-- `bun run smoke` fails at the page-tree step (`.tree-row:has(.tree-link[aria-current=page]) .add-child` not found); pre-existing as of 2026-11-30.
 
 - The Tailwind migration's vertical rhythm still differs from the pre-refactor screenshots; explicitly left as WIP for now (horizontal alignment is fixed).
 - 5 sampled templates still render differently after the round trip: `chribel`, `dialtone-fax`, `ransom`, `simple-academic-cv`, `ufscholar`.
