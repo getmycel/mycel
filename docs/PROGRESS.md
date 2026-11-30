@@ -249,7 +249,12 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - Search.
     - Page icons.
     - The menu's keyboard fallback (no native focusgroup, e.g. WebKitGTK and Firefox) is untested.
-- [ ] **2. Works offline.** A service worker for the app shell, WASM and fonts; cache the gallery catalog; clear offline states.
+- [x] **2. Works offline.** Done 2026-11-30. Test: `bun run offline` (production build, `vite preview`, then server stopped + offline).
+  - **Service worker** (`apps/web/src/sw.ts`, web production builds only; not in dev or Tauri): `serviceWorker()` in `vite.config.ts` emits it as `/sw.js` with the build's files, `index.html`, the default fonts, the font-store index and Inter as its precache list. Shell files are cache-first, navigations network-first with the cached `index.html` as fallback, other font-store files cached on first use. A new build makes a new `mycel-shell-<hash>` cache; no `skipWaiting`, so it takes over once old tabs close.
+  - **Catalog:** stale-while-revalidate in the engine host. The copy in the Cache API (`mycel-catalog-v1`) is posted at once (`refreshing`), then the network's. If the network fails, the final message is the copy with `savedAt`, and the gallery says it's the offline copy, retries on every open, and shows the letter placeholder for thumbnails that fail.
+  - **States:** an "Offline" badge in the header (visual only), with "Offline. Edits are saved on this device." / "Back online." announced. A missing package offline says so ("isn't downloaded on this device yet, and you're offline"). "New from template" makes its page only once the starter loads, so a failed one leaves no empty page.
+  - **Announcements:** one polite live region for the app (`useAnnouncer`, `.announcer` in `App.vue`). Errors, PDF export, tree moves and offline/online go there via `notify()`. The header's status line is no longer a live region, so "Compiled in N ms" isn't announced on every edit.
+  - **Not done:** no "update available, reload" prompt; thumbnails aren't cached (cross-origin images would be opaque responses). Font-store files cached on first use (`mycel-fonts-v1`) aren't versioned, and the package cache has no size limit.
 - [ ] **3. Files and images.** Open a `.typ` file or folder, export `.typ`, paste or drop images as local assets, and an "Image" slash item.
 - [ ] **4. Editing polish.** A formatting bubble menu, link editing, diagnostics on blocks, and shortcut help.
 - [ ] **5. Preview polish.** Zoom, editor → preview jump, and re-rendering only changed pages.
