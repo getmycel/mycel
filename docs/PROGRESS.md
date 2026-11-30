@@ -137,9 +137,9 @@ Milestone 1 (local single-user editor), in this order:
   - A native modal `<dialog>` with one field per named parameter of the template function. The default shows as help text.
   - Saving rewrites `.with(..)` and keeps positional args and unknown names.
   - Values are Typst code. Mini rich-text fields for content params are still open.
+- [x] **PDF export button.** Done 2026-11-30. The worker transfers `engine.pdf()` bytes and the app downloads them as `document.pdf`. Untested inside the Tauri webview, which may need a native save dialog.
 - [ ] **Template gallery.** Built from each package's `[template]` in `typst.toml`, with thumbnails. "New from template" imports the starter.
 - [ ] **Package and font caching** (Cache API or IndexedDB). The first compile refetches everything, and TeX Gyre fonts are missing.
-- [ ] **PDF export button.** The engine already exports PDF.
 - [ ] **Native compile on Tauri desktop**, behind the same TS `Engine` interface.
 
 Later:
