@@ -65,10 +65,12 @@ Milestone 0 (spikes):
   - The editor sits next to the live SVG preview, with Edit, Split and Preview modes.
   - The engine runs in a module worker. Compiles are debounced (120 ms), and stale results are dropped by sequence number.
   - Universe packages go through the Vite dev proxy at `/universe`.
-  - The preview wrapper `main.typ` adds `show "[ ]"/"[x]"` checkbox rules and includes `/doc.typ`, so the exported `.typ` stays clean.
+  - The preview wrapper `main.typ` adds the checkbox rules from `preview-checkboxes.typ` (task lists without bullets) and includes `/doc.typ`, so the exported `.typ` stays clean.
   - Run `bun run dev`, then `bun run smoke` (puppeteer-core with `/usr/bin/chromium`: waits for the compile, types, checks the recompile, takes screenshots).
   - Measured: first compile about 1.1–1.6 s, including the template download and the GitHub request; after an edit, 5–8 ms.
   - Refactored to idiomatic Vue: `App.vue` is a thin coordinator over focused composables (`useEngineClient`, `useWorkspace`, `useTemplateState`, `useEditorSession`, `useDocumentSession`, `usePreviewJump`, `useSidebarVisibility`, `useBenchmark`) plus the UI in `src/components/{layout,editor,preview,page-tree,templates,dialogs,ui}`; `Sidebar.vue` provides a typed page-tree context to recursive `TreeNode.vue`, and `AppDialogs.vue` owns the gallery/options/delete workflows.
+  - First run creates two sample pages: "Welcome to Mycel" (`src/sample.typ`, default template) and an IEEE paper (`src/sample-ieee.typ`, used by the self-test).
+  - Documents without a template compile with Mycel's default template (`src/default-template.typ`, Inter, editor-matching sizes and spacing); the editor's document CSS mirrors it. Its options (paper, text size, body/heading/code fonts, line height, justify, page and heading numbering, language) are edited with "Template options"; the editor follows the font, line height and justify options (`document-fonts.ts` loads the same font files) and stored in the `defaultTemplateArgs` doc attribute; the form's signature is hand-written in `src/default-template.ts`, so keep it in sync with the `.typ`.
   - Styling uses Tailwind CSS v4 (`@tailwindcss/vite`, CSS-first `@theme inline`, no config file). `style.css` keeps tokens, base layout, Tiptap/node-view CSS, preview paper, drag markers, dialog backdrops and forced-colors overrides.
 
 - `docs/options/`: evaluated technology options.
@@ -142,6 +144,9 @@ Measurements and session notes live in `docs/DEVLOG.md`.
 - Fonts that a template names and the store lacks still only warn, and Typst falls back to another font. Add them to `scripts/font-store.ts`.
 
 ### Known issues
+
+- Default template (`apps/web/src/default-template.typ`, used when no template is chosen): keep its numbers in sync with the document CSS in `style.css`. Task lists drop their bullets only in Mycel's preview/PDF (`preview-checkboxes.typ`); exported `.typ` keeps portable `- [ ] text`.
+- `bun run smoke` fails at the page-tree step (`.tree-row:has(.tree-link[aria-current=page]) .add-child` not found); pre-existing as of 2026-11-30.
 
 - The Tailwind migration's vertical rhythm still differs from the pre-refactor screenshots; explicitly left as WIP for now (horizontal alignment is fixed).
 - 5 sampled templates still render differently after the round trip: `chribel`, `dialtone-fax`, `ransom`, `simple-academic-cv`, `ufscholar`.
