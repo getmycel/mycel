@@ -156,6 +156,7 @@ Milestone 1 (local single-user editor), in this order:
   - **Host:** the message handling lives in `apps/web/src/engine-host.ts`, shared by the worker and the desktop main thread. `connect.ts` picks native on Tauri desktop; Android and iOS keep WASM. `?engine=wasm` forces the worker.
   - **IPC:** bytes travel as raw IPC bodies with percent-encoded headers. Commands run in `spawn_blocking`.
   - **Speed:** at 5,000 blocks in WebKitGTK, a release build compiles cold in 576 ms native vs 809 ms WASM, and warm in 459 vs 533 ms.
+  - **Self-test:** `?selftest` (`apps/web/src/selftest.ts`) drives every engine message: import, render with fetches, jump, functions, PDF and new from template. The report goes to `apps/web/selftest-results.json`. It passes natively in the desktop app and as WASM in Chromium. Run it with `cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}'`.
   - **Untested:** whether the `<a download>` PDF save works inside WebKitGTK.
 
 Later:

@@ -138,3 +138,4 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   The gain is smaller than spike (d)'s 2× (process, fonts and PDF) because the timings include rendering hundreds of pages to SVG and shipping them back as JSON.
 - **Debug builds:** `cargo tauri dev` without `--release` compiled cold in 7.4 s and warm in 4.2 s.
 - **2.4 s stall:** the stall from spike (d) didn't show up in either release run. It did appear once in the debug native run (2,453 ms), so it isn't specific to WASM.
+- **Self-test in the desktop app:** puppeteer can't drive WebKitGTK, so `?selftest` runs every engine message through the app's own connection and posts a report to the dev server. In the native release app, all 7 steps pass with the same results as WASM in Chromium: the same jump target and the same 34,343-byte PDF. The sample render with its package and HTTP fetches took 396 ms native vs 748 ms WASM.
