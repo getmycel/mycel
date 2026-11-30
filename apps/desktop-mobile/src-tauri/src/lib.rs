@@ -1,6 +1,6 @@
 //! The Mycel app shell: hosts the web UI (`apps/web`) in the system webview on
-//! desktop (WebKitGTK, WebView2, WKWebView) and mobile (Android WebView,
-//! WKWebView). The Typst engine runs as WebAssembly inside the webview for now.
+//! desktop (`WebKitGTK`, `WebView2`, `WKWebView`) and mobile (Android `WebView`,
+//! `WKWebView`). The Typst engine runs as WebAssembly inside the webview for now.
 
 /// Start the app.
 ///

@@ -105,7 +105,6 @@ Measurements and session notes live in `docs/DEVLOG.md`.
 - **Click-to-block while the document has errors:**
   - The preview shows the last good document, but `/doc.typ` in the world is already the newer, failing source.
   - Offsets resolve against the newer source, while the worker maps them with the last good render's spans, so a click can land on a neighbouring block.
-- **Clippy:** `cargo clippy --workspace` fails in `mycel-app` (`apps/desktop-mobile/src-tauri`). The errors are `semicolon_if_nothing_returned` in `build.rs` and `doc_markdown` in `lib.rs`. They predate click-to-block; all other crates are clean.
 
 ## Next steps
 Editor UX, in this order. Each part is shippable alone; tick it off here when done.
