@@ -82,6 +82,9 @@ Milestone 0 (spikes):
   - Text typed *without* the shortcut stays literal, and the export escapes it (`\==`). That's intended.
 - Tiptap's `setContent` doesn't set document attributes. Set the `template` attribute with `tr.setDocAttribute`.
 - `cargo tauri dev` builds debug, where Typst is ~10× slower (7.4 s vs 0.58 s cold at 5,000 blocks). Benchmark the native engine with `cargo tauri dev --release`.
+- y-tiptap syncs only the document's content, not the doc node's attributes. Anything in `doc.attrs` must go through `DocAttrsSync` (or another Y type), or it's lost on reload.
+- `mirrors.ctan.org` sometimes redirects to a mirror that answers with an HTML bot check and **status 200**. Check what you download; `scripts/font-store.ts` checks for a font signature.
+- `indexedDB.deleteDatabase` waits until every connection to that database is closed. Await `OpenPage.close()` before `Workspace.remove()`.
 - Keep values that go back into the ProseMirror doc (such as the `template` attribute) in `shallowRef`. A deep `ref` wraps them in proxies, and the next render's `postMessage` then throws `DataCloneError`.
 - The web app pins TypeScript ~5.9: `vue-tsc` doesn't support TypeScript 7 (the native compiler) yet.
 
@@ -162,6 +165,28 @@ Milestone 1 (local single-user editor), in this order:
   - **Speed:** at 5,000 blocks in WebKitGTK, a release build compiles cold in 576 ms native vs 809 ms WASM, and warm in 459 vs 533 ms.
   - **Self-test:** `?selftest` (`apps/web/src/selftest.ts`) drives every engine message: import, render with fetches, jump, functions, PDF and new from template. The report goes to `apps/web/selftest-results.json`. It passes natively in the desktop app and as WASM in Chromium. Run it with `cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}'`.
   - **Untested:** whether the `<a download>` PDF save works inside WebKitGTK.
+
+Single-user and offline polish (decided 2026-11-30: before Milestone 2's server), in this order:
+- [x] **1. Local documents.** Done 2026-11-30.
+  - **Storage:** pages are Yjs documents (`@mycel/store`) in IndexedDB, with an index document listing them, so Milestone 2 sync attaches a provider to the same data.
+  - **Editor:**
+    - The editor binds through Tiptap `Collaboration`. `DocAttrsSync` keeps the `template` header in the page's `attrs` map, because y-tiptap syncs content only.
+    - Undo and redo are Yjs-based.
+  - **App:**
+    - A sidebar to create and switch pages, a title field to rename, and delete with confirmation.
+    - Titles follow the template `title` or the first text until renamed.
+    - The last page is remembered in `localStorage`.
+    - "New from template" makes a new page.
+    - The PDF is named after the page.
+  - **Limits:**
+    - Template changes aren't part of undo.
+    - Tauri uses IndexedDB too; the plan's SQLite store is step 6.
+    - On narrow screens the sidebar just stacks above the editor.
+- [ ] **2. Works offline.** A service worker for the app shell, WASM and fonts; cache the gallery catalog; clear offline states.
+- [ ] **3. Files and images.** Open a `.typ` file or folder, export `.typ`, paste or drop images as local assets, and an "Image" slash item.
+- [ ] **4. Editing polish.** A formatting bubble menu, link editing, diagnostics on blocks, and shortcut help.
+- [ ] **5. Preview polish.** Zoom, editor → preview jump, and re-rendering only changed pages.
+- [ ] **6. Desktop finish.** Native save dialogs, menus, the window title, `.typ` file association, and SQLite storage.
 
 Later:
 - WebKitGTK: one 2.4 s keystroke stall in spike (d), unexplained (GC? the render landing?).

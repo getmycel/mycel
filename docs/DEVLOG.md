@@ -144,3 +144,14 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Detection:** missing fonts are found from Typst's `unknown font family: <name>` warning (`check_font_list` in typst-library). The engine turns each new family into a `Request::Font`, so fonts ride the same request loop as packages and resources.
 - **Store:** TeX Gyre from CTAN (8 text families and Chorus, 5 math families). Each index entry was checked by compiling with that family: none were reported missing.
 - **Result on the sample:** charged-ieee pulls TeX Gyre Termes and Cursor (8 files) from the store, and the PDF shrinks from 34,343 to 29,344 bytes because it now embeds Termes instead of a fallback. The self-test passes with no missing fonts, both as WASM in Chromium and natively in the desktop app.
+
+### Single-user polish, step 1: local documents
+- **Direction change:** before Milestone 2 (server), the single-user and offline experience gets polished in 6 steps (see PROGRESS). Pages are stored as Yjs from day one, so sync won't need a migration.
+- **Doc attributes:** `prosemirrorJSONToYDoc` → `yDocToProsemirrorJSON` drops `doc.attrs` entirely (checked), so the template header lives in a `Y.Map` (`attrs`). `DocAttrsSync` writes to it only for real `DocAttrStep`s, and only after its first pull from the map. Otherwise y-tiptap's initial rebuild, where the attrs are still null, would erase a saved template.
+- **IndexedDB deletion:** deleting a page first hung. y-indexeddb's `destroy()` closes asynchronously, and `deleteDatabase` waits for open connections. `close()` is now awaited before deleting.
+- **Font store bug:** a screenshot showed all body text bold. `texgyretermes-regular.otf` (and 9 other files) were HTML bot-check pages from a CTAN mirror, served with status 200. The earlier family-level check passed because the other Termes faces existed. The script now validates font signatures and retries, and every file was rechecked to add at least one face.
+- **Smoke test:**
+  - The reload keeps the edits and the template.
+  - A template becomes a second page.
+  - Switch, rename, and delete with confirmation (Esc keeps the page).
+  - Undo and redo work through Yjs (checked separately).
