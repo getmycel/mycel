@@ -124,7 +124,7 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
   - **Editor:** `posAtPath`, `revealBlock`, `highlightBlock` and `RevealHighlight` in `@mycel/editor/src/reveal.ts`.
   - **Web app:** the preview click handler is in `App.vue`. Links open in a new tab, internal links scroll the preview, and preview-only mode switches to split.
   - **Still open:**
-    - The caret lands at the block's *start*, not at the clicked character.
+    - The caret goes to the clicked character: the block's source up to the click is aligned with its text by longest common subsequence (`textOffsetFromSource`). Inside atoms (math) the whole node is selected.
     - There is no editor → preview direction (`jump_from_cursor`).
 
 Milestone 1 (local single-user editor), in this order:
