@@ -251,3 +251,16 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - Dropped folders are walked with `webkitGetAsEntry()`; the entries must be taken during the `drop` event (the item list is emptied after it). Synthetic `DataTransfer` items in tests return no entry, so `getAsFile()` is the fallback.
 - A macOS zip has a `__MACOSX/` folder next to the project's; it counted as a second top folder (so the page was named after the zip), so skipped folders are now filtered while unpacking.
 - Vue sets the sidebar's `data-file-drop` on its next render: the smoke test waits for the highlight before dispatching the drop.
+
+### Editing polish (polish step 4), 2026-11-30
+
+- Scope: formatting bubble, link editing, diagnostics on blocks, shortcut help, plus pasting Typst source as blocks (moved here from step 3).
+- Bubble written by hand (fixed position from `coordsAtPos`, refreshed on every transaction and on scroll/resize) rather than `@tiptap/extension-bubble-menu` + Floating UI: the slash menu already works this way, and the bubble needs three modes (format, link at caret, link editor) driven by Vue state anyway.
+- Visibility is "editor focused or bubble focused": the editor's `blur` fires before the bubble's `focusin`, but both land before Vue flushes, so the link field isn't unmounted in between.
+- Gotcha: Tiptap's `focus()` command waits a frame. Leaving the bubble with Escape and typing right away sent the keys to the bubble (End moved to its last button). `ed.view.focus()` is synchronous and restores the selection.
+- Gotcha: the link field was `type="url"`, whose validation blocks submitting `typst.app`; it is `type="text"` with `inputmode="url"`, and `normalizeHref` adds the scheme.
+- `useRovingToolbar` replaces the inline roving-tabindex code in `ViewToolbar.vue`; it follows a conditionally rendered element with a `watch` (the bubble's toolbars come and go).
+- Block diagnostics: diagnostic ranges and block spans are both UTF-8 byte offsets into the same serialized source, so locating is a `blockAt` on the range start. The message is a widget decoration *after* the block (inside it would sit in the editable text), with a key built from the messages so ProseMirror reuses the DOM between identical compiles. Diagnostics from compiles that are still fetching packages are not shown, so a template's "package not found yet" can't flash on a block.
+- Typst paste: ProseMirror only tells `clipboardTextParser` about Shift, so the plugin tracks Shift from keydown/keyup. Reconfiguring the view's plugins to track the paste point would recreate every plugin view (including Yjs sync), so the point is a marker mapped in the plugin's own `state.apply`. The blocks go in as `Slice.maxOpen`, so one pasted paragraph merges into the current line and a heading pasted into an empty line stays a heading.
+- Checked: `bun run test` (editor 80 incl. the new `editing.test.ts`, engine 22, store), web typecheck and unit tests, and the full `bun run smoke` with the new steps (screenshots `format-bubble.png`, `block-diagnostic.png`, `shortcuts.png`). Not checked: WebKitGTK and the native self-test (no new engine commands besides `parse`, which goes through the shared `engine-host.ts`).
+

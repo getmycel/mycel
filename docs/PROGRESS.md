@@ -270,7 +270,18 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - Importing a lone `.typ` that uses images finds none; pick its images with it, or import its folder or zip.
     - Chrome asks "Upload N files to this site?" for "Folder…"; dropping the folder or a zip avoids it.
     - Drop, file chooser and downloads are untested in WebKitGTK; `dragDropEnabled: false` is set so the Tauri window lets HTML5 drops through.
-- [ ] **4. Editing polish.** A formatting bubble menu, link editing, diagnostics on blocks, and shortcut help.
+- [x] **4. Editing polish.** Done 2026-11-30.
+  - **Formatting bubble** (`FormatBubble.vue`, `useFormatBubble`; state from `formatState` in `@mycel/editor/src/format.ts`): over selected text, a toolbar for bold, emphasis, underline, strike, code and Link (`aria-pressed`, roving tabindex via the new shared `useRovingToolbar`). Alt+F10 moves focus into it, Escape goes back. Hidden in code blocks and for node selections.
+  - **Links:** Ctrl/⌘+K (`LinkShortcut`) or the Link button opens an address field in the bubble; with the caret in a link the bubble shows the URL (opens in a new tab), Edit and Remove. `applyLink` covers the whole link at the caret; `normalizeHref` adds `https://` to bare domains and `mailto:` to addresses; an empty address removes the link. Tiptap's link extension still refuses unsafe schemes.
+  - **Diagnostics on blocks:** `locateDiagnostics(diagnostics, spans)` in `@mycel/engine` puts each `/doc.typ` diagnostic on the innermost block containing its start. `BlockDiagnostics` (`@mycel/editor/src/diagnostics.ts`) marks the block (red/amber bar) and shows the message under it as a non-editable note, mapped through edits until the next compile. Only settled compiles (no pending fetches) show them. The preview's error list has "Show in editor" for errors with a block (`usePreviewJump.reveal`).
+  - **Paste Typst source as blocks** (decided in step 3): `TypstPaste` imports plain-text pastes that `looksLikeTypst` (heading/list/term markers, `#fn(`, `*bold*`, `$x$`, raw blocks, labels) through a new `parse` → `parsed` engine message (no page is made). Pastes with HTML or files keep ProseMirror's handling; Ctrl/⌘+Shift+V pastes plain text. The paste point is mapped through edits while the engine works; if the import fails the text goes in as is.
+  - **Shortcut help:** Ctrl/⌘+/ or the page menu's "Keyboard shortcuts" opens `ShortcutsDialog.vue` (formatting, editing, Typst typing shortcuts, app keys).
+  - **Tests:** `packages/editor/test/editing.test.ts` (decorations, link helpers, the paste heuristic), an engine test for `locateDiagnostics` on a real compile, and smoke steps for the bubble, Ctrl+K, the link bubble, Alt+F10, pasted Typst with its error on the block, "Show in editor", undo clearing it, and Ctrl+/.
+  - **Not done:**
+    - A pasted Typst document's template header (`#import` + `#show: tpl`) is dropped; only its blocks are inserted.
+    - Diagnostics in the template header or in other files (packages, chapters) stay in the preview list only.
+    - The bubble doesn't follow the selection on touch devices' native selection handles (untested), nor in WebKitGTK.
+    - `looksLikeTypst` is a heuristic: prose with `*word*` or `$x$` is imported as markup (Shift pastes it plain).
 - [ ] **5. Preview polish.** Zoom, editor → preview jump, and re-rendering only changed pages.
 - [ ] **6. Desktop finish.** Native save dialogs, menus, the window title, `.typ` file association, and SQLite storage.
 
