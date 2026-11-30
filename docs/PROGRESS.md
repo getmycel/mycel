@@ -136,7 +136,8 @@ Milestone 1 (local single-user editor), in this order:
 - [x] **Template options form.** Done 2026-11-30 (`apps/web/src/TemplateOptions.vue`).
   - A native modal `<dialog>` with one field per named parameter of the template function. The default shows as help text.
   - Saving rewrites `.with(..)` and keeps positional args and unknown names.
-  - Values are Typst code. Mini rich-text fields for content params are still open.
+  - Content options (`[...]`) are edited as text with Typst markup, using `unwrapContent`/`wrapContent` in `@mycel/editor`, which escape unpaired brackets. Other options are edited as Typst code.
+  - Still open: a true mini rich-text editor (toolbar, Tiptap) for content options.
 - [x] **PDF export button.** Done 2026-11-30. The worker transfers `engine.pdf()` bytes and the app downloads them as `document.pdf`. Untested inside the Tauri webview, which may need a native save dialog.
 - [x] **Template gallery.** Done 2026-11-30 (`apps/web/src/TemplateGallery.vue`).
   - **Catalog:** the worker loads Universe's `index.json` (2.5 MB) once. `templateCatalog` keeps the newest version of each of ~920 template packages, and thumbnails come from `/preview/thumbnails/{name}-{version}-small.webp`.
