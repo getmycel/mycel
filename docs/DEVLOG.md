@@ -6,6 +6,7 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 ## 2026-11-29
 
 ### Editor UX C: function-block arguments
+
 - `functionNodeView` (`packages/editor/src/function-view.ts`): header button shows the call
   (`#figure(caption: [A])`, `formatCall`); click opens a form (function name, argument rows with
   name/value/remove, Add/Cancel/Done). Native validation: name `pattern` (dotted Typst identifier),
@@ -17,6 +18,7 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
   below (reused or created). Before, the atom stayed selected and the next Enter reopened its editor.
 
 ### Editor UX B: slash menu
+
 - `SlashMenu` extension + `SLASH_ITEMS` (`packages/editor/src/slash.ts`), framework-free: the plugin
   tracks `/query` in an empty paragraph (cursor at end, ≤ 30 chars), filters (all words must match label,
   id or keywords), handles ArrowUp/Down, Enter/Tab, Escape (dismissed until the text changes) and sets
@@ -29,6 +31,7 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 - No image item yet (needs an upload or URL flow).
 
 ### Editor UX A: editable math and raw Typst
+
 - `sourceNodeView` (`packages/editor/src/source-view.ts`): framework-free DOM node view for the four
   source atoms. Button shows the source (`$..$` for math); click or Enter on a selected atom opens an
   auto-growing textarea (`field-sizing: content`). Escape cancels; blur, Mod-Enter (and Enter for inline)
@@ -39,6 +42,7 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
   editing are only checked by hand/typecheck so far.
 
 ### Spike (c): Tauri 2 on Android
+
 - `apps/desktop-mobile` wraps `apps/web`; debug APK (x86_64, 69 MB) runs in the `Medium_Phone` emulator.
 - The editor and the WASM engine work in the Android WebView: the sample (IEEE template from Typst
   Universe, math, plugin card) compiles in ≈3 s.
@@ -47,6 +51,7 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
   headless in an 8 GB systemd scope; see the memory gotcha in `PROGRESS.md`.
 
 ### Spike (d): typing latency and compile speed
+
 Bench mode: open the demo with `?bench=N` (`apps/web/src/bench.ts`). It generates N blocks, times the
 compile, then types 200 characters via `execCommand("insertText")` (60 ms apart) and times each one until
 the next paint. Results are appended to `apps/web/bench-results.jsonl` by a dev-only Vite middleware.
@@ -62,16 +67,17 @@ Chromium: `bun e2e/bench.ts 5000` (optional `STYLE=<css>` injects CSS). WebKitGT
 | `getJSON` + `structuredClone` per render | 15 + 13 ms | ≈1 ms timer resolution |
 
 Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is roughly 2× slower.
+
 - **Cause of the slow typing:** each keystroke re-laid out the preview pane (hundreds of SVG pages).
   `contain: strict` on `.editor-pane`/`.preview-pane` fixes it; `content-visibility` on blocks doesn't help.
 - **Open:** the single 2.4 s stall in WebKitGTK is unexplained (GC? the render landing?). Investigate
   before trusting WebKitGTK p99. Compiles of ~0.5 s at this size argue for incremental/partial rendering
   later. The Tauri desktop debug build peaks at ~6 GB, so run it in a capped scope.
 
-
 ## 2026-11-30
 
 ### Native Shell (NSH) evaluation and spike
+
 - **What:** evaluated NSH 0.7.2 (nsh.dev, Longbridge, Apache-2.0) as an alternative shell. Details are in `options/nsh.md`.
 - **Spike:** in `.spikes/nshtest/` (git-excluded). A native `RichEditor` with `StarterKit` feeds an nshm crate that calls `mycel-doc-model::to_typst` and `mycel-world::Engine::compile`. The SVG pages show in `<Image>` via data URLs.
 - **Result:** it worked headless (`nsh test`) and in the GTK window.
@@ -87,10 +93,11 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - Large-document latency.
 
 ### Click-to-block in the preview (next step D)
+
 - **Flow:** a click on an SVG page is converted to points (`viewBox` units) and sent to the worker.
   1. `Engine::jump_from_click` uses `typst_ide::jump_from_click` on the last good document.
-  2. A `/doc.typ` offset goes through `blockAt` with that render's spans.
-  3. The editor selects the block (caret at its start; node selection for atoms), smooth-scrolls it to the centre, then flashes it with a decoration.
+  1. A `/doc.typ` offset goes through `blockAt` with that render's spans.
+  1. The editor selects the block (caret at its start; node selection for atoms), smooth-scrolls it to the centre, then flashes it with a decoration.
 - **Not jumps to a block:**
   - Clicks on template output (the title from `charged-ieee`) land in the package, so they don't jump.
   - Links open in a new tab, and internal links scroll the preview.
@@ -102,6 +109,7 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Found:** `mycel-app` isn't clippy-clean on Rust 1.99. The errors are pre-existing and noted in PROGRESS.
 
 ### Template functions and the options form (Milestone 1)
+
 - **Introspection:** `typst_ide::analyze_import` imports the package as `#import "<spec>"` would. For each exported function it reads:
   - The parameters from `Func::params()`. A named default is read back as source text (`[Paper *Title*]`), because `repr` would lose the markup.
   - The docs from the `///` lines above the `let`.
@@ -118,6 +126,7 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - A smoke step that opens the dialog, saves `paper-size: "a4"` and screenshots it.
 
 ### PDF export, package cache, template gallery (Milestone 1)
+
 - **PDF export:** the worker transfers the bytes from `engine.pdf()`, and the app downloads them through an object URL. The smoke test catches the download with CDP `Browser.setDownloadBehavior` and checks for `%PDF`; the sample is 34 KB.
 - **Package cache:** `cachedPackages` keeps `@preview` archives in the Cache API. With the sample, a reload compiles in ~25 ms with no Universe requests (first load: 500–900 ms).
 - **Universe index:** 5,305 package versions, 2,594 with `[template]`, 921 distinct template packages. It sends CORS headers, and thumbnails too (`max-age` 90 days).
@@ -125,7 +134,9 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **WASM size:** 25.6 MB raw, 6.4 MB brotli. The toml dependency added ~0.2 MB raw.
 
 ### Native engine on Tauri desktop (Milestone 1)
+
 - **Same interface, two cores:** `MycelEngine` (the fetch and request loop) is now async over an `EngineCore`. The worker's message handling moved to `engine-host.ts`. In the desktop app it runs on the main thread with `nativeCore()`, whose calls are Tauri commands running in `spawn_blocking` on one `Mutex<Engine>`.
+
 - **Bench, 5,000 blocks, WebKitGTK 2.54, same release app, `?bench=5000` with and without `&engine=wasm`:**
 
   | | WASM worker | Native |
@@ -136,16 +147,21 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   | Keystroke p50 / p95 / max | 7 / 19 / 23 ms | 7 / 18 / 21 ms |
 
   The gain is smaller than spike (d)'s 2× (process, fonts and PDF) because the timings include rendering hundreds of pages to SVG and shipping them back as JSON.
+
 - **Debug builds:** `cargo tauri dev` without `--release` compiled cold in 7.4 s and warm in 4.2 s.
+
 - **2.4 s stall:** the stall from spike (d) didn't show up in either release run. It did appear once in the debug native run (2,453 ms), so it isn't specific to WASM.
+
 - **Self-test in the desktop app:** puppeteer can't drive WebKitGTK, so `?selftest` runs every engine message through the app's own connection and posts a report to the dev server. In the native release app, all 7 steps pass with the same results as WASM in Chromium: the same jump target and the same 34,343-byte PDF. The sample render with its package and HTTP fetches took 396 ms native vs 748 ms WASM.
 
 ### Self-hosted font store (Milestone 1)
+
 - **Detection:** missing fonts are found from Typst's `unknown font family: <name>` warning (`check_font_list` in typst-library). The engine turns each new family into a `Request::Font`, so fonts ride the same request loop as packages and resources.
 - **Store:** TeX Gyre from CTAN (8 text families and Chorus, 5 math families). Each index entry was checked by compiling with that family: none were reported missing.
 - **Result on the sample:** charged-ieee pulls TeX Gyre Termes and Cursor (8 files) from the store, and the PDF shrinks from 34,343 to 29,344 bytes because it now embeds Termes instead of a fallback. The self-test passes with no missing fonts, both as WASM in Chromium and natively in the desktop app.
 
 ### Single-user polish, step 1: local documents
+
 - **Direction change:** before Milestone 2 (server), the single-user and offline experience gets polished in 6 steps (see PROGRESS). Pages are stored as Yjs from day one, so sync won't need a migration.
 - **Doc attributes:** `prosemirrorJSONToYDoc` → `yDocToProsemirrorJSON` drops `doc.attrs` entirely (checked), so the template header lives in a `Y.Map` (`attrs`). `DocAttrsSync` writes to it only for real `DocAttrStep`s, and only after its first pull from the map. Otherwise y-tiptap's initial rebuild, where the attrs are still null, would erase a saved template.
 - **IndexedDB deletion:** deleting a page first hung. y-indexeddb's `destroy()` closes asynchronously, and `deleteDatabase` waits for open connections. `close()` is now awaited before deleting.
@@ -157,6 +173,7 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - Undo and redo work through Yjs (checked separately).
 
 ### Outline-style sidebar, nested pages and folders
+
 - **Pattern choice:** the tree is a navigation list with disclosure buttons, not an ARIA `tree` widget. The rows need extra controls ("+" and "⋯"), which a treeitem shouldn't contain, and every control stays reachable with Tab. Menus follow the menu guide: a `popover="auto"` opened by invoker commands, `focusgroup="menu"` with a role and arrow-key fallback, and anchor positioning with a script fallback.
 - **Bugs caught by the smoke test and screenshots:**
   - `textarea.select()` doesn't move focus in Chromium; call `focus()` first.
@@ -167,3 +184,20 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - The drop spot comes from the visible rows' rectangles.
   - Nothing reorders mid-drag; a `position: fixed` `::before` line on the list marks the gap.
   - **Bug found by the smoke test:** after a drop, the row re-renders, no click follows `pointerup`, and the "swallow the drag's click" flag ate the next real click (the "⋯" trigger). The flag now lives for one task. An escaped drag keeps tracking its pointer until release, so letting go can't open the page.
+
+### Vue and Tailwind refactor of `apps/web`
+
+- `App.vue` is now a thin coordinator. Engine messages and render sequencing live in `useEngineClient`; page storage, selection and CRUD in `useWorkspace`; templates/catalog/slash functions in `useTemplateState`; and the Tiptap lifecycle plus title/template bookkeeping in `useEditorSession`.
+- UI boundaries: `AppHeader` + `ViewToolbar`, `EditorPane`, `PreviewPane` and `SlashMenu` came out of `App.vue`. `Sidebar.vue` provides `PageTreeKey`, and recursive `TreeNode.vue` injects it instead of forwarding seven events through every level.
+- Styling moved to Tailwind v4 with `@tailwindcss/vite` and CSS-first `@theme inline` utilities (no `tailwind.config.js`). Global CSS is now tokens, base layout, Tiptap/node-view CSS, preview paper, drag markers, dialog backdrops and forced-colors overrides. The unused `css` dependency was removed.
+- Two smoke-test regressions were caught and fixed: the app bar lost the `.status` hook (the test waits for the compile text), and moving the ProseMirror caret override into `@layer components` made it lose to ProseMirror's unlayered `.ProseMirror-hideselection * { caret-color: transparent }`. Overrides that must beat library CSS now stay outside Tailwind's layers.
+- Validation: `bun run build` is clean (only the existing WASM chunk-size warning), and the full `bun run smoke` passes every step: compile, fonts, click-to-block, PDF, template options, Typst shortcuts, math, slash menu, function blocks, toolbar keyboard navigation, package cache, local pages, gallery, page list, dragging and page tree.
+- The remaining root-level SFCs moved into `src/components/`, grouped as `layout/`, `editor/`, `preview/`, `page-tree/`, `templates/` and `ui/`. `page-tree-context.ts` became `components/page-tree/context.ts` beside its only consumers; only `App.vue` and app bootstrap/engine files remain at `src/` root.
+- Screenshot comparison found three Tailwind migration details worth restoring: Tailwind preflight's `line-height: 1.5` shifted all text down ~3 px, the shared `.icon-button` size had been dropped (28 px → intrinsic 16 px), and the sidebar brand used `text-lg` instead of the original `1.05rem`. Those global rules are back; the second full smoke run still passes.
+
+### Continued `App.vue` decomposition and TypeScript 6
+
+- `App.vue` now only composes: `SidebarPanel.vue` owns the nav wrapper/brand/`v-show`, `AppDialogs.vue` owns the gallery/options/delete dialogs and their refs, `useDocumentSession.ts` owns page/editor lifetime (including first run, imports, CRUD and stale-page guards), `usePreviewJump.ts` owns click-to-block scrolling/highlighting with its sequence guard, `useSidebarVisibility.ts` owns `mycel:sidebar` and Ctrl+\\, and `useBenchmark.ts`/`utils/downloadPdf.ts` hold the remaining one-off workflows.
+- Benchmark mode must not run the normal `start()` startup: it creates its own in-memory page when the engine reports ready. Forgetting this would race the first-run welcome import.
+- `apps/web` is pinned to `typescript@~6.0.3`, while `packages/{editor,engine,store}` stay on `^7.0.2`. `vue-tsc@3.3.14` imports `typescript/lib/tsc`, which TS7's package exports no longer allow; Volar peers also declare `typescript: <7`. A `.github/dependabot.yml` (Bun ecosystem) ignores TypeScript major bumps for `/apps/web` only.
+- `bun install` keeps both compiler versions in the lockfile: `apps/web/node_modules/.bin/tsc` is 6.0.3, the packages' is 7.0.2. `bun run typecheck`, `bun run build` (only the existing WASM chunk-size warning) and the full `bun run smoke` all pass after the decomposition; smoke confirms the stable selectors, debounce/stale-result behaviour, first-run import, PDF, dialogs, page tree, dragging and Ctrl+\\.

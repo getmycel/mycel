@@ -16,19 +16,26 @@ Milestone 0 (spikes):
 | (d) Typing latency at 5,000 blocks, WebKitGTK vs Chromium; native vs WASM compile | ✅ passed | See `docs/DEVLOG.md` |
 
 ### Done
+
 - The repo was renamed from `wip-name-1` to `mycel`, with git initialized and the remote set to `git@github.com:getmycel/mycel.git`.
+
   - The GitHub *repo* doesn't exist yet; only the org does. Nothing is committed yet.
+
 - Cargo workspace on Typst **0.15.1**, with workspace lints per rust-best-practices (`AGENTS.md`).
+
 - `mycel-world`:
+
   - In-memory `World` with a project, packages (`.tar.gz` or individual files), embedded fonts, and `today`.
   - The virtual `@mycel/sdk:0.1.0` package (`crates/typst-world/sdk/lib.typ`) provides `request`, `request-bytes`, `current-page`, `current-user` and `when-ready`.
   - Missing resources and packages become `Request`s; the host resolves them and recompiles.
   - `Engine` turns a compile into SVG pages and diagnostics (file and byte range), and exports PDF.
+
 - `examples/repo-card.typ` compiles the **unmodified `@preview/charged-ieee:0.1.4`** template together with a live GitHub API card:
   `cargo run -p mycel-world --release --example compile -- examples/repo-card.typ out.pdf`.
   Three passes: fetch the package, fetch the HTTP data, done. Warm passes take about 3–6 ms in release.
 
 - `mycel-doc-model`:
+
   - **Block model** (`model.rs`) shaped like Tiptap JSON.
   - **Serializer** (`serialize.rs`): blocks → `.typ`, plus a span map from block to byte range.
   - **Importer** (`import.rs`): `.typ` → blocks, keeping unknown syntax as `rawTypst`/`rawInline`.
@@ -36,7 +43,9 @@ Milestone 0 (spikes):
   - **Template gate:** `examples/templates.rs` does import → serialize → render-compare on Universe templates.
     - The 40 hand-picked templates all pass (`clear-iclr` is broken upstream).
     - A sample of 131 (every 7th of 917): about 121 of 126 compiling templates are identical. 5 don't compile even unmodified on Typst 0.15.
+
 - `@mycel/editor` (Bun):
+
   - The Tiptap 3 schema in `packages/editor/src/schema.ts`: StarterKit, tasks, image, and the custom nodes `mathBlock`, `mathInline`, `rawTypst`, `rawInline` and `functionBlock`.
   - Global block attributes `id`/`tight`/`label`, and a doc attribute `template`.
   - `bun test` checks that every fixture passes ProseMirror `check()` and is preserved.
@@ -44,53 +53,83 @@ Milestone 0 (spikes):
   - Regenerate the fixtures with `bun run fixtures`.
 
 - `mycel-engine-wasm` + `@mycel/engine`:
+
   - The wasm-bindgen API is `WasmEngine`, `blocksToTypst` and `typstToBlocks`. Results cross the boundary as JSON strings.
   - Built with `bun run build:wasm` (cargo profile `wasm`, then the wasm-bindgen CLI 0.2.130, which must match the crate's `=0.2.130` pin).
   - **Size:** 24 MB raw, about 6 MB brotli. Fonts are *not* embedded; they're loaded at runtime (`bun run fonts` copies the defaults).
   - `MycelEngine.compileSettled()` is the host loop: compile, fetch (deduplicated, in parallel), recompile, with an `onPass` callback for progressive preview.
   - `bun test` in `packages/engine`: 6 tests against the real WASM module.
+
 - `apps/web` (Vue 3 + Vite 8 + Tiptap 3) demo:
+
   - The editor sits next to the live SVG preview, with Edit, Split and Preview modes.
   - The engine runs in a module worker. Compiles are debounced (120 ms), and stale results are dropped by sequence number.
   - Universe packages go through the Vite dev proxy at `/universe`.
   - The preview wrapper `main.typ` adds `show "[ ]"/"[x]"` checkbox rules and includes `/doc.typ`, so the exported `.typ` stays clean.
   - Run `bun run dev`, then `bun run smoke` (puppeteer-core with `/usr/bin/chromium`: waits for the compile, types, checks the recompile, takes screenshots).
   - Measured: first compile about 1.1–1.6 s, including the template download and the GitHub request; after an edit, 5–8 ms.
+  - Refactored to idiomatic Vue: `App.vue` is a thin coordinator over focused composables (`useEngineClient`, `useWorkspace`, `useTemplateState`, `useEditorSession`, `useDocumentSession`, `usePreviewJump`, `useSidebarVisibility`, `useBenchmark`) plus the UI in `src/components/{layout,editor,preview,page-tree,templates,dialogs,ui}`; `Sidebar.vue` provides a typed page-tree context to recursive `TreeNode.vue`, and `AppDialogs.vue` owns the gallery/options/delete workflows.
+  - Styling uses Tailwind CSS v4 (`@tailwindcss/vite`, CSS-first `@theme inline`, no config file). `style.css` keeps tokens, base layout, Tiptap/node-view CSS, preview paper, drag markers, dialog backdrops and forced-colors overrides.
+
 - `docs/options/`: evaluated technology options.
+
   - Slint and GPUI were not adopted (see `slint.md`).
   - Native Shell (NSH) is a serious candidate after a working spike, but not adopted (see `nsh.md`).
 
 ### Decisions made during implementation
+
 - Resource keys are the **hex-encoded JSON descriptor**, so each key is one valid Typst path segment. The paths are `/r/<kind>/<hex>` and `/r/<kind>-body/<hex>`.
+
 - Errors that only mean "package is being downloaded" are hidden from diagnostics.
+
 - **Tasks** serialize as `- [ ] text` / `- [x] text`, which is plain Typst text and portable. The Mycel preview can add `show "[ ]": …` rules for real checkboxes.
+
 - The CRDT is the source of truth, not `.typ`. `.typ` is derived output, plus input for *import*.
+
   - Round trips must preserve **semantics**.
   - Normalizations are fine: empty paragraphs dropped, whitespace collapsed.
 
 - **`tight`** block attribute: the source had a single newline after the block, not a blank line. In Typst that is *one paragraph* (`#edu(..)` + newline + text), so it must be preserved.
+
 - **`label`** block attribute: `= Heading <intro>` and `$ … $ <eq>`.
+
 - **`inline`** on a `functionBlock`: the body was on one line (`#align(right)[text]`) and must stay there, because multi-line bodies add whitespace.
+
 - **Shorthands** (`~`, `--`, `...`) import as the characters they mean (no-break space, en dash, ellipsis). On export, literal `--`/`...` typed by the user get escaped, and a no-break space is written back as `~`.
+
 - **Inline atoms carry marks** (`#link(..)[*#lorem(2)*]`).
+
 - **List item bodies:** the first line stays inline (`- #lorem(10)` isn't a function block).
+
 - **Code marks** combine with other marks (Tiptap's `code` normally excludes all marks).
+
 - **Typst-flavoured typing shortcuts** in `@mycel/editor`, because Tiptap's defaults are Markdown:
+
   - `= `…`====== ` at the start of a paragraph → heading level 1–6 (Markdown `# ` still works).
   - `*x*` → bold and `_x_` → emphasis, as in Typst. In Markdown a single `*` means italic.
   - `+ ` → numbered list.
   - Text typed *without* the shortcut stays literal, and the export escapes it (`\==`). That's intended.
+
 - Tiptap's `setContent` doesn't set document attributes. Set the `template` attribute with `tr.setDocAttribute`.
+
 - `cargo tauri dev` builds debug, where Typst is ~10× slower (7.4 s vs 0.58 s cold at 5,000 blocks). Benchmark the native engine with `cargo tauri dev --release`.
+
 - y-tiptap syncs only the document's content, not the doc node's attributes. Anything in `doc.attrs` must go through `DocAttrsSync` (or another Y type), or it's lost on reload.
+
 - `mirrors.ctan.org` sometimes redirects to a mirror that answers with an HTML bot check and **status 200**. Check what you download; `scripts/font-store.ts` checks for a font signature.
+
 - `indexedDB.deleteDatabase` waits until every connection to that database is closed. Await `OpenPage.close()` before `Workspace.remove()`.
+
 - Keep values that go back into the ProseMirror doc (such as the `template` attribute) in `shallowRef`. A deep `ref` wraps them in proxies, and the next render's `postMessage` then throws `DataCloneError`.
-- The web app pins TypeScript ~5.9: `vue-tsc` doesn't support TypeScript 7 (the native compiler) yet.
+
+- The web app pins TypeScript `~6.0.3` (Dependabot ignores major bumps there): `vue-tsc@3.3.14` deep-imports `typescript/lib/tsc`, which TypeScript 7 no longer exports. The other packages stay on `^7.0.2`.
+
+- Tailwind's cascade layers lose to ProseMirror's unlayered `.ProseMirror-hideselection *` rule. The caret/selection override for focused node-view fields must stay outside `@layer`, or the source editor's caret is transparent.
 
 Measurements and session notes live in `docs/DEVLOG.md`.
 
 ### Gotchas
+
 - In Typst markup, a method chain inside `#let` does **not** continue onto the next line. Wrap it in `{}`.
 - `*`/`_` only toggle strong/emph at word boundaries (lexer `in_word`). Mid-word marks need `#strong[..]`.
 - Balanced `[`/`]` in markup are text; an unbalanced `]` is an error.
@@ -103,6 +142,8 @@ Measurements and session notes live in `docs/DEVLOG.md`.
 - Fonts that a template names and the store lacks still only warn, and Typst falls back to another font. Add them to `scripts/font-store.ts`.
 
 ### Known issues
+
+- The Tailwind migration's vertical rhythm still differs from the pre-refactor screenshots; explicitly left as WIP for now (horizontal alignment is fixed).
 - 5 sampled templates still render differently after the round trip: `chribel`, `dialtone-fax`, `ransom`, `simple-academic-cv`, `ufscholar`.
   - Reproduce with `cargo run -p mycel-doc-model --release --example templates -- <names>`, then diff `/tmp/mycel-<name>.orig.typ` against `/tmp/mycel-<name>.typ`.
 - Comments *inside* function arguments are dropped on import. This is harmless for rendering.
@@ -112,7 +153,9 @@ Measurements and session notes live in `docs/DEVLOG.md`.
   - Offsets resolve against the newer source, while the worker maps them with the last good render's spans, so a click can land on a neighbouring block.
 
 ## Next steps
+
 Editor UX, in this order. Each part is shippable alone; tick it off here when done.
+
 - [x] **A. Inline editors for math and raw Typst.** Done 2026-11-29 (`packages/editor/src/source-view.ts`). `mathBlock`, `mathInline`, `rawTypst`, `rawInline` are
   atoms with no way to edit them. Add framework-free DOM node views in `packages/editor` (show the
   source; click/Enter opens a textarea; Escape/blur/Mod-Enter commits via attrs; empty inline deletes).
@@ -132,6 +175,7 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
     - There is no editor → preview direction (`jump_from_cursor`).
 
 Milestone 1 (local single-user editor), in this order:
+
 - [x] **Template functions in the slash menu.** Done 2026-11-30.
   - **Engine:** `Engine::package_functions(spec)` (`crates/typst-world/src/inspect.rs`) lists the package's exported functions. Each comes with its parameters (kind, default as source text) and `///` docs.
   - **Loading:** a missing package returns requests, like `compile`. `MycelEngine.packageFunctions` fetches and retries.
@@ -167,6 +211,7 @@ Milestone 1 (local single-user editor), in this order:
   - **Untested:** whether the `<a download>` PDF save works inside WebKitGTK.
 
 Single-user and offline polish (decided 2026-11-30: before Milestone 2's server), in this order:
+
 - [x] **1. Local documents.** Done 2026-11-30.
   - **Storage:** pages are Yjs documents (`@mycel/store`) in IndexedDB, with an index document listing them, so Milestone 2 sync attaches a provider to the same data.
   - **Editor:**
@@ -207,12 +252,15 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
 - [ ] **6. Desktop finish.** Native save dialogs, menus, the window title, `.typ` file association, and SQLite storage.
 
 Later:
+
 - WebKitGTK: one 2.4 s keystroke stall in spike (d), unexplained (GC? the render landing?).
 - Fix the known template issues above. Consider `wasm-opt` (binaryen isn't installed) to shrink the WASM.
 
 ### Web guidance applied (modern-web-guidance skill)
+
 - `dark-mode`: `light-dark()` tokens with a `prefers-color-scheme` fallback, plus `accent-color` and `scrollbar-color`.
 - `component-specific-light-dark-theme`: preview pages use `color-scheme: only light`.
 - `toolbar`: the view-mode switcher is `role="toolbar"` + `focusgroup` with a roving-tabindex fallback, using `aria-pressed`. The status live region sits outside the toolbar.
 - `form-factor-adaptation`: target sizes of 24 px (44 px on coarse pointers), safe-area insets with `viewport-fit=cover`, and `text-wrap` rules.
 - The smoke test also checks keyboard navigation of the toolbar and takes a dark-mode screenshot.
+- Rechecked during the Vue/Tailwind refactor: `forms` and `natural-interactions`. Native controls, `enterkeyhint`, visible `:focus-visible` rings, and touch-visible tree actions were kept while moving their styling to utilities.
