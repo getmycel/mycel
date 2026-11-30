@@ -133,7 +133,10 @@ Milestone 1 (local single-user editor), in this order:
   - **Loading:** a missing package returns requests, like `compile`. `MycelEngine.packageFunctions` fetches and retries.
   - **Slash menu:** `templateFunctionItem` inserts a call and adds the name to the template's import `items`.
   - Try it with `cargo run -p mycel-world --release --example inspect -- @preview/touying:0.6.1`.
-- [ ] **Template options form.** Generated from the template function's signature.
+- [x] **Template options form.** Done 2026-11-30 (`apps/web/src/TemplateOptions.vue`).
+  - A native modal `<dialog>` with one field per named parameter of the template function. The default shows as help text.
+  - Saving rewrites `.with(..)` and keeps positional args and unknown names.
+  - Values are Typst code. Mini rich-text fields for content params are still open.
 - [ ] **Template gallery.** Built from each package's `[template]` in `typst.toml`, with thumbnails. "New from template" imports the starter.
 - [ ] **Package and font caching** (Cache API or IndexedDB). The first compile refetches everything, and TeX Gyre fonts are missing.
 - [ ] **PDF export button.** The engine already exports PDF.

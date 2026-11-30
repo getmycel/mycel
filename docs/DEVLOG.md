@@ -100,3 +100,19 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - 5 editor tests (`reveal.test.ts`).
   - A smoke step clicks glyphs until one reveals a block (it reveals "Introduction") and saves `web-jump.png`.
 - **Found:** `mycel-app` isn't clippy-clean on Rust 1.99. The errors are pre-existing and noted in PROGRESS.
+
+### Template functions and the options form (Milestone 1)
+- **Introspection:** `typst_ide::analyze_import` imports the package as `#import "<spec>"` would. For each exported function it reads:
+  - The parameters from `Func::params()`. A named default is read back as source text (`[Paper *Title*]`), because `repr` would lose the markup.
+  - The docs from the `///` lines above the `let`.
+- **Request loop:** requests are collected like `compile`, so a package's own dependencies get fetched too (`basic-resume` pulls in `scienceicons`).
+- **Checked on real packages:**
+  - charged-ieee: `ieee` with 8 params.
+  - touying: dozens of documented helpers.
+  - basic-resume: `edu`, `work`, `resume`…
+- **Bug found while wiring the dialog:** a deep Vue `ref` for the template attribute put reactive proxies into the ProseMirror doc. The next `postMessage` threw `DataCloneError` inside the debounce timer, so saves silently didn't render. The fix is `shallowRef`, and it is noted in PROGRESS.
+- **Tests:**
+  - 8 Rust tests (`tests/inspect.rs`, using a package built in memory).
+  - 2 engine tests, through WASM, with a hand-built `.tar.gz`.
+  - 6 slash tests.
+  - A smoke step that opens the dialog, saves `paper-size: "a4"` and screenshots it.
