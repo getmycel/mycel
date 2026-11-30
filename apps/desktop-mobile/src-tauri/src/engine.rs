@@ -9,13 +9,24 @@
 use std::sync::{Arc, Mutex};
 
 use mycel_doc_model::{Node, Serialized};
-use mycel_world::{CompileOutput, Engine, Jump, PackageFunctions, ResourceResponse, TemplateStarter};
+use mycel_world::{
+    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, ResourceResponse, TemplateStarter,
+};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
 /// The app's engine, managed by Tauri.
-#[derive(Default)]
 pub struct EngineState(Arc<Mutex<Engine>>);
+
+impl Default for EngineState {
+    fn default() -> Self {
+        let mut engine = Engine::new();
+        // `MycelEngine` keeps the previous pages' SVGs, so unchanged pages
+        // aren't rendered or sent over IPC again.
+        engine.set_reuse_pages(true);
+        Self(Arc::new(Mutex::new(engine)))
+    }
+}
 
 /// Command errors reach JavaScript as rejected promises with this message.
 type CommandResult<T> = Result<T, String>;
@@ -179,6 +190,15 @@ pub async fn engine_jump_from_click(
     y: f64,
 ) -> CommandResult<Option<Jump>> {
     with_engine(&state, move |e| Ok(e.jump_from_click(page, x, y))).await
+}
+
+#[tauri::command]
+pub async fn engine_jump_from_cursor(
+    state: State<'_, EngineState>,
+    path: String,
+    offset: usize,
+) -> CommandResult<Vec<PagePoint>> {
+    with_engine(&state, move |e| Ok(e.jump_from_cursor(&path, offset))).await
 }
 
 #[tauri::command]

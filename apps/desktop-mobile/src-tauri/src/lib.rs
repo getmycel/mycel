@@ -26,6 +26,7 @@ pub fn run() {
             engine::engine_set_today,
             engine::engine_compile,
             engine::engine_jump_from_click,
+            engine::engine_jump_from_cursor,
             engine::engine_package_functions,
             engine::engine_template_starter,
             engine::engine_template_file,
