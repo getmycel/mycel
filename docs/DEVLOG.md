@@ -155,3 +155,10 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - A template becomes a second page.
   - Switch, rename, and delete with confirmation (Esc keeps the page).
   - Undo and redo work through Yjs (checked separately).
+
+### Outline-style sidebar, nested pages and folders
+- **Pattern choice:** the tree is a navigation list with disclosure buttons, not an ARIA `tree` widget. The rows need extra controls ("+" and "⋯"), which a treeitem shouldn't contain, and every control stays reachable with Tab. Menus follow the menu guide: a `popover="auto"` opened by invoker commands, `focusgroup="menu"` with a role and arrow-key fallback, and anchor positioning with a script fallback.
+- **Bugs caught by the smoke test and screenshots:**
+  - `textarea.select()` doesn't move focus in Chromium; call `focus()` first.
+  - Tiptap's `commands.focus()` waits a frame, so keys typed right after Enter in the title still landed in the title ("Meeting notesAgenda"). Now `view.focus()` and `setTextSelection` run synchronously.
+  - Headless Chromium reports `hover: none`, so the row actions always show in its screenshots, as intended for touch.

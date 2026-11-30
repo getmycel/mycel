@@ -182,6 +182,20 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - Template changes aren't part of undo.
     - Tauri uses IndexedDB too; the plan's SQLite store is step 6.
     - On narrow screens the sidebar just stacks above the editor.
+- [x] **1b. Outline-style sidebar with nested pages and folders.** Done 2026-11-30; asked for after step 1, inspired by getoutline.com.
+  - **Store:** index entries carry `kind` (page or folder), `parentId`, a fractional `order` and `starred`. Operations: create inside, `move` with cycle checks, delete whole subtrees, `ancestors`, `recent`, `starred`.
+  - **Sidebar** (`Sidebar.vue`, recursive `TreeNode.vue`):
+    - New page, New folder, From template; Starred, Recent, and the page tree.
+    - Disclosures, with expanded state per viewer; the open page's containers always expand.
+    - Hover "+" (child page) and a "⋯" menu: new page or folder inside, rename inline, star, delete with a count of what's inside.
+    - It collapses with Ctrl+\\.
+  - **Header:** breadcrumbs, the view modes and a "⋯" page menu (Template options, Export PDF, star, Delete). It's a popover menu per the menu guide (`ActionMenu.vue`), with focusgroup and anchor-positioning fallbacks.
+  - **Document:** the title is a large heading at the top of a 46rem column. Enter or ArrowDown moves into the content.
+  - **Not done yet:**
+    - Drag-to-reorder: `Workspace.move` exists, but there's no UI.
+    - Search.
+    - Page icons.
+    - The menu's keyboard fallback (no native focusgroup, e.g. WebKitGTK and Firefox) is untested.
 - [ ] **2. Works offline.** A service worker for the app shell, WASM and fonts; cache the gallery catalog; clear offline states.
 - [ ] **3. Files and images.** Open a `.typ` file or folder, export `.typ`, paste or drop images as local assets, and an "Image" slash item.
 - [ ] **4. Editing polish.** A formatting bubble menu, link editing, diagnostics on blocks, and shortcut help.
