@@ -139,7 +139,11 @@ Milestone 1 (local single-user editor), in this order:
   - Values are Typst code. Mini rich-text fields for content params are still open.
 - [x] **PDF export button.** Done 2026-11-30. The worker transfers `engine.pdf()` bytes and the app downloads them as `document.pdf`. Untested inside the Tauri webview, which may need a native save dialog.
 - [ ] **Template gallery.** Built from each package's `[template]` in `typst.toml`, with thumbnails. "New from template" imports the starter.
-- [ ] **Package and font caching** (Cache API or IndexedDB). The first compile refetches everything, and TeX Gyre fonts are missing.
+- [x] **Package caching.** Done 2026-11-30.
+  - `cachedPackages(fetcher)` in `@mycel/engine` keeps `@preview` archives in the Cache API: versions are immutable, so a cached one is used as is.
+  - After a reload the sample compiles in ~25 ms with no Universe requests (smoke test).
+  - The default fonts come from the app's server and rely on the HTTP cache.
+- [ ] **Font store.** Fetch fonts that templates name but we don't ship, such as TeX Gyre, and cache them like packages.
 - [ ] **Native compile on Tauri desktop**, behind the same TS `Engine` interface.
 
 Later:
