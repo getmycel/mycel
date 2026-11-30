@@ -264,3 +264,14 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - Typst paste: ProseMirror only tells `clipboardTextParser` about Shift, so the plugin tracks Shift from keydown/keyup. Reconfiguring the view's plugins to track the paste point would recreate every plugin view (including Yjs sync), so the point is a marker mapped in the plugin's own `state.apply`. The blocks go in as `Slice.maxOpen`, so one pasted paragraph merges into the current line and a heading pasted into an empty line stays a heading.
 - Checked: `bun run test` (editor 80 incl. the new `editing.test.ts`, engine 22, store), web typecheck and unit tests, and the full `bun run smoke` with the new steps (screenshots `format-bubble.png`, `block-diagnostic.png`, `shortcuts.png`). Not checked: WebKitGTK and the native self-test (no new engine commands besides `parse`, which goes through the shared `engine-host.ts`).
 
+### Preview polish (polish step 5), 2026-11-30
+
+- Scope: zoom, editor → preview jump, re-rendering only changed pages.
+- Changed pages: options weighed were an engine-side SVG cache (saves rendering, still sends every SVG over IPC/JSON), host-only diffing (saves the DOM, not the rendering) and keys end to end. Chosen: keys end to end, with each layer (engine → `MycelEngine`, host → UI) leaving out what the next one already has. `Engine::compile` keeps its full output unless `set_reuse_pages(true)`, so Rust tests, examples and the template gate are unchanged.
+- Gotcha: the UI drops superseded `rendered` messages (`seq` check), but the host has already counted their pages as sent. The UI's key → SVG cache is therefore updated from every ok message before the `seq` check.
+- Gotcha: `typst_ide::jump_from_cursor` returns nothing unless the cursor is in a `Text`/`MathText` leaf, so headings' `=`, list markers and function names find nothing; the engine walks neighbouring leaves.
+- Gotcha: `MycelWorld` edits sources in place (`Source::replace`), so span numbering can't be rebuilt by reparsing old text. The engine keeps the `Source` values (cheap `Arc` clones) from the last successful compile instead.
+- Gotcha: a ProseMirror `NodeSelection`'s `$head` is *after* the node; `caretLocation` uses `$from` for it.
+- `focusgroup` needs a behaviour token (`toolbar`), not `horizontal`; Chromium logs an error otherwise (the smoke test fails on console errors).
+- Checked: clippy, `cargo test --workspace`, `bun run test`, web typecheck, full `bun run smoke` (new steps: Ctrl+Alt+P marker, zoom in and Ctrl+0), and the self-test in Chromium (WASM): "jump from cursor" (block 1 → page 1) and "unchanged pages are not resent" (1 page reused). Not checked: the native self-test and WebKitGTK. No timing yet for long documents; the 5,000-block benchmark is the place to measure it.
+
