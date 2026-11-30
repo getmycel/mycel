@@ -255,7 +255,21 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
   - **States:** an "Offline" badge in the header (visual only), with "Offline. Edits are saved on this device." / "Back online." announced. A missing package offline says so ("isn't downloaded on this device yet, and you're offline"). "New from template" makes its page only once the starter loads, so a failed one leaves no empty page.
   - **Announcements:** one polite live region for the app (`useAnnouncer`, `.announcer` in `App.vue`). Errors, PDF export, tree moves and offline/online go there via `notify()`. The header's status line is no longer a live region, so "Compiled in N ms" isn't announced on every edit.
   - **Not done:** no "update available, reload" prompt; thumbnails aren't cached (cross-origin images would be opaque responses). Font-store files cached on first use (`mycel-fonts-v1`) aren't versioned, and the package cache has no size limit.
-- [ ] **3. Files and images.** Open a `.typ` file or folder, export `.typ`, paste or drop images as local assets, and an "Image" slash item.
+- [x] **3. Files and images.** Done 2026-11-30.
+  - **Storage:** a page's other files (images, `.bib`, included chapters) are content-addressed assets (`@mycel/store` `AssetStore`: SHA-256 → bytes, IndexedDB `mycel-assets`), and the page's Yjs doc has a `files` map from project path (`assets/photo.png`, relative to the document) to asset key. Sync can later move the small map and upload each file once.
+  - **Engine:** the UI sends the open page's files with a `files` message (replacing the previous page's); renders wait for it (`filesSet` in `engine-host.ts`). Template starters' files now come back in `imported.files` and are stored with the new page, so they **survive a reload** (before, they lived only in the engine).
+  - **App:** `usePageFiles` (store, mirror to the engine, object URLs for the editor). Images: paste and drop (`ImageFiles` in `@mycel/editor`), and the slash menu's "Image" item (file chooser). The editor's `MycelImage` view shows project paths through `resolveImage`; a missing file shows its path.
+  - **Import:** one "Import…" menu in the sidebar ("Typst file, .zip or files…" and "Folder…"), and dropping files or folders on the sidebar. Every import makes a new page, never replacing the open one. Picked files, folders, zips and drops all become `ImportEntry`s (`utils/projectFiles.ts`, `utils/dropEntries.ts`); zips are unpacked first (`expandZips`, 25 MB per file / 200 MB per zip), then `planImport` picks `main.typ`, else the only top-level `.typ`, keeps other files relative to it and leaves out `.git`, `__MACOSX`, hidden and >25 MB files. The page is named after the top folder (or the zip), else the main file. Files dropped anywhere else are refused (`useFileDropGuard`), so the browser never navigates away to show them.
+  - **Export:** "Export .typ" in the page menu downloads `<title>.typ`, or `<title>.zip` with `main.typ` + the files when there are any (fflate). Importing that zip gives the page back.
+  - **Later (decided 2026-11-30):** pasting Typst source as blocks belongs in step 4; a real "Open" that saves back to the file on disk (native dialog, `.typ` file association) in step 6.
+  - **Tests:** store/editor/web unit tests; smoke steps for importing a folder, paste, drop, slash Image, zip export, reload, re-importing the exported zip, and dropping files on the sidebar; the self-test has an "image file" step (native engine too, not run natively yet).
+  - **Not done:**
+    - Assets are never garbage-collected (deleting a page keeps its bytes).
+    - No UI for an image's alt text or width.
+    - A pasted remote `<img>` without a file keeps its URL, which Typst can't load.
+    - Importing a lone `.typ` that uses images finds none; pick its images with it, or import its folder or zip.
+    - Chrome asks "Upload N files to this site?" for "Folder…"; dropping the folder or a zip avoids it.
+    - Drop, file chooser and downloads are untested in WebKitGTK; `dragDropEnabled: false` is set so the Tauri window lets HTML5 drops through.
 - [ ] **4. Editing polish.** A formatting bubble menu, link editing, diagnostics on blocks, and shortcut help.
 - [ ] **5. Preview polish.** Zoom, editor → preview jump, and re-rendering only changed pages.
 - [ ] **6. Desktop finish.** Native save dialogs, menus, the window title, `.typ` file association, and SQLite storage.
