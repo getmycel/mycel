@@ -116,3 +116,10 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - 2 engine tests, through WASM, with a hand-built `.tar.gz`.
   - 6 slash tests.
   - A smoke step that opens the dialog, saves `paper-size: "a4"` and screenshots it.
+
+### PDF export, package cache, template gallery (Milestone 1)
+- **PDF export:** the worker transfers the bytes from `engine.pdf()`, and the app downloads them through an object URL. The smoke test catches the download with CDP `Browser.setDownloadBehavior` and checks for `%PDF`; the sample is 34 KB.
+- **Package cache:** `cachedPackages` keeps `@preview` archives in the Cache API. With the sample, a reload compiles in ~25 ms with no Universe requests (first load: 500–900 ms).
+- **Universe index:** 5,305 package versions, 2,594 with `[template]`, 921 distinct template packages. It sends CORS headers, and thumbnails too (`max-age` 90 days).
+- **Starters:** the gallery smoke step picks `basic-resume`, whose starter needs `scienceicons`. Both come through the request loop, and the result compiles.
+- **WASM size:** 25.6 MB raw, 6.4 MB brotli. The toml dependency added ~0.2 MB raw.

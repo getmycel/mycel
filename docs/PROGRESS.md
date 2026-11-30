@@ -138,7 +138,13 @@ Milestone 1 (local single-user editor), in this order:
   - Saving rewrites `.with(..)` and keeps positional args and unknown names.
   - Values are Typst code. Mini rich-text fields for content params are still open.
 - [x] **PDF export button.** Done 2026-11-30. The worker transfers `engine.pdf()` bytes and the app downloads them as `document.pdf`. Untested inside the Tauri webview, which may need a native save dialog.
-- [ ] **Template gallery.** Built from each package's `[template]` in `typst.toml`, with thumbnails. "New from template" imports the starter.
+- [x] **Template gallery.** Done 2026-11-30 (`apps/web/src/TemplateGallery.vue`).
+  - **Catalog:** the worker loads Universe's `index.json` (2.5 MB) once. `templateCatalog` keeps the newest version of each of ~920 template packages, and thumbnails come from `/preview/thumbnails/{name}-{version}-small.webp`.
+  - **Starter:** `Engine::template_starter` reads `[template]` from `typst.toml`. The template directory's other files are copied to the project root next to `/doc.typ`, and the entrypoint is imported into blocks.
+  - **Limits:**
+    - The gallery shows 120 cards; search narrows the rest.
+    - There is no confirmation before the current document is replaced.
+    - Old project files linger after switching documents.
 - [x] **Package caching.** Done 2026-11-30.
   - `cachedPackages(fetcher)` in `@mycel/engine` keeps `@preview` archives in the Cache API: versions are immutable, so a cached one is used as is.
   - After a reload the sample compiles in ~25 ms with no Universe requests (smoke test).
