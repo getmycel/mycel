@@ -190,7 +190,7 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - Hover "+" (child page) and a "⋯" menu: new page or folder inside, rename inline, star, delete with a count of what's inside.
     - It collapses with Ctrl+\\.
   - **Header:** breadcrumbs, the view modes and a "⋯" page menu (Template options, Export PDF, star, Delete). It's a popover menu per the menu guide (`ActionMenu.vue`), with focusgroup and anchor-positioning fallbacks.
-  - **Document:** a 46rem column with no separate title field: the page title comes from the content (the template `title`, else the first heading, else the first text). A new page starts with an empty `H1` holding the caret, with an "Untitled" placeholder.
+  - **Document:** a 46rem column with no separate title field: the page title comes from the content (the template `title`, else the first heading, else the first text). A new page starts with an empty `H1` holding the caret, with an "Untitled" placeholder. Renaming in the sidebar pins a name; an empty rename makes it follow the content again.
   - **Moving tree items:**
     - Drag with mouse or pen. The top or bottom quarter of a row means before or after; the middle means inside. The "Pages" heading means the top level.
     - A fixed marker line or an "inside" outline shows the spot; Esc cancels, and the sidebar scrolls near its edges.
