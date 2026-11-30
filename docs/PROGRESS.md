@@ -143,7 +143,7 @@ Milestone 1 (local single-user editor), in this order:
   - **Starter:** `Engine::template_starter` reads `[template]` from `typst.toml`. The template directory's other files are copied to the project root next to `/doc.typ`, and the entrypoint is imported into blocks.
   - **Limits:**
     - The gallery shows 120 cards; search narrows the rest.
-    - There is no confirmation before the current document is replaced.
+    - Choosing a template asks first when the editor isn't empty (a stacked modal, with focus on "Keep current document").
 - [x] **Package caching.** Done 2026-11-30.
   - `cachedPackages(fetcher)` in `@mycel/engine` keeps `@preview` archives in the Cache API: versions are immutable, so a cached one is used as is.
   - After a reload the sample compiles in ~25 ms with no Universe requests (smoke test).
