@@ -97,7 +97,7 @@ Measurements and session notes live in `docs/DEVLOG.md`.
   (~5.3 GB idle, ~7.3 GB with the app; 4.5/6 GB caps were too low). Never build while it runs. The real Pixel 10a (arm64, adb wifi) needs `--target aarch64`.
 - mobile-mcp addresses the emulator by AVD name (`Medium_Phone`), not `emulator-5554`.
 - A first-boot LTE→Wi-Fi switch can fail the package fetch (`ERR_NETWORK_CHANGED`); relaunching the app fixes it.
-- TeX Gyre fonts used by some templates aren't embedded (only a warning, with a fallback). The planned font store will fix this.
+- Fonts that a template names and the store lacks still only warn, and Typst falls back to another font. Add them to `scripts/font-store.ts`.
 
 ### Known issues
 - 5 sampled templates still render differently after the round trip: `chribel`, `dialtone-fax`, `ransom`, `simple-academic-cv`, `ufscholar`.
@@ -150,7 +150,11 @@ Milestone 1 (local single-user editor), in this order:
   - `cachedPackages(fetcher)` in `@mycel/engine` keeps `@preview` archives in the Cache API: versions are immutable, so a cached one is used as is.
   - After a reload the sample compiles in ~25 ms with no Universe requests (smoke test).
   - The default fonts come from the app's server and rely on the HTTP cache.
-- [ ] **Font store.** Fetch fonts that templates name but we don't ship, such as TeX Gyre, and cache them like packages.
+- [x] **Font store (self-hosted).** Done 2026-11-30.
+  - **Engine:** an unknown font family becomes a `font` request, once per family; its warning is hidden while the font may still arrive.
+  - **Host:** the loop fetches the family's files with `withFontStore(fetcher, "/fonts/store/")`.
+  - **Store:** `bun run fonts` (`scripts/font-store.ts`) fills `apps/web/public/fonts/store/` from CTAN: TeX Gyre text and math families, 14 families, 5.9 MB, under the GUST Font License. Every index entry was checked against Typst's family names.
+  - **Later:** the Mycel server serves the store instead. To grow the set, add families to the script.
 - [x] **Native compile on Tauri desktop.** Done 2026-11-30.
   - **Interface:** `EngineCore` (`@mycel/engine`) is the async engine interface. `wasmCore()` runs in the worker; `nativeCore()` (`apps/web/src/native-host.ts`) calls the Tauri commands in `apps/desktop-mobile/src-tauri/src/engine.rs`.
   - **Host:** the message handling lives in `apps/web/src/engine-host.ts`, shared by the worker and the desktop main thread. `connect.ts` picks native on Tauri desktop; Android and iOS keep WASM. `?engine=wasm` forces the worker.

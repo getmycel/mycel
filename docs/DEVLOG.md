@@ -139,3 +139,8 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Debug builds:** `cargo tauri dev` without `--release` compiled cold in 7.4 s and warm in 4.2 s.
 - **2.4 s stall:** the stall from spike (d) didn't show up in either release run. It did appear once in the debug native run (2,453 ms), so it isn't specific to WASM.
 - **Self-test in the desktop app:** puppeteer can't drive WebKitGTK, so `?selftest` runs every engine message through the app's own connection and posts a report to the dev server. In the native release app, all 7 steps pass with the same results as WASM in Chromium: the same jump target and the same 34,343-byte PDF. The sample render with its package and HTTP fetches took 396 ms native vs 748 ms WASM.
+
+### Self-hosted font store (Milestone 1)
+- **Detection:** missing fonts are found from Typst's `unknown font family: <name>` warning (`check_font_list` in typst-library). The engine turns each new family into a `Request::Font`, so fonts ride the same request loop as packages and resources.
+- **Store:** TeX Gyre from CTAN (8 text families and Chorus, 5 math families). Each index entry was checked by compiling with that family: none were reported missing.
+- **Result on the sample:** charged-ieee pulls TeX Gyre Termes and Cursor (8 files) from the store, and the PDF shrinks from 34,343 to 29,344 bytes because it now embeds Termes instead of a fallback. The self-test passes with no missing fonts, both as WASM in Chromium and natively in the desktop app.
