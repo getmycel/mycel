@@ -39,7 +39,7 @@ The repo (`/home/snoozy/dev/git/me/wip-name-1`, to be renamed `mycel`) is empty,
 | Block editor | ProseMirror via **Tiptap** (`@tiptap/vue-3`, with Vue node views for custom blocks) | Mature, extensible node schema, decent mobile support, proven CRDT binding |
 | CRDT | **Yjs** (`y-prosemirror` on the client, `yrs` in the Rust server) | Battle-tested, and native in Rust on the server. Loro is the fallback if tree moves become painful. |
 | Desktop + mobile shell | **Tauri 2** (Linux, macOS, Windows, Android, iOS) | One Vue UI and one shell for all platforms, Rust-native, small binaries. Fallback: if the milestone-0 spike shows WebKitGTK is too slow on Linux, swap the desktop shell to Electron with the same UI. GPUI was rejected because it would mean a second UI and a from-scratch editor. |
-| Local store | Behind a `LocalStore` interface: IndexedDB on web (`y-indexeddb`), SQLite in Tauri (`tauri-plugin-sql`) | Offline-first, and reliable on iOS where IndexedDB can be evicted |
+| Local store | Behind a `LocalStore` interface: IndexedDB on web (`y-indexeddb`), SQLite in Tauri (own `rusqlite` commands) | Offline-first, and reliable on iOS where IndexedDB can be evicted |
 | Server | Rust, `axum` + `tokio` | Shares the doc-model and Typst crates for export, publishing and indexing |
 | Database | PostgreSQL (`sqlx`) | Data, permissions and indexes. Full-text search via `tsvector` first, Tantivy later if needed. |
 | Blobs | `object_store` crate (local FS, S3 or MinIO) | Assets, fonts, package cache, export artifacts |
