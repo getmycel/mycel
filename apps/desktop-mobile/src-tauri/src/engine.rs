@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, ResourceResponse, TemplateStarter,
+    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, RangeText, ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
 use tauri::State;
@@ -167,6 +167,15 @@ pub async fn engine_regions(
     pad: f64,
 ) -> CommandResult<Vec<Vec<PageRect>>> {
     with_engine(&state, move |e| Ok(e.regions(&path, &ranges, pad))).await
+}
+
+#[tauri::command]
+pub async fn engine_texts(
+    state: State<'_, EngineState>,
+    path: String,
+    ranges: Vec<(usize, usize)>,
+) -> CommandResult<Vec<RangeText>> {
+    with_engine(&state, move |e| Ok(e.texts(&path, &ranges))).await
 }
 
 #[tauri::command]
