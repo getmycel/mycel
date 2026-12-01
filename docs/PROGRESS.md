@@ -4,7 +4,7 @@ A running handoff log. **Read this first when resuming work** (any agent, any da
 `docs/PLAN.md` for the full design. Update it at the end of every work session: what
 changed, what's next, and gotchas found.
 
-## Current status (2026-11-30)
+## Current status (2026-12-01)
 
 Milestone 0 (spikes):
 
@@ -312,12 +312,38 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
   - **`tauri.conf.json`:** `.typ` file association (`text/x-typst`, role Editor). **Capabilities:** `core:window:allow-set-title`.
   - **Tests:** Rust `store.rs` (11), `files.rs` (8), `ipc.rs` (3); web `native-store.test.ts` (`decodeUpdates`); typecheck, production build, full smoke, `cargo test --workspace`, clippy.
   - **Not done:**
-    - The native self-test and WebKitGTK weren't run for this step (only the web build and Rust tests). The app was launched manually under `cargo tauri dev` (native engine, SQLite, menus visible, a `.typ` opened from disk), but menus, dialogs, Save/Save As and the file association still need a deliberate pass.
+    - ~~Native self-test and a manual desktop pass~~: done 2026-12-01. The native self-test passes all 10 steps in WebKitGTK, and a manual pass of the menus, dialogs, Open/Save/Save As and the close guard found nothing broken. The file association (double-click in a file manager) and macOS/Windows remain untested.
     - A desktop run surfaced a sticky `TypeError: Load failed` in a live `@mycel/sdk` plugin: the native world cached a transient failed fetch until restart. `directFetcher` now retries idempotent fetches, and `set_main` drops failed resources (successes stay cached); see the DEVLOG entry.
     - File links are desktop-only; mobile has SQLite but no open/save-to-disk.
     - Quit from the menu bypasses the close guard (window close is guarded). The page content is in SQLite either way; only the file isn't written.
     - A linked page opened from the sidebar isn't compared with its file until a save, and external changes aren't watched.
     - Saving rewrites the file through the block model, so formatting the importer normalizes isn't preserved.
+
+Editor and desktop polish (decided 2026-12-01: before Milestone 2's server), in this order:
+
+- [x] **7. `#` menu and typed Typst calls.** Done 2026-12-01.
+  - `#` in an empty paragraph opens the block menu (`/` stays as an alias). After `#` the query is an identifier, so `(`, `[` or a space closes the menu and leaves the text; Escape keeps it closed while typing on.
+  - `TypstCode` (`packages/editor/src/typst-code.ts`): a plain paragraph holding a complete call (`#name(` / `#name[`, brackets and strings closed) is imported through the engine's `parse` when the caret leaves it (Enter, arrows, click). The importer decides the block: `#image("a.png")` → image, `#line()` → function block, mid-sentence calls → `rawInline`. `#hashtag` stays text.
+  - The conversion is its own undo step (`stopCapturing` on the Yjs undo manager before and after). After an undo the same text is left alone; editing it makes it eligible again.
+  - Tests: `test/typst-code.test.ts`, smoke step (`#head` → heading, typed `#line(length: 30%)` + Enter → block, undo, redo).
+- [x] **8. Render code blocks in the editor (crop of the main compile).** Done 2026-12-01. Chosen over compiling each block separately because that loses document context (template show rules, counters, refs).
+  - **Engine:** `Engine::regions(path, ranges, pad)` (`crates/typst-world/src/regions.rs`) walks the last successful compile's frames (groups with their transforms, text runs, shapes, images), resolves each item's span against the sources of that compile, and returns per range at most one `PageRect` per page: vertically the range's own items (+ `pad`), horizontally the page's whole drawn area, so template decorations around a block aren't cut off. Exposed as `regions` in WASM, `engine_regions` in Tauri (both handler lists), `EngineCore.regions`/`MycelEngine.regions`.
+  - **Host:** after every successful pass, `engine-host.ts` asks for the regions of math blocks, raw Typst blocks and function calls without a body (a body is edited in place) and posts a `regions` message with that pass's page keys.
+  - **UI:** `useEngineClient` turns rects into `RenderCrop`s over object URLs of the page SVGs (created on first use, revoked when no render uses the page), exposed as `blockRenders`; `App.vue` hands them to `setBlockRenders`.
+  - **Editor:** `BlockRenders` (`packages/editor/src/block-render.ts`) puts each block's crops in a node decoration's spec; `SourceView` (block math, raw Typst) and `FunctionView` (body-less calls) read them via `blockRenderOf` and show `renderElement` (percent-based crop, so it scales with the column) instead of the source. Click/Enter still opens the source or call form; a block that draws nothing (`#import`, `#let`, `#set`) keeps showing its source.
+  - **Tests:** Rust `tests/regions.rs` (6), engine `regions` test, smoke step (live plugin and display math render, click opens the source; screenshot `block-renders.png`).
+  - **Not done:**
+    - Scale follows the page: the text column maps to the editor column, so rendered text can look a little smaller than the editor's.
+    - Something a block `place`s or floats elsewhere stretches its crop to cover it.
+    - While the document has errors (or right after an edit), blocks show the last good render.
+    - Inline math and inline Typst still show source (a crop is a full-width strip).
+    - Renders blend into the editor's theme (light: `multiply`; dark: `invert` + `hue-rotate(180deg)` + `screen`). Photos or filled shapes inside a rendered block look inverted in dark mode; the preview keeps the real colours.
+    - The native self-test doesn't check `engine_regions` yet; the smoke test covers WASM.
+- [ ] **9. Two pages side by side.** Split view with an editor per pane (like VS Code split editors), each with its own preview mode.
+- [ ] **10. Desktop: file handling.** Quit through the unsaved check, compare a linked file when its page opens, watch linked files for outside changes (reload or keep), Open Recent.
+- [ ] **11. Desktop: CSP.** Replace `"csp": null` with a strict policy that still allows the worker, blobs, fonts and Universe.
+- [ ] **12. Desktop: window and feel.** Remember window size/position, audit menu vs editor shortcuts, WebKitGTK keyboard (no `focusgroup`) and drag-and-drop checks, the 2.4 s keystroke stall.
+- [ ] **13. Desktop: shipping.** Real app icon, release bundles (AppImage/deb/rpm; dmg/msi later), updater.
 
 Later:
 

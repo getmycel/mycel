@@ -308,3 +308,32 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - `directFetcher` retries transient `fetch` failures for idempotent methods (GET/HEAD, 250/750/1500 ms) and wraps the error with the URL. `package` downloads use the same helper.
   - `MycelWorld::set_main` calls `clear_failed_resources`, so a new document (a reload or a page switch) asks for failed resources again. Successful responses stay cached, and a test asserts both halves (`failed_resources_are_retried_after_setting_the_document`).
 - Diagnostic overlay and fetcher logging were removed after the measurement; typecheck, `cargo test`, clippy and `bun run test` are clean.
+
+### Desktop check after step 6, 2026-12-01
+
+- Native self-test (`cargo tauri dev --release`, `?selftest`, WebKitGTK, backend `native`): all 10 steps pass, including the step 5/5b/6 additions (jump from cursor, unchanged pages not resent, image file).
+- Manual pass by the user (menus, native dialogs, Open/Save/Save As, close guard, IndexedDB → SQLite copy): working.
+- Not covered: the `.typ` file association from a file manager, macOS and Windows builds.
+
+### `#` menu and typed Typst calls (polish step 7), 2026-12-01
+
+- Asked for: typing `#image(...)` or `#line()` did nothing (it stayed text and exported as `\#image`), and `#` should open the block menu since that's Typst's own code marker.
+- When to convert, options weighed: on the closing `)`/`]` (fires before a `[body]` is typed: `#text(red)[hi]` would convert at `)`), on Enter/leaving the paragraph, or only through a `#` menu. Chosen: leaving the paragraph, plus the `#` menu; `/` kept as an alias for Notion habits.
+- No new importer code: the engine's `parse` (from the Typst paste work) already maps `#line()` → function block, `#image("a.png")` → image, `#align(center)[hi]` → function block with body, `#line(length: 50%) after` → paragraph with `rawInline`.
+- "Leaving" is tracked in plugin state as the position before the caret's paragraph, mapped through each transaction; when it differs from the new one the old paragraph is checked once in the plugin view's `update`. Enter, arrows and clicks all go through the same path.
+- A result that the schema can't take there (a function block as a list item's first child) is skipped with `canReplace`, so no exception and the text stays.
+- Undo: with Collaboration the undo stack is Yjs's `UndoManager`, which merges changes within 500 ms; `yUndoPluginKey.getState(state).undoManager.stopCapturing()` before and after the conversion makes it its own step.
+- Checked: editor tests (93, +11), editor and web typecheck, full `bun run smoke` with the new step.
+- Decided for the next steps: in-editor rendering crops the main compile (per-block compiles lose document context); split screen means two pages side by side, each with its own editor.
+
+### Code blocks rendered in the editor (polish step 8), 2026-12-01
+
+- Asked for: render the live plugin in the editor. Decided after weighing per-block compiles (fast and simple, but template show rules, `set` rules, counters and references come out differently) against cropping the main compile (identical to the PDF; one compile behind, page scale and page breaks to handle). Chosen: the crop.
+- Regions come from spans, not introspection tags: tags only exist for locatable elements, while every text run, shape and image carries a span. An item counts for a block when its whole span range lies inside the block's range; a text run's glyph spans are resolved with `Source::find` and merged.
+- Horizontal extent is the page's whole drawn area rather than the block's own items, so a template's box or rule around a body isn't clipped and every crop has the column's width (crops then scale consistently).
+- Crops are `<img>`s of the page SVG (object URL) inside a frame with `aspect-ratio`, sized and offset with percentages of the frame's width, so they follow the editor column without measuring anything.
+- Regions are a separate `regions` message, because `compileSettled`'s `onPass` callback is synchronous and the engine call is async; it carries the pass's page keys to find the SVGs. Stale messages (older `seq`) are ignored.
+- Gotcha: shape bounding boxes include the stroke, so a `rect(height: 20pt)` region is 21pt high.
+- The smoke test read function-call text from the header button, which now holds the render once regions arrive; it reads the button's `title` (the call) first.
+- Checked: clippy, `cargo test --workspace`, `bun run test` (editor 93, engine 33, store, web), web typecheck, full `bun run smoke` with the new step. Not checked: the native self-test with `engine_regions`, WebKitGTK.
+- Follow-up (asked for): white paper strips looked odd in the dark editor. Renders now blend with the theme: `mix-blend-mode: multiply` in light mode drops the paper white; in dark mode `filter: invert(1) hue-rotate(180deg)` turns paper black and ink light (hues kept) and `screen` drops the black. Trade-off: photos and filled shapes in a rendered block look inverted in dark mode.
