@@ -1,0 +1,470 @@
+<title>Mycel Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~72ch) with a sticky section index on wide screens; diagrams break out to full column width. */
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --fg: #1b211e;
+  --muted: #5a645e;
+  --line: #d9ded9;
+  --accent: #2f6b4f;      /* moss */
+  --accent-soft: #e3efe8;
+  --spore: #a86a12;       /* amber, for "watch out" notes */
+  --spore-soft: #f7ecd9;
+  --rust: #8a3b2a;
+  --code-bg: #eef1ee;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121614; --surface: #1a201d; --fg: #e4e9e5; --muted: #9aa69f; --line: #2c3530;
+    --accent: #7cc4a0; --accent-soft: #1f2f27; --spore: #e0a64a; --spore-soft: #2e2416;
+    --rust: #e08a74; --code-bg: #1f2622; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121614; --surface: #1a201d; --fg: #e4e9e5; --muted: #9aa69f; --line: #2c3530;
+  --accent: #7cc4a0; --accent-soft: #1f2f27; --spore: #e0a64a; --spore-soft: #2e2416;
+  --rust: #e08a74; --code-bg: #1f2622; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.65 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; padding-block: 48px 96px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 28px 64px; } nav.toc { display: none; } }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px; }
+nav.toc p { font: 600 11px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: s; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); }
+main { min-width: 0; }
+header.intro { margin-bottom: 40px; }
+.eyebrow { font: 600 12px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h1 { font: 700 clamp(30px, 5vw, 44px)/1.1 var(--font-display); margin: 0 0 16px; text-wrap: balance; letter-spacing: -.01em; }
+h2 { font: 600 24px/1.25 var(--font-display); margin: 0 0 12px; text-wrap: balance; }
+h3 { font: 600 17px/1.3 var(--font-display); margin: 28px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+.lede { font-size: 17px; color: var(--muted); }
+section { padding-top: 48px; margin-top: 48px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+:not(pre) > code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 20px 0 24px; overflow-x: auto; }
+.diagram pre.mermaid { margin: 0; background: transparent; text-align: center; }
+.caption { font-size: 13px; color: var(--muted); margin: -12px 0 24px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.table-scroll { overflow-x: auto; margin: 16px 0 24px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 12px/1.3 var(--font-display); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+td:first-child { white-space: nowrap; }
+.note { background: var(--spore-soft); border-left: 3px solid var(--spore); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 18px 0; font-size: 14px; }
+.note strong { color: var(--spore); }
+.recipes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 20px; }
+.recipe { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; min-width: 0; }
+.recipe h3 { margin-top: 0; }
+.recipe ol { margin: 0; padding-left: 20px; font-size: 14px; display: grid; gap: 6px; }
+.recipe .why { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+.layers { display: grid; gap: 10px; margin: 20px 0; }
+.layer { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.layer .name { font: 500 13px/1.4 var(--font-mono); color: var(--accent); }
+.layer .what { font-size: 14px; }
+@media (max-width: 560px) { .layer { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+pre.cmd { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font: 13px/1.6 var(--font-mono); margin: 12px 0 20px; }
+pre.cmd .c { color: var(--muted); }
+.pill { display: inline-block; font: 500 11px/1 var(--font-mono); padding: 4px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); vertical-align: 2px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Sections">
+  <p>On this page</p>
+  <ol>
+    <li><a href="#layers">The layers</a></li>
+    <li><a href="#keystroke">A keystroke, end to end</a></li>
+    <li><a href="#model">Blocks and .typ</a></li>
+    <li><a href="#engine">The engine and its World</a></li>
+    <li><a href="#host">Requests and the host loop</a></li>
+    <li><a href="#shown">What the editor shows from Typst</a></li>
+    <li><a href="#platforms">Web, desktop, mobile</a></li>
+    <li><a href="#storage">Storage</a></li>
+    <li><a href="#extend">Extending Mycel</a></li>
+    <li><a href="#check">Checking your change</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="intro">
+  <p class="eyebrow">Mycel · state of 2026-12-01</p>
+  <h1>How Mycel fits together</h1>
+  <p class="lede">A guide for extending the editor yourself. It follows one document from the editor to the preview and back. Then it gives recipes for the changes you're most likely to make.</p>
+  <p>Mycel has two halves. The <strong>editor</strong> works on blocks (ProseMirror/Tiptap JSON), which are synced and stored as Yjs documents. The <strong>engine</strong> works on Typst source. One Rust crate converts between them both ways, and that crate runs everywhere: compiled to WebAssembly in the browser and on mobile, and natively in the desktop app.</p>
+</header>
+
+<section id="layers" style="border-top:0;margin-top:0;padding-top:0">
+  <h2>The layers</h2>
+  <p>Every box in the diagram below is a folder in the repo. Arrows point from the code that calls to the code it depends on.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart TB
+  subgraph UI["apps/web · Vue 3 app"]
+    App["App.vue + composables<br/>useEditorSession · useEngineClient<br/>useWorkspace · usePageFiles · useLibrary · useDesktop"]
+    Host["engine-host.ts<br/>(message loop, shared)"]
+  end
+  subgraph TS["TypeScript packages"]
+    Editor["packages/editor<br/>@mycel/editor<br/>Tiptap schema, node views, # and @ menus,<br/>paste, references, block renders, heading looks"]
+    Engine["packages/engine<br/>@mycel/engine<br/>MycelEngine, EngineCore,<br/>fetchers, compileSettled"]
+    Store["packages/store<br/>@mycel/store<br/>Workspace, Yjs docs, assets,<br/>template + font library"]
+  end
+  subgraph Rust["Rust crates"]
+    Wasm["crates/engine-wasm<br/>wasm-bindgen wrapper"]
+    World["crates/typst-world<br/>mycel-world: World, Engine,<br/>@mycel/sdk, inspect, templates, regions"]
+    Doc["crates/doc-model<br/>blocks ⇄ .typ"]
+  end
+  Tauri["apps/desktop-mobile/src-tauri<br/>engine.rs · store.rs · files.rs · menu.rs"]
+  App --> Editor
+  App --> Store
+  App -- "postMessage<br/>(protocol.ts)" --> Host
+  Host --> Engine
+  Engine -- "wasmCore()" --> Wasm
+  Engine -. "nativeCore() via Tauri IPC" .-> Tauri
+  Wasm --> World
+  Wasm --> Doc
+  Tauri --> World
+  Tauri --> Doc
+  World --> Typst[("typst 0.15.1")]
+  App -. "SQLite in Tauri" .-> Tauri
+</pre>
+  </div>
+  <div class="layers">
+    <div class="layer"><span class="name">crates/doc-model</span><span class="what">The block model (<code>model.rs</code>), blocks → <code>.typ</code> with a map from each block to its byte range (<code>serialize.rs</code>), and <code>.typ</code> → blocks (<code>import.rs</code>). No Typst compiler here, only <code>typst-syntax</code>.</span></div>
+    <div class="layer"><span class="name">crates/typst-world</span><span class="what"><code>MycelWorld</code> implements Typst's <code>World</code> trait from memory: project files, packages, fonts, resources. <code>Engine</code> wraps it to compile to SVG and PDF, report diagnostics and handle click and cursor jumps. <code>regions.rs</code> answers "where did this source range end up, and what text did it print" for the editor.</span></div>
+    <div class="layer"><span class="name">crates/engine-wasm</span><span class="what">A thin wasm-bindgen layer over the two crates above. Results cross as JSON strings.</span></div>
+    <div class="layer"><span class="name">packages/engine</span><span class="what">The TypeScript engine API. <code>EngineCore</code> is the interface both backends implement. <code>MycelEngine</code> adds the loop that fetches what Typst asked for and recompiles.</span></div>
+    <div class="layer"><span class="name">packages/editor</span><span class="what">The Tiptap schema that mirrors the Rust model node for node, plus editing behaviour: source views for math and raw Typst, function blocks, the <code>#</code>/<code>/</code> block menu and the <code>@</code> reference menu, typed calls becoming blocks (<code>typst-code.ts</code>), Typst paste, and everything the editor shows from the compile: diagnostics, block renders, reference text, heading looks.</span></div>
+    <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. Assets are stored under their SHA-256 hash. The index also holds the workspace's library: uploaded template packages and fonts.</span></div>
+    <div class="layer"><span class="name">apps/web</span><span class="what">The app itself. <code>App.vue</code> coordinates. The composables each own one concern (<code>useLibrary</code> for My templates and fonts, <code>useEngineClient</code> for compile results), and <code>components/</code> holds the UI, including the front matter fields above a templated page.</span></div>
+    <div class="layer"><span class="name">apps/desktop-mobile</span><span class="what">The Tauri 2 shell. On desktop it runs the engine natively. On every platform it provides SQLite storage. On desktop only, it adds linked <code>.typ</code> files, native dialogs and the menu bar.</span></div>
+  </div>
+</section>
+
+<section id="keystroke">
+  <h2>A keystroke, end to end</h2>
+  <p>This is the path you'll touch most. The editor never sends Typst source to the engine. It sends blocks, and the engine host serializes them. That is why the host can map compile errors and preview clicks back to blocks.</p>
+  <div class="diagram">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant Ed as Tiptap editor
+  participant Y as Yjs page doc
+  participant UI as useEngineClient
+  participant H as engine-host.ts
+  participant E as MycelEngine
+  participant W as MycelWorld (Rust)
+  Ed->>Y: transaction (Collaboration ext.)
+  Y-->>Y: persisted via DocStorage
+  Ed->>UI: doc changed
+  Note over UI: debounce 120 ms, seq += 1
+  UI->>H: {type:"render", seq, doc}
+  H->>E: blocksToTypst(doc) → source + spans
+  H->>E: setMain(main.typ wrapping /doc.typ)
+  loop compileSettled
+    E->>W: compile()
+    W-->>E: pages, diagnostics, requests
+    E->>E: fetch packages / fonts / http (parallel, dedup)
+    E->>W: addPackageArchive / resolveResource
+  end
+  H-->>UI: {type:"rendered", seq, pages (null = unchanged), diagnostics, spans}
+  UI->>Ed: diagnostics → blocks (locateDiagnostics)
+  UI->>UI: drop if seq is stale, patch changed pages only
+  H->>E: regions(code blocks) + texts(headings, @refs, first paragraph)
+  H-->>UI: {type:"regions", seq, blocks, headings, references, body}
+  UI->>Ed: block crops, heading looks, printed reference text
+</pre>
+  </div>
+  <p class="caption">Steps 9–11 repeat until Typst stops asking for things. Each pass calls <code>onPass</code>, so the preview fills in progressively. After every successful pass the host also sends a <code>regions</code> message (see <a href="#shown">What the editor shows from Typst</a>).</p>
+  <h3>Why it's built this way</h3>
+  <ul>
+    <li><strong>Sequence numbers</strong> make it safe to drop late results. Only the newest <code>seq</code> reaches the screen. The key → SVG cache is still updated from every result, so it stays in step with the host.</li>
+    <li><strong>Page keys</strong> are a 128-bit hash per page. The host sends <code>null</code> for a page the UI already has, and the Vue list is keyed by that hash, so unchanged pages keep their DOM.</li>
+    <li><strong>Spans</strong> (block path → byte range in <code>/doc.typ</code>) are what make jumping and error placement work in both directions. Preview click → <code>jumpFromClick</code> → offset → <code>blockAt(spans)</code>. Caret → <code>cursorOffset</code> → <code>jumpFromCursor</code>.</li>
+  </ul>
+  <p>The UI-side message types are all in <code>apps/web/src/protocol.ts</code> (<code>ToWorker</code> / <code>FromWorker</code>). Read that file first when you want to know what the UI can ask the engine for.</p>
+</section>
+
+<section id="model">
+  <h2>Blocks and <code>.typ</code></h2>
+  <p>The Yjs document is the source of truth, and <code>.typ</code> is derived from it. Converting <code>.typ</code> to blocks and back must keep what the document <em>renders</em> the same, not its exact bytes. The tests compile both versions and compare the SVGs.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  T[".typ source"] -- "import.rs<br/>from_typst" --> B["Block tree<br/>(Node: type, attrs,<br/>content, marks, text)"]
+  B -- "serialize.rs<br/>to_typst" --> S[".typ + spans<br/>block path → byte range"]
+  B <--> PM["Tiptap / ProseMirror JSON<br/>(same shape)"]
+  PM <--> Y[("Yjs XmlFragment<br/>+ attrs map")]
+  T -. "syntax it can't map" .-> R["rawTypst / rawInline<br/>(kept verbatim)"]
+  R --> B
+</pre>
+  </div>
+  <p>Anything the importer doesn't understand becomes <code>rawTypst</code> (block) or <code>rawInline</code>, which keep the original text. So every <code>.typ</code> file can be imported, even when parts of it can't be edited as rich text.</p>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Attribute</th><th>Where</th><th>What it preserves</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code></td><td>every block</td><td>A stable identity for the block.</td></tr>
+      <tr><td><code>tight</code></td><td>every block</td><td>The block was followed by a single newline, not a blank line. In Typst that makes it one paragraph with the next line.</td></tr>
+      <tr><td><code>label</code></td><td>every block</td><td><code>= Intro &lt;intro&gt;</code>, <code>$ … $ &lt;eq&gt;</code>.</td></tr>
+      <tr><td><code>inline</code></td><td>functionBlock</td><td>A body written on one line, like <code>#align(right)[x]</code>. A multi-line body would add whitespace.</td></tr>
+      <tr><td><code>template</code></td><td>doc</td><td>The <code>#import</code> plus <code>#show: tpl.with(..)</code> header. It is synced through <code>DocAttrsSync</code> because y-tiptap only syncs content.</td></tr>
+      <tr><td><code>defaultTemplateArgs</code></td><td>doc</td><td>Options for Mycel's own template, used when the page has no template.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note"><strong>Keep the two schemas in step.</strong> <code>crates/doc-model/src/model.rs</code> and <code>packages/editor/src/schema.ts</code> describe the same nodes. The cargo test <code>tiptap_output_should_serialize_like_the_original</code> and the editor fixtures (<code>bun run fixtures</code>) catch drift between them, but only for nodes the fixtures contain.</div>
+</section>
+
+<section id="engine">
+  <h2>The engine and its World</h2>
+  <p>Typst reads everything through a <code>World</code>. <code>MycelWorld</code> answers every read from memory, so it never touches a disk or the network. Anything it doesn't have yet becomes a <em>request</em>, and the host fills that in.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart TB
+  subgraph VFS["Paths Typst can read"]
+    M["/main.typ<br/>preview wrapper"] --> D["/doc.typ<br/>the serialized page"]
+    D --> F["/assets/… , /refs.bib …<br/>page files (set_file)"]
+    D --> P["@preview/pkg:x.y.z<br/>package archives"]
+    D --> L["@local/name:x.y.z<br/>uploaded templates (library)"]
+    D --> SDK["@mycel/sdk:0.1.0<br/>(virtual, compiled in)"]
+    SDK --> R["/r/&lt;kind&gt;/&lt;hex key&gt;<br/>resources"]
+    SDK --> C["/ctx/page.json, /ctx/user.json<br/>context"]
+  end
+  P -- "missing" --> Q1["Request: package"]
+  R -- "missing" --> Q2["Request: resource"]
+  FONT["unknown font family"] --> Q3["Request: font"]
+</pre>
+  </div>
+  <ul>
+    <li><strong>Resource keys</strong> are the hex-encoded JSON descriptor (URL, method, headers), so each key fits in one Typst path segment. <code>@mycel/sdk</code>'s <code>request()</code> just <code>read()</code>s <code>/r/http/&lt;hex&gt;</code> and decodes the JSON. See <code>crates/typst-world/sdk/lib.typ</code>.</li>
+    <li><strong>Failed resources</strong> are forgotten whenever <code>set_main</code> runs, so they're retried. Successful ones stay cached for the life of the engine. That's the fix you just committed.</li>
+    <li><strong>Files read</strong>: the World records which project files a compile read, through comemo's validation calls, which makes the list complete even after incremental compiles. The Files dialog uses that list to show whether each file is used.</li>
+    <li><strong>Extras</strong> on <code>Engine</code>: <code>package_functions</code> (the functions of a template package or of a local <code>template.typ</code>, in <code>inspect.rs</code>), <code>template_starter</code> (in <code>template.rs</code>), <code>jump_from_click</code> / <code>jump_from_cursor</code> (through <code>typst-ide</code>), <code>regions</code> / <code>texts</code> (in <code>regions.rs</code>), and <code>pdf</code>.</li>
+    <li><strong>Template headers</strong>: the importer turns <code>#import "…": tpl</code> + <code>#show: tpl.with(..)</code> into the doc's <code>template</code> attribute, from a package or a local <code>.typ</code>, after any leading comments. Its arguments are what the front matter fields edit.</li>
+  </ul>
+  <p>The preview's <code>main.typ</code> wraps the page: it applies the checkbox rules from <code>preview-checkboxes.typ</code>, or the default template when the page has none, then includes <code>/doc.typ</code>. That keeps exported <code>.typ</code> files clean and portable.</p>
+</section>
+
+<section id="host">
+  <h2>Requests and the host loop</h2>
+  <p><code>MycelEngine.compileSettled()</code> drives this. The Rust side never makes network calls. All fetching goes through a <code>Fetcher</code> in TypeScript, which you compose like middleware.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  C["compile()"] --> Q{"requests?"}
+  Q -- "none" --> Done["settled output"]
+  Q -- "package" --> PK["cachedPackages(…)<br/>Cache API, versions immutable"] --> UN["Typst Universe<br/>(dev: /universe proxy)"]
+  LIB["library message<br/>(@local archives + fonts,<br/>before the first render)"] --> Add
+  Q -- "font" --> FS["withFontStore(…, '/fonts/store/')"]
+  Q -- "resource http" --> DF["directFetcher.resource<br/>retries GET/HEAD"]
+  PK --> Add["addPackageArchive"]
+  FS --> AddF["addFont"]
+  DF --> Res["resolveResource"]
+  Add --> C
+  AddF --> C
+  Res --> C
+</pre>
+  </div>
+  <p class="caption">Up to 10 passes. Requests in one pass are deduplicated and fetched in parallel.</p>
+  <p><code>@local</code> packages never go through the fetcher: <code>useLibrary</code> sends every uploaded package and font in a <code>library</code> message when the workspace opens, and renders wait for it the way they wait for page files.</p>
+  <p><code>engine-host.ts</code> sits above this. It turns <code>ToWorker</code> messages into engine calls and posts <code>FromWorker</code> replies. The same file runs inside the Web Worker (<code>engine.worker.ts</code>) and on the desktop main thread. <code>connect.ts</code> chooses which.</p>
+</section>
+
+<section id="shown">
+  <h2>What the editor shows from Typst</h2>
+  <p>The editor edits blocks, but several things in it come from the last successful compile, so they look the way the PDF does. They all follow the same pattern: the host asks the engine about source ranges, the UI turns the answer into data, and an editor plugin attaches it to blocks as decorations that node views read. The document itself never changes.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  C["successful compile"] --> R["Engine::regions(ranges)<br/>page rectangles"]
+  C --> T["Engine::texts(ranges)<br/>printed text + style,<br/>anchored at the element"]
+  R --> BR["BlockRenders<br/>math, raw Typst, calls<br/>shown as page crops"]
+  T --> HL["HeadingLookExtension<br/>number, font, size, weight"]
+  T --> RF["References<br/>@key as printed:<br/>(Author 2014), Table 1"]
+  T --> BF["body font<br/>(--doc-font)"]
+  DG["diagnostics"] --> BD["BlockDiagnostics"]
+</pre>
+  </div>
+  <ul>
+    <li><strong>Spans are the bridge.</strong> The serializer records each block's byte range in <code>/doc.typ</code>; every frame item carries a span. Inline nodes have no spans, so the host finds each <code>@key</code> in order inside its block's range.</li>
+    <li><strong>One compile behind.</strong> Decorations are mapped through edits until the next compile replaces them; while the document has errors the last good ones stay.</li>
+    <li><strong>Copies don't count.</strong> A heading also appears in the table of contents and running headers; <code>texts</code> anchors at the element's own position from Typst's introspector.</li>
+  </ul>
+</section>
+
+<section id="platforms">
+  <h2>Web, desktop, mobile</h2>
+  <p>There's one UI and one message protocol. Only two things differ by platform: where the engine runs and where data is stored.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart TB
+  UI["Vue UI (same everywhere)"]
+  UI --> CE{"connect.ts"}
+  CE -- "browser, Android, iOS,<br/>or ?engine=wasm" --> WK["Web Worker<br/>engine-host + wasmCore()"]
+  CE -- "Tauri desktop" --> MT["main thread<br/>engine-host + nativeCore()"]
+  MT -- "invoke engine_* <br/>(raw bytes + %-encoded headers)" --> RS["engine.rs → mycel-world<br/>spawn_blocking"]
+  UI --> ST{"storage.ts<br/>localStores()"}
+  ST -- "browser" --> IDB[("IndexedDB<br/>y-indexeddb + mycel-assets")]
+  ST -- "Tauri (desktop + mobile)" --> SQL[("SQLite via store_* commands<br/>native-store.ts")]
+  UI -. "desktop only" .-> DK["useDesktop → desktop.ts<br/>file_* , link_*, menu events"]
+</pre>
+  </div>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th></th><th>Browser</th><th>Desktop (Tauri)</th><th>Android / iOS (Tauri)</th></tr></thead>
+    <tbody>
+      <tr><td>Engine</td><td>WASM in a worker</td><td>native Rust</td><td>WASM in a worker</td></tr>
+      <tr><td>Storage</td><td>IndexedDB</td><td>SQLite</td><td>SQLite</td></tr>
+      <tr><td>Linked .typ files</td><td>no (import/export only)</td><td>Open, Save, Save As</td><td>no</td></tr>
+      <tr><td>Offline</td><td>service worker (production)</td><td>built in</td><td>built in</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists.</div>
+</section>
+
+<section id="storage">
+  <h2>Storage</h2>
+  <p>Every page is a Yjs document, and that's deliberate. The Milestone 2 server sync will attach a provider to these same documents, so nothing needs migrating.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  WS["Workspace (packages/store)"] --> IX[("index doc<br/>pages: id → kind, title,<br/>parentId, order, starred<br/>assetRefs: page → keys<br/>library: @local spec → archive<br/>fonts: key → file name")]
+  WS --> PG[("page doc × N<br/>XmlFragment (blocks)<br/>attrs (template …)<br/>files: path → sha256")]
+  PG --> AS[("AssetStore<br/>sha256 → bytes")]
+  WS -- "DocStorage" --> BK["indexedDbStorage()<br/>or nativeDocStorage()"]
+</pre>
+  </div>
+  <ul>
+    <li><strong>Pages and folders</strong> are entries in the index doc. Sibling order is a fractional <code>order</code>. <code>move</code> checks for cycles, and <code>remove</code> deletes a whole subtree.</li>
+    <li><strong>Files</strong> are content-addressed. A page holds only a path → hash map, so the same image in two pages is stored once. <code>collectAssets</code> deletes bytes that no page refers to. It never runs automatically when you delete a block, because undo would bring back an image whose file is gone.</li>
+    <li><strong>Library</strong>: an uploaded template is one <code>.tar.gz</code> asset (the format the engine loads), listed as <code>@local/name:version</code>; fonts are assets too. Collection keeps both.</li>
+    <li><strong>SQLite</strong> keeps each document as its log of updates: one small row per save. Loading more than 64 updates compacts them into a snapshot. The webview calls the <code>store_*</code> commands, never raw SQL.</li>
+  </ul>
+</section>
+
+<section id="extend">
+  <h2>Extending Mycel</h2>
+  <p>Each recipe lists the files to touch in the order to touch them, so the build stays green along the way.</p>
+  <div class="recipes">
+    <article class="recipe">
+      <h3>A new block type</h3>
+      <p class="why">For example a callout that serializes to <code>#callout[...]</code>.</p>
+      <ol>
+        <li>Consider a <code>functionBlock</code> first. Any <code>#name(args)[body]</code> call already round-trips without new code.</li>
+        <li><code>crates/doc-model/src/model.rs</code>: add the node type.</li>
+        <li><code>serialize.rs</code>: write it out, and record its span.</li>
+        <li><code>import.rs</code>: recognize it. Anything you don't match falls back to <code>rawTypst</code>.</li>
+        <li><code>tests/roundtrip.rs</code>: add a case. The proptest and SVG comparison will run on it.</li>
+        <li><code>packages/editor/src/schema.ts</code>: the Tiptap node with matching attributes. Add a node view if it needs one (see <code>function-view.ts</code>).</li>
+        <li><code>bun run fixtures</code>, then the editor tests.</li>
+        <li>Optional: a block menu item in <code>slash.ts</code> (<code>SLASH_ITEMS</code>, opened by <code>#</code> or <code>/</code>), and CSS in <code>apps/web/src/style.css</code>.</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>A new <code>@mycel/sdk</code> function</h3>
+      <p class="why">For example <code>query()</code>, or a new resource kind like <code>db</code>.</p>
+      <ol>
+        <li><code>crates/typst-world/sdk/lib.typ</code>: write it on top of <code>_resource(kind, descriptor)</code>. It reads <code>/r/&lt;kind&gt;/&lt;hex&gt;</code>.</li>
+        <li>The World already turns a missing <code>/r/&lt;kind&gt;/…</code> into a request of that kind. No Rust change is needed unless the data is synchronous context, which goes through <code>set_context</code> → <code>/ctx/…</code>.</li>
+        <li><code>packages/engine</code>: handle the kind in a <code>Fetcher.resource</code>. Wrap <code>directFetcher</code> instead of editing it, the way <code>withFontStore</code> does.</li>
+        <li>A test in <code>crates/typst-world/tests/sdk.rs</code>, plus an engine test in <code>packages/engine/test</code>.</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>A new engine capability</h3>
+      <p class="why">Something the UI asks the engine for, like the existing <code>jump</code> or <code>functions</code> messages.</p>
+      <ol>
+        <li>Rust: a method on <code>Engine</code> in <code>crates/typst-world/src/engine.rs</code>, with a test.</li>
+        <li><code>crates/engine-wasm/src/lib.rs</code>: expose it to WASM, returning JSON.</li>
+        <li><code>src-tauri/src/engine.rs</code>: a <code>#[tauri::command]</code> using <code>with_engine</code>. Register it in <strong>both</strong> <code>handlers()</code> lists.</li>
+        <li><code>packages/engine</code>: add it to <code>EngineCore</code> and <code>wasmCore()</code>, plus <code>MycelEngine</code> if it needs fetching. Then <code>apps/web/src/native-host.ts</code>.</li>
+        <li><code>protocol.ts</code>: a <code>ToWorker</code> and a <code>FromWorker</code> variant. Pair them with an <code>id</code> when replies can overlap, as <code>parse</code> and <code>typst</code> do.</li>
+        <li><code>engine-host.ts</code>: handle the message. <code>useEngineClient.ts</code>: expose it to the UI.</li>
+        <li>Add a step to <code>selftest.ts</code> so both backends get exercised.</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>Show more from the compile</h3>
+      <p class="why">For example equation numbers next to math blocks.</p>
+      <ol>
+        <li>Decide which source ranges to ask about in <code>engine-host.ts</code> (next to <code>textRequests</code> and <code>renderedBlocks</code>) and add the answer to the <code>regions</code> message in <code>protocol.ts</code>.</li>
+        <li>If <code>regions</code>/<code>texts</code> can't answer it, extend <code>crates/typst-world/src/regions.rs</code> with a test in <code>tests/regions.rs</code>, then expose it like any engine capability.</li>
+        <li><code>useEngineClient.handleRegions</code>: keep it in a ref (only for the current <code>seq</code>).</li>
+        <li><code>packages/editor</code>: a plugin with a <code>set…</code> function that turns it into decorations (copy <code>heading-look.ts</code>); node views read decoration specs.</li>
+        <li><code>App.vue</code>: a <code>watch</code> that hands the ref to the editor.</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>A desktop-only feature</h3>
+      <p class="why">For example watching a linked file for outside changes.</p>
+      <ol>
+        <li>A module in <code>src-tauri/src/</code>, gated with <code>#[cfg(desktop)]</code> in <code>lib.rs</code>. Use the <code>ipc.rs</code> helpers (<code>body</code>, <code>header</code>, <code>CommandResult</code>) for byte-heavy commands.</li>
+        <li>Register it in the desktop <code>handlers()</code>. If it uses a plugin, add the permission in <code>capabilities/default.json</code>.</li>
+        <li><code>apps/web/src/desktop.ts</code>: a typed wrapper. This module is imported dynamically, so the browser build never loads Tauri code.</li>
+        <li><code>composables/useDesktop.ts</code>: wire it to the UI. Menu items live in <code>menu.rs</code> and arrive as <code>menu</code> events carrying their id.</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>Workspace data</h3>
+      <p class="why">For example page icons, or a new field on each page.</p>
+      <ol>
+        <li><code>packages/store/src/index.ts</code>: add the field to <code>PageMeta</code> and the index doc, with a method on <code>Workspace</code> to change it.</li>
+        <li>For per-page content, use a Y type on the page doc instead. Remember that y-tiptap doesn't sync doc attributes.</li>
+        <li>Tests in <code>packages/store/test</code> against <code>memoryStorage()</code>.</li>
+        <li>UI in <code>components/page-tree/</code> (<code>Sidebar.vue</code> provides the context to <code>TreeNode.vue</code>).</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>An editor behaviour</h3>
+      <p class="why">For example an input rule, a shortcut, or a paste handler.</p>
+      <ol>
+        <li>Write it as a Tiptap extension in <code>packages/editor/src/</code>, with no Vue in it. Look at <code>typst-paste.ts</code>, <code>format.ts</code> and <code>diagnostics.ts</code> for patterns.</li>
+        <li>Register it in <code>mycelExtensions()</code> in <code>schema.ts</code>.</li>
+        <li>Any popup UI goes in <code>apps/web/src/components/editor/</code>, driven by plugin state (see the slash menu and <code>FormatBubble.vue</code>).</li>
+        <li>Add a test in <code>packages/editor/test</code>, and a smoke step if it involves the keyboard.</li>
+      </ol>
+    </article>
+  </div>
+</section>
+
+<section id="check">
+  <h2>Checking your change</h2>
+  <p>Run the cheap checks first. The smoke test and the self-test are the only ones that cover the whole app.</p>
+<pre class="cmd"><span class="c"># Rust: lint must be clean, use -j 6 on this machine</span>
+cargo clippy --workspace --all-targets -j 6 -- -D warnings
+cargo test --workspace -j 6
+
+<span class="c"># TS packages (editor + engine against real WASM)</span>
+bun run build:wasm &amp;&amp; bun run test
+
+<span class="c"># Web app end to end (two terminals)</span>
+bun run dev
+bun run smoke
+
+<span class="c"># Desktop with the native engine; report in apps/web/selftest-results.json</span>
+(cd apps/desktop-mobile &amp;&amp; cargo tauri dev --release \
+  --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}')</pre>
+  <div class="note"><strong>Gotchas you'll hit.</strong> Inside a Typst <code>#let</code> in markup, a method chain can't continue on the next line, so wrap it in <code>{…}</code>. Values that go back into ProseMirror belong in <code>shallowRef</code>, or <code>postMessage</code> throws <code>DataCloneError</code>. Check Typst APIs against the 0.15.1 sources, not from memory. A debug Tauri build compiles about 10× slower than release. Tests target the document's editor as <code>.doc-editor</code>: the front matter's fields are editors too.</div>
+  <p>To find code quickly, use <code>graft ask "&lt;question&gt;" --source</code> or <code>graft callers &lt;symbol&gt;</code>. <code>docs/PROGRESS.md</code> holds the decisions and known issues. <code>docs/PLAN.md</code> holds the milestones. Keep this page current: <code>AGENTS.md</code> asks every session to update it when the architecture changes.</p>
+</section>
+</main>
+</div>
