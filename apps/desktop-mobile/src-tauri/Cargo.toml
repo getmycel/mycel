@@ -23,6 +23,13 @@ tauri = { version = "2.12.5", features = [] }
 tauri-plugin-log = "2"
 mycel-world.workspace = true
 mycel-doc-model.workspace = true
+typst-syntax.workspace = true
+thiserror.workspace = true
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 
 [lints]
 workspace = true

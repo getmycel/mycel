@@ -2,8 +2,24 @@
 //! desktop (`WebKitGTK`, `WebView2`, `WKWebView`) and mobile (Android `WebView`,
 //! `WKWebView`). On desktop the Typst engine runs natively behind the commands
 //! in [`engine`]; on mobile it runs as WebAssembly inside the webview.
+//!
+//! The workspace is stored in SQLite ([`store`]) on every platform. On
+//! desktop, pages can be linked to `.typ` files on disk ([`files`]), and the
+//! window has a menu bar ([`menu`]).
 
+#[cfg(desktop)]
+mod dialog;
 mod engine;
+#[cfg(desktop)]
+mod files;
+mod ipc;
+#[cfg(desktop)]
+mod menu;
+mod store;
+
+use std::sync::Arc;
+
+use tauri::Manager as _;
 
 /// Start the app.
 ///
@@ -11,37 +27,134 @@ mod engine;
 /// If the Tauri runtime cannot start (no webview available).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let builder = tauri::Builder::default();
+    // A second launch (e.g. opening a `.typ` from the file manager) hands its
+    // files to the running app instead of opening another window.
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let paths = files::typ_arguments(&args, std::path::Path::new(&cwd));
+            app.state::<files::FilesState>().open_from_outside(app, paths);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(files::FilesState::default())
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()));
+
     #[expect(clippy::expect_used, reason = "nothing can run without the webview")]
-    tauri::Builder::default()
+    let app = builder
         .manage(engine::EngineState::default())
-        .invoke_handler(tauri::generate_handler![
-            engine::engine_set_main,
-            engine::engine_set_file,
-            engine::engine_remove_file,
-            engine::engine_add_font,
-            engine::engine_add_package_archive,
-            engine::engine_resolve_resource,
-            engine::engine_resolve_resource_error,
-            engine::engine_set_context,
-            engine::engine_set_today,
-            engine::engine_compile,
-            engine::engine_jump_from_click,
-            engine::engine_jump_from_cursor,
-            engine::engine_package_functions,
-            engine::engine_template_starter,
-            engine::engine_template_file,
-            engine::engine_pdf,
-            engine::engine_blocks_to_typst,
-            engine::engine_typst_to_blocks,
-        ])
+        .invoke_handler(handlers())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build(),
                 )?;
             }
+            let db = app.path().app_data_dir()?.join("mycel.sqlite");
+            app.manage(store::StoreState(Arc::new(store::Store::open(&db)?)));
+            #[cfg(desktop)]
+            {
+                let args: Vec<String> = std::env::args().collect();
+                let cwd = std::env::current_dir()?;
+                let paths = files::typ_arguments(&args, &cwd);
+                app.state::<files::FilesState>().open_from_outside(app.handle(), paths);
+            }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the Mycel app");
+        .build(tauri::generate_context!())
+        .expect("error while building the Mycel app");
+
+    app.run(|_app, _event| {
+        // macOS hands files from Finder over as an event, not as arguments.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = _event {
+            let paths = urls.into_iter().filter_map(|url| url.to_file_path().ok());
+            _app.state::<files::FilesState>().open_from_outside(_app, paths);
+        }
+    });
+}
+
+#[cfg(desktop)]
+fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        engine::engine_set_main,
+        engine::engine_set_file,
+        engine::engine_remove_file,
+        engine::engine_add_font,
+        engine::engine_add_package_archive,
+        engine::engine_resolve_resource,
+        engine::engine_resolve_resource_error,
+        engine::engine_set_context,
+        engine::engine_set_today,
+        engine::engine_compile,
+        engine::engine_jump_from_click,
+        engine::engine_jump_from_cursor,
+        engine::engine_package_functions,
+        engine::engine_template_starter,
+        engine::engine_template_file,
+        engine::engine_pdf,
+        engine::engine_blocks_to_typst,
+        engine::engine_typst_to_blocks,
+        store::store_doc_load,
+        store::store_doc_append,
+        store::store_doc_compact,
+        store::store_doc_remove,
+        store::store_asset_put,
+        store::store_asset_get,
+        store::store_asset_delete,
+        store::store_asset_keys,
+        store::store_meta,
+        store::store_set_meta,
+        files::file_open_dialog,
+        files::file_take_opened,
+        files::file_read,
+        files::file_save,
+        files::file_missing,
+        files::file_write_new,
+        files::file_save_as_dialog,
+        files::file_save_bytes,
+        files::link_get,
+        files::link_find,
+        files::link_opened,
+        dialog::confirm_dialog,
+    ]
+}
+
+#[cfg(mobile)]
+fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        engine::engine_set_main,
+        engine::engine_set_file,
+        engine::engine_remove_file,
+        engine::engine_add_font,
+        engine::engine_add_package_archive,
+        engine::engine_resolve_resource,
+        engine::engine_resolve_resource_error,
+        engine::engine_set_context,
+        engine::engine_set_today,
+        engine::engine_compile,
+        engine::engine_jump_from_click,
+        engine::engine_jump_from_cursor,
+        engine::engine_package_functions,
+        engine::engine_template_starter,
+        engine::engine_template_file,
+        engine::engine_pdf,
+        engine::engine_blocks_to_typst,
+        engine::engine_typst_to_blocks,
+        store::store_doc_load,
+        store::store_doc_append,
+        store::store_doc_compact,
+        store::store_doc_remove,
+        store::store_asset_put,
+        store::store_asset_get,
+        store::store_asset_delete,
+        store::store_asset_keys,
+        store::store_meta,
+        store::store_set_meta,
+    ]
 }

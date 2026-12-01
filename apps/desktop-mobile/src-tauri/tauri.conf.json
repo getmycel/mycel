@@ -36,6 +36,17 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "typ"
+        ],
+        "name": "Typst document",
+        "description": "Typst document",
+        "role": "Editor",
+        "mimeType": "text/x-typst"
+      }
+    ]
   }
 }
