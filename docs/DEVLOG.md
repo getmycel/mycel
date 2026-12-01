@@ -372,3 +372,10 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - Backlink widgets are `<details>` with `stopEvent`, keyed by their uses, so they keep their open state across edits that don't change them.
 - `@` and `[[` share `triggerMenuPlugin`; `SlashMenu.vue` names the list from the item id prefix (`ref:`, `page:`).
 - Checked: store 35, editor 121, engine 33, web 25, web typecheck, full `bun run smoke` with the new step (screenshots `web-backlinks-document.png`, `web-backlinks.png`). Not checked: the native self-test (no new Tauri commands) and WebKitGTK.
+
+### Editor zoom, 2026-12-01
+
+- Asked for: a bigger text size in the editor. The editor pane got a zoom bar like the preview's (−, level, +); Ctrl/⌘ +/−/0 with focus in the editor and Ctrl + wheel over it; 50–300%, remembered per viewer (`mycel.editorZoom`).
+- It's CSS `zoom` on the document column (`EditorPane.vue`), not a font-size scale: the editor CSS mixes `rem` and `em`, and the front matter uses Tailwind `rem` utilities, so only `zoom` scales everything (renders, fields, backlinks) together. It also scales the 46rem column, so while the pane has room lines break where the preview's do; a narrower pane (split view) rewraps.
+- Shared parts moved to `composables/useZoom.ts` (levels, storage, wheel/key input, scroll anchoring); `PreviewZoomBar.vue` became `ui/ZoomBar.vue` with a `label` prop and the controls' `resetHint`.
+- Checked: web typecheck, full smoke with a new step (line box 21 → 27 px at 125%, a click lands the caret on the clicked word under zoom, Ctrl+0 resets). Not checked: WebKitGTK (Tauri desktop), where caret placement under CSS `zoom` should be tried by hand.

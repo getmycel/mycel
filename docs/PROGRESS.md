@@ -375,6 +375,7 @@ Editor and desktop polish (decided 2026-12-01: before Milestone 2's server), in 
     - Link text is the title when inserted; renaming the page doesn't change it (the tooltip and bubble show the current title).
     - Within-document backlinks only count `@key` in inline references, not inside raw Typst blocks; a bibliography in a `.yml` (Hayagriva) isn't read.
     - No graph view and no backlinks for `@page` mentions (Milestone 4); exported `.typ` keeps `mycel://` links, which don't resolve outside Mycel.
+- [x] **8g. Editor zoom.** Done 2026-12-01 (asked for). Zoom bar on the editor pane like the preview's; Ctrl/⌘ +/−/0 and Ctrl + wheel; CSS `zoom` on the document column (`useEditorZoom`, shared bits in `useZoom.ts`, `ui/ZoomBar.vue`). Untested in WebKitGTK: check that clicks still place the caret right when zoomed.
 - [ ] **9. Two pages side by side.** Split view with an editor per pane (like VS Code split editors), each with its own preview mode.
 - [ ] **10. Desktop: file handling.** Quit through the unsaved check, compare a linked file when its page opens, watch linked files for outside changes (reload or keep), Open Recent.
 - [ ] **11. Desktop: CSP.** Replace `"csp": null` with a strict policy that still allows the worker, blobs, fonts and Universe.
