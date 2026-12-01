@@ -2,7 +2,7 @@
 //! a [`MENU_EVENT`] event; the UI does what the same action does elsewhere.
 //!
 //! Only app-level actions get accelerators. Keys the editor handles itself
-//! (undo, formatting, Ctrl+\\ for the sidebar…) have none: a menu
+//! (undo, formatting, Ctrl+\\ for the split view…) have none: a menu
 //! accelerator takes the key before the webview sees it.
 
 use tauri::menu::{Menu, MenuItemBuilder, SubmenuBuilder};
@@ -49,7 +49,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item("quit", "Quit", Some("CmdOrCtrl+Q"))?);
     let file = file.build()?;
 
-    let edit = SubmenuBuilder::new(app, "Edit").item(&item("undo", "Undo", None)?).item(&item("redo", "Redo", None)?);
+    let edit = SubmenuBuilder::new(app, "Edit")
+        .item(&item("undo", "Undo", None)?)
+        .item(&item("redo", "Redo", None)?);
     // macOS needs these for the clipboard keys to reach the webview; on
     // Linux and Windows the webview handles the keys itself.
     #[cfg(target_os = "macos")]
@@ -63,11 +65,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item("toggle-sidebar", "Toggle Sidebar", None)?)
         .item(&item("show-caret", "Show Caret in Preview", None)?)
+        .separator()
+        .item(&item("toggle-split", "Two Pages Side by Side", None)?)
         .build()?;
 
     let page = SubmenuBuilder::new(app, "Page")
         .item(&item("template-options", "Template Options…", None)?)
         .item(&item("files", "Files…", None)?)
+        .item(&item("open-to-side", "Open to the Side", None)?)
         .item(&item("star", "Star or Unstar", None)?)
         .separator()
         .item(&item("delete", "Delete Page…", None)?)

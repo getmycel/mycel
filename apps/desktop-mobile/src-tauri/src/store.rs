@@ -11,11 +11,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use rusqlite::{params, Connection, OptionalExtension};
-use tauri::ipc::{Request, Response};
+use rusqlite::{Connection, OptionalExtension, params};
 use tauri::State;
+use tauri::ipc::{Request, Response};
 
-use crate::ipc::{body, header, to_string, CommandResult};
+use crate::ipc::{CommandResult, body, header, to_string};
 
 /// Errors of the local store.
 #[derive(Debug, thiserror::Error)]
@@ -27,8 +27,7 @@ pub enum StoreError {
 }
 
 /// Schema migrations; `PRAGMA user_version` counts how many have run.
-const MIGRATIONS: &[&str] = &[
-    "CREATE TABLE doc_updates (
+const MIGRATIONS: &[&str] = &["CREATE TABLE doc_updates (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         data BLOB NOT NULL
@@ -41,8 +40,7 @@ const MIGRATIONS: &[&str] = &[
         path TEXT NOT NULL UNIQUE,
         disk BLOB,
         saved TEXT NOT NULL
-    ) WITHOUT ROWID;",
-];
+    ) WITHOUT ROWID;"];
 
 /// A stored document: its updates in order, and the sequence number of the
 /// last one (for [`Store::compact_doc`]).
@@ -134,9 +132,12 @@ impl Store {
     /// On database errors.
     pub fn load_doc(&self, name: &str) -> Result<DocUpdates, StoreError> {
         let conn = self.conn();
-        let mut stmt = conn.prepare_cached("SELECT seq, data FROM doc_updates WHERE name = ?1 ORDER BY seq")?;
+        let mut stmt =
+            conn.prepare_cached("SELECT seq, data FROM doc_updates WHERE name = ?1 ORDER BY seq")?;
         let mut doc = DocUpdates::default();
-        for row in stmt.query_map([name], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?)))? {
+        for row in stmt.query_map([name], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+        })? {
             let (seq, data) = row?;
             doc.last_seq = seq;
             doc.updates.push(data);
@@ -160,20 +161,34 @@ impl Store {
     ///
     /// # Errors
     /// On database errors; nothing changes then.
-    pub fn compact_doc(&self, name: &str, through_seq: i64, snapshot: &[u8]) -> Result<(), StoreError> {
+    pub fn compact_doc(
+        &self,
+        name: &str,
+        through_seq: i64,
+        snapshot: &[u8],
+    ) -> Result<(), StoreError> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM doc_updates WHERE name = ?1 AND seq <= ?2", params![name, through_seq])?;
+        tx.execute(
+            "DELETE FROM doc_updates WHERE name = ?1 AND seq <= ?2",
+            params![name, through_seq],
+        )?;
         // The snapshot takes the place of the deleted rows: a sequence
         // number below every remaining one, so it still loads first.
-        let first: Option<i64> = tx
-            .query_row("SELECT MIN(seq) FROM doc_updates WHERE name = ?1", [name], |row| row.get(0))?;
+        let first: Option<i64> = tx.query_row(
+            "SELECT MIN(seq) FROM doc_updates WHERE name = ?1",
+            [name],
+            |row| row.get(0),
+        )?;
         match first {
             Some(_) => tx.execute(
                 "INSERT INTO doc_updates (seq, name, data) VALUES (?1, ?2, ?3)",
                 params![through_seq, name, snapshot],
             )?,
-            None => tx.execute("INSERT INTO doc_updates (name, data) VALUES (?1, ?2)", params![name, snapshot])?,
+            None => tx.execute(
+                "INSERT INTO doc_updates (name, data) VALUES (?1, ?2)",
+                params![name, snapshot],
+            )?,
         };
         tx.commit()?;
         Ok(())
@@ -184,7 +199,8 @@ impl Store {
     /// # Errors
     /// On database errors.
     pub fn remove_doc(&self, name: &str) -> Result<(), StoreError> {
-        self.conn().execute("DELETE FROM doc_updates WHERE name = ?1", [name])?;
+        self.conn()
+            .execute("DELETE FROM doc_updates WHERE name = ?1", [name])?;
         Ok(())
     }
 
@@ -194,7 +210,10 @@ impl Store {
     /// # Errors
     /// On database errors.
     pub fn put_asset(&self, key: &str, data: &[u8]) -> Result<(), StoreError> {
-        self.conn().execute("INSERT OR IGNORE INTO assets (key, data) VALUES (?1, ?2)", params![key, data])?;
+        self.conn().execute(
+            "INSERT OR IGNORE INTO assets (key, data) VALUES (?1, ?2)",
+            params![key, data],
+        )?;
         Ok(())
     }
 
@@ -203,7 +222,12 @@ impl Store {
     /// # Errors
     /// On database errors.
     pub fn get_asset(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
-        Ok(self.conn().query_row("SELECT data FROM assets WHERE key = ?1", [key], |row| row.get(0)).optional()?)
+        Ok(self
+            .conn()
+            .query_row("SELECT data FROM assets WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
     }
 
     /// Forget the bytes under `key`.
@@ -211,7 +235,8 @@ impl Store {
     /// # Errors
     /// On database errors.
     pub fn delete_asset(&self, key: &str) -> Result<(), StoreError> {
-        self.conn().execute("DELETE FROM assets WHERE key = ?1", [key])?;
+        self.conn()
+            .execute("DELETE FROM assets WHERE key = ?1", [key])?;
         Ok(())
     }
 
@@ -222,7 +247,9 @@ impl Store {
     pub fn asset_keys(&self) -> Result<Vec<String>, StoreError> {
         let conn = self.conn();
         let mut stmt = conn.prepare("SELECT key FROM assets")?;
-        let keys = stmt.query_map([], |row| row.get(0))?.collect::<Result<_, _>>()?;
+        let keys = stmt
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
         Ok(keys)
     }
 
@@ -232,7 +259,12 @@ impl Store {
     /// # Errors
     /// On database errors.
     pub fn meta(&self, key: &str) -> Result<Option<String>, StoreError> {
-        Ok(self.conn().query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| row.get(0)).optional()?)
+        Ok(self
+            .conn()
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
     }
 
     /// Set a bookkeeping value.
@@ -254,9 +286,17 @@ impl Store {
     pub fn link(&self, page_id: &str) -> Result<Option<Link>, StoreError> {
         Ok(self
             .conn()
-            .query_row("SELECT path, disk, saved FROM links WHERE page_id = ?1", [page_id], |row| {
-                Ok(Link { path: row.get(0)?, disk: row.get(1)?, saved: row.get(2)? })
-            })
+            .query_row(
+                "SELECT path, disk, saved FROM links WHERE page_id = ?1",
+                [page_id],
+                |row| {
+                    Ok(Link {
+                        path: row.get(0)?,
+                        disk: row.get(1)?,
+                        saved: row.get(2)?,
+                    })
+                },
+            )
             .optional()?)
     }
 
@@ -267,7 +307,9 @@ impl Store {
     pub fn page_for_path(&self, path: &str) -> Result<Option<String>, StoreError> {
         Ok(self
             .conn()
-            .query_row("SELECT page_id FROM links WHERE path = ?1", [path], |row| row.get(0))
+            .query_row("SELECT page_id FROM links WHERE path = ?1", [path], |row| {
+                row.get(0)
+            })
             .optional()?)
     }
 
@@ -279,7 +321,10 @@ impl Store {
     pub fn set_link(&self, page_id: &str, link: &Link) -> Result<(), StoreError> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM links WHERE page_id = ?1 OR path = ?2", params![page_id, link.path])?;
+        tx.execute(
+            "DELETE FROM links WHERE page_id = ?1 OR path = ?2",
+            params![page_id, link.path],
+        )?;
         tx.execute(
             "INSERT INTO links (page_id, path, disk, saved) VALUES (?1, ?2, ?3, ?4)",
             params![page_id, link.path, link.disk, link.saved],
@@ -306,17 +351,26 @@ where
 
 #[tauri::command]
 pub async fn store_doc_load(state: State<'_, StoreState>, name: String) -> CommandResult<Response> {
-    with_store(&state, move |s| Ok(Response::new(s.load_doc(&name)?.encode()))).await
+    with_store(&state, move |s| {
+        Ok(Response::new(s.load_doc(&name)?.encode()))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn store_doc_append(state: State<'_, StoreState>, request: Request<'_>) -> CommandResult<()> {
+pub async fn store_doc_append(
+    state: State<'_, StoreState>,
+    request: Request<'_>,
+) -> CommandResult<()> {
     let (name, update) = (header(&request, "name")?, body(&request)?);
     with_store(&state, move |s| s.append_doc(&name, &update)).await
 }
 
 #[tauri::command]
-pub async fn store_doc_compact(state: State<'_, StoreState>, request: Request<'_>) -> CommandResult<()> {
+pub async fn store_doc_compact(
+    state: State<'_, StoreState>,
+    request: Request<'_>,
+) -> CommandResult<()> {
     let (name, snapshot) = (header(&request, "name")?, body(&request)?);
     let through: i64 = header(&request, "through")?.parse().map_err(to_string)?;
     with_store(&state, move |s| s.compact_doc(&name, through, &snapshot)).await
@@ -328,7 +382,10 @@ pub async fn store_doc_remove(state: State<'_, StoreState>, name: String) -> Com
 }
 
 #[tauri::command]
-pub async fn store_asset_put(state: State<'_, StoreState>, request: Request<'_>) -> CommandResult<()> {
+pub async fn store_asset_put(
+    state: State<'_, StoreState>,
+    request: Request<'_>,
+) -> CommandResult<()> {
     let (key, data) = (header(&request, "key")?, body(&request)?);
     with_store(&state, move |s| s.put_asset(&key, &data)).await
 }
@@ -336,7 +393,10 @@ pub async fn store_asset_put(state: State<'_, StoreState>, request: Request<'_>)
 /// The asset's bytes; rejects with `missing` when there are none.
 #[tauri::command]
 pub async fn store_asset_get(state: State<'_, StoreState>, key: String) -> CommandResult<Response> {
-    with_store(&state, move |s| s.get_asset(&key)).await?.map(Response::new).ok_or_else(|| "missing".to_owned())
+    with_store(&state, move |s| s.get_asset(&key))
+        .await?
+        .map(Response::new)
+        .ok_or_else(|| "missing".to_owned())
 }
 
 #[tauri::command]
@@ -350,12 +410,19 @@ pub async fn store_asset_keys(state: State<'_, StoreState>) -> CommandResult<Vec
 }
 
 #[tauri::command]
-pub async fn store_meta(state: State<'_, StoreState>, key: String) -> CommandResult<Option<String>> {
+pub async fn store_meta(
+    state: State<'_, StoreState>,
+    key: String,
+) -> CommandResult<Option<String>> {
     with_store(&state, move |s| s.meta(&key)).await
 }
 
 #[tauri::command]
-pub async fn store_set_meta(state: State<'_, StoreState>, key: String, value: String) -> CommandResult<()> {
+pub async fn store_set_meta(
+    state: State<'_, StoreState>,
+    key: String,
+    value: String,
+) -> CommandResult<()> {
     with_store(&state, move |s| s.set_meta(&key, &value)).await
 }
 
@@ -373,7 +440,10 @@ mod tests {
         s.append_doc("a", b"one").unwrap();
         s.append_doc("b", b"other").unwrap();
         s.append_doc("a", b"two").unwrap();
-        assert_eq!(s.load_doc("a").unwrap().updates, vec![b"one".to_vec(), b"two".to_vec()]);
+        assert_eq!(
+            s.load_doc("a").unwrap().updates,
+            vec![b"one".to_vec(), b"two".to_vec()]
+        );
     }
 
     #[test]
@@ -384,7 +454,10 @@ mod tests {
         let loaded = s.load_doc("a").unwrap();
         s.append_doc("a", b"three").unwrap();
         s.compact_doc("a", loaded.last_seq, b"snapshot").unwrap();
-        assert_eq!(s.load_doc("a").unwrap().updates, vec![b"snapshot".to_vec(), b"three".to_vec()]);
+        assert_eq!(
+            s.load_doc("a").unwrap().updates,
+            vec![b"snapshot".to_vec(), b"three".to_vec()]
+        );
     }
 
     #[test]
@@ -394,7 +467,10 @@ mod tests {
         let loaded = s.load_doc("a").unwrap();
         s.compact_doc("a", loaded.last_seq, b"snapshot").unwrap();
         s.append_doc("a", b"next").unwrap();
-        assert_eq!(s.load_doc("a").unwrap().updates, vec![b"snapshot".to_vec(), b"next".to_vec()]);
+        assert_eq!(
+            s.load_doc("a").unwrap().updates,
+            vec![b"snapshot".to_vec(), b"next".to_vec()]
+        );
     }
 
     #[test]
@@ -403,13 +479,25 @@ mod tests {
         s.append_doc("a", b"one").unwrap();
         s.append_doc("b", b"two").unwrap();
         s.remove_doc("a").unwrap();
-        assert_eq!((s.load_doc("a").unwrap().updates.len(), s.load_doc("b").unwrap().updates.len()), (0, 1));
+        assert_eq!(
+            (
+                s.load_doc("a").unwrap().updates.len(),
+                s.load_doc("b").unwrap().updates.len()
+            ),
+            (0, 1)
+        );
     }
 
     #[test]
     fn encode_should_frame_each_update_with_its_length() {
-        let doc = DocUpdates { last_seq: 7, updates: vec![b"ab".to_vec(), Vec::new()] };
-        assert_eq!(doc.encode(), [7, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, b'a', b'b', 0, 0, 0, 0]);
+        let doc = DocUpdates {
+            last_seq: 7,
+            updates: vec![b"ab".to_vec(), Vec::new()],
+        };
+        assert_eq!(
+            doc.encode(),
+            [7, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, b'a', b'b', 0, 0, 0, 0]
+        );
     }
 
     #[test]
@@ -440,18 +528,40 @@ mod tests {
     #[test]
     fn set_link_should_take_the_file_from_another_page() {
         let s = store();
-        let link = Link { path: "/x/a.typ".to_owned(), disk: None, saved: String::new() };
+        let link = Link {
+            path: "/x/a.typ".to_owned(),
+            disk: None,
+            saved: String::new(),
+        };
         s.set_link("p1", &link).unwrap();
         s.set_link("p2", &link).unwrap();
-        assert_eq!((s.link("p1").unwrap(), s.page_for_path("/x/a.typ").unwrap()), (None, Some("p2".to_owned())));
+        assert_eq!(
+            (s.link("p1").unwrap(), s.page_for_path("/x/a.typ").unwrap()),
+            (None, Some("p2".to_owned()))
+        );
     }
 
     #[test]
     fn set_link_should_replace_the_pages_previous_file() {
         let s = store();
-        s.set_link("p", &Link { path: "/a.typ".to_owned(), disk: None, saved: String::new() }).unwrap();
-        s.set_link("p", &Link { path: "/b.typ".to_owned(), disk: Some(b"x".to_vec()), saved: "s".to_owned() })
-            .unwrap();
+        s.set_link(
+            "p",
+            &Link {
+                path: "/a.typ".to_owned(),
+                disk: None,
+                saved: String::new(),
+            },
+        )
+        .unwrap();
+        s.set_link(
+            "p",
+            &Link {
+                path: "/b.typ".to_owned(),
+                disk: Some(b"x".to_vec()),
+                saved: "s".to_owned(),
+            },
+        )
+        .unwrap();
         assert_eq!(s.page_for_path("/a.typ").unwrap(), None);
     }
 

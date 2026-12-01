@@ -92,6 +92,7 @@ pre.cmd .c { color: var(--muted); }
   <ol>
     <li><a href="#layers">The layers</a></li>
     <li><a href="#keystroke">A keystroke, end to end</a></li>
+    <li><a href="#panes">Two pages side by side</a></li>
     <li><a href="#model">Blocks and .typ</a></li>
     <li><a href="#engine">The engine and its World</a></li>
     <li><a href="#host">Requests and the host loop</a></li>
@@ -118,8 +119,9 @@ pre.cmd .c { color: var(--muted); }
 <pre class="mermaid">
 flowchart TB
   subgraph UI["apps/web · Vue 3 app"]
-    App["App.vue + composables<br/>useEditorSession · useEngineClient<br/>useWorkspace · usePageFiles · useLibrary · useDesktop"]
-    Host["engine-host.ts<br/>(message loop, shared)"]
+    App["App.vue + composables<br/>shell: useWorkspace · useLibrary · useSplitLayout<br/>pane: useDocumentSession · useEngineClient"]
+    Panes["PageView.vue × 1–2<br/>editor + preview + view mode<br/>one engine and page files each"]
+    Host["engine-host.ts<br/>(message loop, one per engine)"]
   end
   subgraph TS["TypeScript packages"]
     Editor["packages/editor<br/>@mycel/editor<br/>Tiptap schema, node views, #, @ and [[ menus,<br/>paste, references + backlinks, page links,<br/>block renders, heading looks"]
@@ -134,7 +136,8 @@ flowchart TB
   Tauri["apps/desktop-mobile/src-tauri<br/>engine.rs · store.rs · files.rs · menu.rs"]
   App --> Editor
   App --> Store
-  App -- "postMessage<br/>(protocol.ts)" --> Host
+  App --> Panes
+  Panes -- "postMessage<br/>(protocol.ts)" --> Host
   Host --> Engine
   Engine -- "wasmCore()" --> Wasm
   Engine -. "nativeCore() via Tauri IPC" .-> Tauri
@@ -153,7 +156,7 @@ flowchart TB
     <div class="layer"><span class="name">packages/engine</span><span class="what">The TypeScript engine API. <code>EngineCore</code> is the interface both backends implement. <code>MycelEngine</code> adds the loop that fetches what Typst asked for and recompiles.</span></div>
     <div class="layer"><span class="name">packages/editor</span><span class="what">The Tiptap schema that mirrors the Rust model node for node, plus editing behaviour: source views for math and raw Typst, function blocks, the <code>#</code>/<code>/</code> block menu, the <code>@</code> reference menu and the <code>[[</code> page-link menu (all on <code>trigger-menu.ts</code> or the slash menu), typed calls becoming blocks (<code>typst-code.ts</code>), Typst paste, and everything the editor shows from the compile: diagnostics, block renders, reference text, heading looks.</span></div>
     <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. Assets are stored under their SHA-256 hash. The index also holds which pages link to which (for "Linked from") and the workspace's library: uploaded template packages and fonts.</span></div>
-    <div class="layer"><span class="name">apps/web</span><span class="what">The app itself. <code>App.vue</code> coordinates. The composables each own one concern (<code>useLibrary</code> for My templates and fonts, <code>useEngineClient</code> for compile results), and <code>components/</code> holds the UI, including the front matter fields above a templated page.</span></div>
+    <div class="layer"><span class="name">apps/web</span><span class="what">The app itself. <code>App.vue</code> is the shell: the workspace, sidebar, library, dialogs, header and the split layout. It renders one or two <code>components/pane/PageView.vue</code>, each with its own editor, preview, view mode, page files and engine. The shared shell talks to the focused pane through <code>components/pane/context.ts</code>. The composables each own one concern (<code>useLibrary</code> for My templates and fonts, <code>useEngineClient</code> for compile results, <code>useOpenPages</code> for the documents both panes share), and <code>components/</code> holds the UI, including the front matter fields above a templated page.</span></div>
     <div class="layer"><span class="name">apps/desktop-mobile</span><span class="what">The Tauri 2 shell. On desktop it runs the engine natively. On every platform it provides SQLite storage. On desktop only, it adds linked <code>.typ</code> files, native dialogs and the menu bar.</span></div>
   </div>
 </section>
@@ -288,6 +291,37 @@ flowchart LR
   <p><code>engine-host.ts</code> sits above this. It turns <code>ToWorker</code> messages into engine calls and posts <code>FromWorker</code> replies. The same file runs inside the Web Worker (<code>engine.worker.ts</code>) and on the desktop main thread. <code>connect.ts</code> chooses which.</p>
 </section>
 
+<section id="panes">
+  <h2>Two pages side by side</h2>
+  <p>The split view is one page component, rendered twice. "Pane" means one <code>PageView.vue</code>: an editor, a preview, a view mode, the open page's files and its own engine. Everything else (workspace, sidebar, library, dialogs, header, menus) belongs to the shell in <code>App.vue</code> and follows the <em>focused</em> pane.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart TB
+  Shell["App.vue (shell)<br/>workspace · sidebar · library · dialogs · header"]
+  L["PageView pane 0<br/>editor, preview, engine 0"]
+  R["PageView pane 1<br/>editor, preview, engine 1"]
+  OP["useOpenPages<br/>page id → doc + refs"]
+  Y["Y.Doc (packages/store)<br/>one per open page"]
+  E0["Worker / native engine 0"]
+  E1["Worker / native engine 1"]
+  Shell --> L
+  Shell --> R
+  L --> OP
+  R --> OP
+  OP --> Y
+  L --> E0
+  R --> E1
+</pre>
+  </div>
+  <ul>
+    <li><strong>One document, two editors.</strong> <code>useOpenPages</code> ref-counts open pages: opening the same page in both panes hands each editor the same <code>Y.Doc</code>, so a keystroke on one side appears on the other through the Collaboration extension. Closing one pane decrements the count; the last close tears the document down.</li>
+    <li><strong>One engine per pane.</strong> Each pane connects its own engine (<code>connect.ts</code>), so two panes can show different pages with different templates and compile independently. The second engine only exists while two panes are open. On desktop every <code>engine_*</code> command carries an <code>engine: u32</code> id, and <code>engine_close</code> drops it; in the browser the second pane adds a second Web Worker.</li>
+    <li><strong>Focus decides the chrome.</strong> Clicking in a pane focuses it. The header (title, mode, actions), the sidebar highlight, page actions, dialogs and the desktop menus all read the focused pane. A page link opens in the pane it was clicked in; on a narrow screen only the focused pane's body is shown and its title switches.</li>
+    <li><strong>Layout is remembered.</strong> <code>useSplitLayout</code> keeps the open pages, their view modes, the focused side and the divider ratio in <code>localStorage</code> (<code>mycel:layout</code>) and restores them on load. The divider is a keyboard-operable <code>role="separator"</code>: arrows move it by 2%, Shift by 10%, Home/End jump to the limits, and double-click resets it.</li>
+    <li><strong>Opening a second pane.</strong> Ctrl/⌘+\ splits the focused page (again moves focus to the other pane), the header has a split button, sidebar rows offer "Open to the side", Ctrl/⌘-click a page row, and the desktop View/Page menus have the same items.</li>
+  </ul>
+</section>
+
 <section id="shown">
   <h2>What the editor shows from Typst</h2>
   <p>The editor edits blocks, but several things in it come from the last successful compile, so they look the way the PDF does. They all follow the same pattern: the host asks the engine about source ranges, the UI turns the answer into data, and an editor plugin attaches it to blocks as decorations that node views read. The document itself never changes.</p>
@@ -318,10 +352,10 @@ flowchart LR
 <pre class="mermaid">
 flowchart TB
   UI["Vue UI (same everywhere)"]
-  UI --> CE{"connect.ts"}
+  UI --> CE{"connect.ts<br/>(one per pane)"}
   CE -- "browser, Android, iOS,<br/>or ?engine=wasm" --> WK["Web Worker<br/>engine-host + wasmCore()"]
-  CE -- "Tauri desktop" --> MT["main thread<br/>engine-host + nativeCore()"]
-  MT -- "invoke engine_* <br/>(raw bytes + %-encoded headers)" --> RS["engine.rs → mycel-world<br/>spawn_blocking"]
+  CE -- "Tauri desktop" --> MT["main thread<br/>engine-host + nativeCore(engine)"]
+  MT -- "invoke engine_* (engine id,<br/>raw bytes + %-encoded headers)" --> RS["engine.rs → mycel-world<br/>spawn_blocking"]
   UI --> ST{"storage.ts<br/>localStores()"}
   ST -- "browser" --> IDB[("IndexedDB<br/>y-indexeddb + mycel-assets")]
   ST -- "Tauri (desktop + mobile)" --> SQL[("SQLite via store_* commands<br/>native-store.ts")]
@@ -339,7 +373,7 @@ flowchart TB
     </tbody>
   </table>
   </div>
-  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists.</div>
+  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists. <strong>Engines are per pane.</strong> <code>EngineState</code> maps an engine id to the engine; the UI picks the id and <code>engine_close</code> frees it when the second pane closes. A new <code>engine_*</code> command takes that id as its first argument.</div>
 </section>
 
 <section id="storage">
@@ -412,7 +446,7 @@ flowchart LR
         <li>If <code>regions</code>/<code>texts</code> can't answer it, extend <code>crates/typst-world/src/regions.rs</code> with a test in <code>tests/regions.rs</code>, then expose it like any engine capability.</li>
         <li><code>useEngineClient.handleRegions</code>: keep it in a ref (only for the current <code>seq</code>).</li>
         <li><code>packages/editor</code>: a plugin with a <code>set…</code> function that turns it into decorations (copy <code>heading-look.ts</code>); node views read decoration specs.</li>
-        <li><code>App.vue</code>: a <code>watch</code> that hands the ref to the editor.</li>
+        <li><code>PageView.vue</code>: a <code>watch</code> that hands the ref to the editor.</li>
       </ol>
     </article>
     <article class="recipe">

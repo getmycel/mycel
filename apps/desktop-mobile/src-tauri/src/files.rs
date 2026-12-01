@@ -15,9 +15,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, State};
 use tauri_plugin_dialog::DialogExt as _;
-use typst_syntax::{ast, SyntaxKind, SyntaxNode};
+use typst_syntax::{SyntaxKind, SyntaxNode, ast};
 
-use crate::ipc::{body, header, to_string, CommandResult};
+use crate::ipc::{CommandResult, body, header, to_string};
 use crate::store::{Link, StoreError, StoreState};
 
 /// Files bigger than this aren't kept with a page (as for imports in the UI).
@@ -33,7 +33,10 @@ pub const OPENED_EVENT: &str = "files-opened";
 #[derive(Debug, thiserror::Error)]
 pub enum FileError {
     #[error("{path}: {source}")]
-    Io { path: String, source: std::io::Error },
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
     #[error("{0} is not a UTF-8 text file")]
     NotText(String),
     #[error("{0} wasn't opened in Mycel")]
@@ -47,7 +50,10 @@ pub enum FileError {
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FileError + '_ {
-    move |source| FileError::Io { path: path.display().to_string(), source }
+    move |source| FileError::Io {
+        path: path.display().to_string(),
+        source,
+    }
 }
 
 /// A `.typ` file that was opened, for the UI to import (or to find the page
@@ -86,18 +92,34 @@ impl FilesState {
     pub fn open(&self, path: &Path) -> Result<Opened, FileError> {
         let path = std::fs::canonicalize(path).map_err(io(path))?;
         let bytes = std::fs::read(&path).map_err(io(&path))?;
-        let source = String::from_utf8(bytes.clone()).map_err(|_| FileError::NotText(path.display().to_string()))?;
+        let source = String::from_utf8(bytes.clone())
+            .map_err(|_| FileError::NotText(path.display().to_string()))?;
         let root = path.parent().unwrap_or(Path::new("/"));
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let files = referenced_files(root, &name, &source);
-        let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let title = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let key = path.display().to_string();
         lock(&self.opened).insert(key.clone(), bytes);
-        Ok(Opened { path: key, title, source, files })
+        Ok(Opened {
+            path: key,
+            title,
+            source,
+            files,
+        })
     }
 
     /// Queue files opened from outside for the UI and tell it.
-    pub fn open_from_outside<R: Runtime>(&self, app: &AppHandle<R>, paths: impl IntoIterator<Item = PathBuf>) {
+    pub fn open_from_outside<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        paths: impl IntoIterator<Item = PathBuf>,
+    ) {
         let mut any = false;
         for path in paths {
             match self.open(&path) {
@@ -114,7 +136,10 @@ impl FilesState {
     }
 
     fn opened_bytes(&self, path: &str) -> Result<Vec<u8>, FileError> {
-        lock(&self.opened).get(path).cloned().ok_or_else(|| FileError::NotOpened(path.to_owned()))
+        lock(&self.opened)
+            .get(path)
+            .cloned()
+            .ok_or_else(|| FileError::NotOpened(path.to_owned()))
     }
 }
 
@@ -145,7 +170,11 @@ fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     if parts.is_empty() {
         return None;
     }
-    Some(parts.iter().fold(root.to_path_buf(), |path, part| path.join(part)))
+    Some(
+        parts
+            .iter()
+            .fold(root.to_path_buf(), |path, part| path.join(part)),
+    )
 }
 
 /// `path` relative to `root` with `/` separators.
@@ -182,10 +211,13 @@ fn string_literals(source: &str) -> Vec<String> {
 /// (opening `~/Downloads/x.typ` mustn't import all of Downloads).
 #[must_use]
 pub fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String> {
-    let Ok(root) = std::fs::canonicalize(root) else { return Vec::new() };
+    let Ok(root) = std::fs::canonicalize(root) else {
+        return Vec::new();
+    };
     let mut found: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::from([main_name.to_owned()]);
-    let mut queue: VecDeque<(String, String)> = VecDeque::from([(main_name.to_owned(), main.to_owned())]);
+    let mut queue: VecDeque<(String, String)> =
+        VecDeque::from([(main_name.to_owned(), main.to_owned())]);
     while let Some((file, source)) = queue.pop_front() {
         let dir = file.rsplit_once('/').map_or("", |(dir, _)| dir);
         for literal in string_literals(&source) {
@@ -194,14 +226,22 @@ pub fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String>
                 None if dir.is_empty() => literal,
                 None => format!("{dir}/{literal}"),
             };
-            let Some(candidate) = inside(&root, &rel) else { continue };
+            let Some(candidate) = inside(&root, &rel) else {
+                continue;
+            };
             // Symlinks are followed only when they lead to a file in `root`.
-            let Ok(resolved) = std::fs::canonicalize(&candidate) else { continue };
-            let Some(rel) = relative(&root, &resolved) else { continue };
+            let Ok(resolved) = std::fs::canonicalize(&candidate) else {
+                continue;
+            };
+            let Some(rel) = relative(&root, &resolved) else {
+                continue;
+            };
             if seen.contains(&rel) {
                 continue;
             }
-            let Ok(meta) = std::fs::metadata(&resolved) else { continue };
+            let Ok(meta) = std::fs::metadata(&resolved) else {
+                continue;
+            };
             if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
                 continue;
             }
@@ -224,7 +264,10 @@ pub fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String>
 /// Write `data` to `path` through a temporary file in the same folder, so a
 /// crash never leaves half a file.
 fn write_atomically(path: &Path, data: &[u8]) -> Result<(), FileError> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let temp = path.with_file_name(format!(".{name}.mycel-saving"));
     let result = std::fs::File::create(&temp)
         .and_then(|mut file| {
@@ -253,7 +296,12 @@ pub enum SaveOutcome {
 ///
 /// # Errors
 /// If the page isn't linked, or on read/write/database errors.
-pub fn save_linked(store: &crate::store::Store, page_id: &str, source: &str, force: bool) -> Result<SaveOutcome, FileError> {
+pub fn save_linked(
+    store: &crate::store::Store,
+    page_id: &str,
+    source: &str,
+    force: bool,
+) -> Result<SaveOutcome, FileError> {
     let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
     let path = PathBuf::from(&link.path);
     if !force && let Some(known) = &link.disk {
@@ -266,7 +314,14 @@ pub fn save_linked(store: &crate::store::Store, page_id: &str, source: &str, for
         }
     }
     write_atomically(&path, source.as_bytes())?;
-    store.set_link(page_id, &Link { path: link.path, disk: Some(source.as_bytes().to_vec()), saved: source.to_owned() })?;
+    store.set_link(
+        page_id,
+        &Link {
+            path: link.path,
+            disk: Some(source.as_bytes().to_vec()),
+            saved: source.to_owned(),
+        },
+    )?;
     Ok(SaveOutcome::Saved)
 }
 
@@ -274,7 +329,11 @@ pub fn save_linked(store: &crate::store::Store, page_id: &str, source: &str, for
 ///
 /// # Errors
 /// If the page isn't linked or a path leaves the folder.
-pub fn missing_files(store: &crate::store::Store, page_id: &str, paths: &[String]) -> Result<Vec<String>, FileError> {
+pub fn missing_files(
+    store: &crate::store::Store,
+    page_id: &str,
+    paths: &[String],
+) -> Result<Vec<String>, FileError> {
     let root = linked_folder(store, page_id)?;
     let mut missing = Vec::new();
     for rel in paths {
@@ -291,13 +350,22 @@ pub fn missing_files(store: &crate::store::Store, page_id: &str, paths: &[String
 ///
 /// # Errors
 /// If the page isn't linked, the path leaves the folder, or on write errors.
-pub fn write_new_file(store: &crate::store::Store, page_id: &str, rel: &str, data: &[u8]) -> Result<bool, FileError> {
+pub fn write_new_file(
+    store: &crate::store::Store,
+    page_id: &str,
+    rel: &str,
+    data: &[u8],
+) -> Result<bool, FileError> {
     let root = linked_folder(store, page_id)?;
     let path = inside(&root, rel).ok_or_else(|| FileError::BadPath(rel.to_owned()))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io(dir))?;
     }
-    match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
         Ok(mut file) => file.write_all(data).map_err(io(&path)).map(|()| true),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(e) => Err(io(&path)(e)),
@@ -306,7 +374,10 @@ pub fn write_new_file(store: &crate::store::Store, page_id: &str, rel: &str, dat
 
 fn linked_folder(store: &crate::store::Store, page_id: &str) -> Result<PathBuf, FileError> {
     let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
-    Ok(Path::new(&link.path).parent().unwrap_or(Path::new("/")).to_path_buf())
+    Ok(Path::new(&link.path)
+        .parent()
+        .unwrap_or(Path::new("/"))
+        .to_path_buf())
 }
 
 // ---- Commands ---------------------------------------------------------------
@@ -326,10 +397,17 @@ where
 #[tauri::command]
 pub async fn file_open_dialog<R: Runtime>(app: AppHandle<R>) -> CommandResult<Option<Opened>> {
     blocking(move || {
-        let Some(picked) = app.dialog().file().add_filter("Typst document", &["typ"]).blocking_pick_file() else {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .add_filter("Typst document", &["typ"])
+            .blocking_pick_file()
+        else {
             return Ok(None);
         };
-        let path = picked.into_path().map_err(|e| FileError::BadPath(e.to_string()))?;
+        let path = picked
+            .into_path()
+            .map_err(|e| FileError::BadPath(e.to_string()))?;
         app.state::<FilesState>().open(&path).map(Some)
     })
     .await
@@ -337,7 +415,10 @@ pub async fn file_open_dialog<R: Runtime>(app: AppHandle<R>) -> CommandResult<Op
 
 /// Files opened from outside since the last call.
 #[tauri::command]
-#[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri passes command state by value"
+)]
 pub fn file_take_opened(state: State<'_, FilesState>) -> Vec<Opened> {
     std::mem::take(&mut *lock(&state.pending))
 }
@@ -345,7 +426,10 @@ pub fn file_take_opened(state: State<'_, FilesState>) -> Vec<Opened> {
 /// A file next to an opened `.typ` (`path` header: the `.typ`, `rel`: the
 /// file relative to its folder).
 #[tauri::command]
-pub async fn file_read(state: State<'_, FilesState>, request: Request<'_>) -> CommandResult<Response> {
+pub async fn file_read(
+    state: State<'_, FilesState>,
+    request: Request<'_>,
+) -> CommandResult<Response> {
     let (path, rel) = (header(&request, "path")?, header(&request, "rel")?);
     state.opened_bytes(&path).map_err(to_string)?;
     blocking(move || {
@@ -358,7 +442,10 @@ pub async fn file_read(state: State<'_, FilesState>, request: Request<'_>) -> Co
 
 /// The file page `page_id` is linked to.
 #[tauri::command]
-pub async fn link_get(store: State<'_, StoreState>, page_id: String) -> CommandResult<Option<Link>> {
+pub async fn link_get(
+    store: State<'_, StoreState>,
+    page_id: String,
+) -> CommandResult<Option<Link>> {
     crate::store::with_store(&store, move |s| s.link(&page_id)).await
 }
 
@@ -380,8 +467,13 @@ pub async fn link_find(
 ) -> CommandResult<Option<FoundLink>> {
     let now = files.opened_bytes(&path).map_err(to_string)?;
     crate::store::with_store(&store, move |s| {
-        let Some(page_id) = s.page_for_path(&path)? else { return Ok(None) };
-        let changed = s.link(&page_id)?.and_then(|link| link.disk).is_some_and(|disk| disk != now);
+        let Some(page_id) = s.page_for_path(&path)? else {
+            return Ok(None);
+        };
+        let changed = s
+            .link(&page_id)?
+            .and_then(|link| link.disk)
+            .is_some_and(|disk| disk != now);
         Ok(Some(FoundLink { page_id, changed }))
     })
     .await
@@ -398,14 +490,21 @@ pub async fn link_opened(
     saved: String,
 ) -> CommandResult<()> {
     let disk = files.opened_bytes(&path).map_err(to_string)?;
-    let link = Link { path, disk: Some(disk), saved };
+    let link = Link {
+        path,
+        disk: Some(disk),
+        saved,
+    };
     crate::store::with_store(&store, move |s| s.set_link(&page_id, &link)).await
 }
 
 /// Save page `page_id` to its file (`force` header `1` overwrites a file
 /// that changed on disk).
 #[tauri::command]
-pub async fn file_save(store: State<'_, StoreState>, request: Request<'_>) -> CommandResult<SaveOutcome> {
+pub async fn file_save(
+    store: State<'_, StoreState>,
+    request: Request<'_>,
+) -> CommandResult<SaveOutcome> {
     let page_id = header(&request, "page")?;
     let force = header(&request, "force")? == "1";
     let source = String::from_utf8(body(&request)?).map_err(to_string)?;
@@ -415,15 +514,26 @@ pub async fn file_save(store: State<'_, StoreState>, request: Request<'_>) -> Co
 
 /// Which of the page's files are missing next to its linked file.
 #[tauri::command]
-pub async fn file_missing(store: State<'_, StoreState>, page_id: String, paths: Vec<String>) -> CommandResult<Vec<String>> {
+pub async fn file_missing(
+    store: State<'_, StoreState>,
+    page_id: String,
+    paths: Vec<String>,
+) -> CommandResult<Vec<String>> {
     let store = Arc::clone(&store.0);
     blocking(move || missing_files(&store, &page_id, &paths)).await
 }
 
 /// Write one of the page's files next to its linked file, unless one exists.
 #[tauri::command]
-pub async fn file_write_new(store: State<'_, StoreState>, request: Request<'_>) -> CommandResult<bool> {
-    let (page_id, rel, data) = (header(&request, "page")?, header(&request, "rel")?, body(&request)?);
+pub async fn file_write_new(
+    store: State<'_, StoreState>,
+    request: Request<'_>,
+) -> CommandResult<bool> {
+    let (page_id, rel, data) = (
+        header(&request, "page")?,
+        header(&request, "rel")?,
+        body(&request)?,
+    );
     let store = Arc::clone(&store.0);
     blocking(move || write_new_file(&store, &page_id, &rel, &data)).await
 }
@@ -439,16 +549,29 @@ pub async fn file_save_as_dialog<R: Runtime>(
 ) -> CommandResult<Option<String>> {
     let store = Arc::clone(&store.0);
     blocking(move || {
-        let Some(picked) =
-            app.dialog().file().add_filter("Typst document", &["typ"]).set_file_name(name).blocking_save_file()
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .add_filter("Typst document", &["typ"])
+            .set_file_name(name)
+            .blocking_save_file()
         else {
             return Ok(None);
         };
-        let path = picked.into_path().map_err(|e| FileError::BadPath(e.to_string()))?;
+        let path = picked
+            .into_path()
+            .map_err(|e| FileError::BadPath(e.to_string()))?;
         // The dialog already asked before replacing an existing file, so
         // there is nothing on disk to protect: `disk` stays empty.
         let path = path.display().to_string();
-        store.set_link(&page_id, &Link { path: path.clone(), disk: None, saved: String::new() })?;
+        store.set_link(
+            &page_id,
+            &Link {
+                path: path.clone(),
+                disk: None,
+                saved: String::new(),
+            },
+        )?;
         Ok(Some(path))
     })
     .await
@@ -458,15 +581,22 @@ pub async fn file_save_as_dialog<R: Runtime>(
 /// `name` header: the suggested file name. Returns the path, or `None` when
 /// cancelled.
 #[tauri::command]
-pub async fn file_save_bytes<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> CommandResult<Option<String>> {
+pub async fn file_save_bytes<R: Runtime>(
+    app: AppHandle<R>,
+    request: Request<'_>,
+) -> CommandResult<Option<String>> {
     let (name, data) = (header(&request, "name")?, body(&request)?);
     blocking(move || {
         let mut dialog = app.dialog().file().set_file_name(&name);
         if let Some((_, ext)) = name.rsplit_once('.') {
             dialog = dialog.add_filter(ext.to_uppercase(), &[ext]);
         }
-        let Some(picked) = dialog.blocking_save_file() else { return Ok(None) };
-        let path = picked.into_path().map_err(|e| FileError::BadPath(e.to_string()))?;
+        let Some(picked) = dialog.blocking_save_file() else {
+            return Ok(None);
+        };
+        let path = picked
+            .into_path()
+            .map_err(|e| FileError::BadPath(e.to_string()))?;
         write_atomically(&path, &data)?;
         Ok(Some(path.display().to_string()))
     })
@@ -493,7 +623,10 @@ mod tests {
 
     #[test]
     fn inside_should_resolve_parent_segments_within_the_root() {
-        assert_eq!(inside(Path::new("/doc"), "a/../b.png"), Some(PathBuf::from("/doc/b.png")));
+        assert_eq!(
+            inside(Path::new("/doc"), "a/../b.png"),
+            Some(PathBuf::from("/doc/b.png"))
+        );
     }
 
     #[test]
@@ -505,14 +638,21 @@ mod tests {
     fn referenced_files_should_follow_includes_and_skip_unreferenced_files() {
         let dir = folder("refs");
         std::fs::create_dir_all(dir.join("chapters/img")).unwrap();
-        std::fs::write(dir.join("chapters/one.typ"), "#image(\"img/a.png\")\n#read(\"/refs.bib\")").unwrap();
+        std::fs::write(
+            dir.join("chapters/one.typ"),
+            "#image(\"img/a.png\")\n#read(\"/refs.bib\")",
+        )
+        .unwrap();
         std::fs::write(dir.join("chapters/img/a.png"), b"png").unwrap();
         std::fs::write(dir.join("refs.bib"), b"bib").unwrap();
         std::fs::write(dir.join("unrelated.pdf"), b"pdf").unwrap();
         let main = "#include \"chapters/one.typ\"\n#let x = \"not-a-file\"\nText \"quoted.png\"";
         let found = referenced_files(&dir, "main.typ", main);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, ["chapters/img/a.png", "chapters/one.typ", "refs.bib"]);
+        assert_eq!(
+            found,
+            ["chapters/img/a.png", "chapters/one.typ", "refs.bib"]
+        );
     }
 
     #[test]
@@ -521,12 +661,19 @@ mod tests {
         let path = dir.join("doc.typ");
         std::fs::write(&path, "theirs").unwrap();
         let store = Store::in_memory().unwrap();
-        let link = Link { path: path.display().to_string(), disk: Some(b"original".to_vec()), saved: String::new() };
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: String::new(),
+        };
         store.set_link("p", &link).unwrap();
         let outcome = save_linked(&store, "p", "mine", false).unwrap();
         let on_disk = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!((outcome, on_disk.as_str()), (SaveOutcome::Changed, "theirs"));
+        assert_eq!(
+            (outcome, on_disk.as_str()),
+            (SaveOutcome::Changed, "theirs")
+        );
     }
 
     #[test]
@@ -535,7 +682,11 @@ mod tests {
         let path = dir.join("doc.typ");
         std::fs::write(&path, "original").unwrap();
         let store = Store::in_memory().unwrap();
-        let link = Link { path: path.display().to_string(), disk: Some(b"original".to_vec()), saved: String::new() };
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: String::new(),
+        };
         store.set_link("p", &link).unwrap();
         save_linked(&store, "p", "mine", false).unwrap();
         let on_disk = std::fs::read_to_string(&path).unwrap();
@@ -549,7 +700,11 @@ mod tests {
         let dir = folder("new");
         std::fs::write(dir.join("a.png"), b"theirs").unwrap();
         let store = Store::in_memory().unwrap();
-        let link = Link { path: dir.join("doc.typ").display().to_string(), disk: None, saved: String::new() };
+        let link = Link {
+            path: dir.join("doc.typ").display().to_string(),
+            disk: None,
+            saved: String::new(),
+        };
         store.set_link("p", &link).unwrap();
         let wrote = (
             write_new_file(&store, "p", "a.png", b"mine").unwrap(),

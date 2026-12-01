@@ -1,55 +1,93 @@
 //! The native Typst engine as Tauri commands: the desktop app's `EngineCore`
 //! (`apps/web/src/native-host.ts`).
 //!
-//! One [`Engine`] lives behind a mutex. Every command runs on a blocking
+//! Each editor pane has its own [`Engine`] behind a mutex, chosen by the
+//! `engine` id every command takes. Every command runs on a blocking
 //! thread, so a compile never stalls the main thread (where synchronous
 //! commands would run) or the async runtime. Bytes arrive as raw IPC bodies
 //! with their names in percent-encoded headers, and leave as raw responses.
 
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, RangeText, ResourceResponse, TemplateStarter,
+    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, RangeText,
+    ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
 use tauri::State;
 
 use crate::ipc::{body, header, to_string, CommandResult};
 
-/// The app's engine, managed by Tauri.
-pub struct EngineState(Arc<Mutex<Engine>>);
+/// The app's engines by id, managed by Tauri: one per open editor pane
+/// (`apps/web/src/native-host.ts` numbers them). Each has its own lock, so
+/// two panes compile at the same time.
+#[derive(Default)]
+pub struct EngineState(Mutex<HashMap<u32, Arc<Mutex<Engine>>>>);
 
-impl Default for EngineState {
-    fn default() -> Self {
-        let mut engine = Engine::new();
-        // `MycelEngine` keeps the previous pages' SVGs, so unchanged pages
-        // aren't rendered or sent over IPC again.
-        engine.set_reuse_pages(true);
-        Self(Arc::new(Mutex::new(engine)))
+impl EngineState {
+    /// Engine `id`, made on first use.
+    fn get(&self, id: u32) -> Arc<Mutex<Engine>> {
+        let mut engines = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(engines.entry(id).or_insert_with(|| {
+            let mut engine = Engine::new();
+            // `MycelEngine` keeps the previous pages' SVGs, so unchanged pages
+            // aren't rendered or sent over IPC again.
+            engine.set_reuse_pages(true);
+            Arc::new(Mutex::new(engine))
+        }))
+    }
+
+    /// Drop engine `id`; a command still running keeps it until it ends.
+    fn remove(&self, id: u32) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id)
+            .is_some()
     }
 }
 
-/// Run `f` with the engine on a blocking thread.
-async fn with_engine<T, F>(state: &EngineState, f: F) -> CommandResult<T>
+/// The `engine` header of a bytes command: which engine it is for.
+fn engine_id(request: &Request<'_>) -> CommandResult<u32> {
+    header(request, "engine")?.parse().map_err(to_string)
+}
+
+/// Run `f` with engine `id` on a blocking thread.
+async fn with_engine<T, F>(state: &EngineState, id: u32, f: F) -> CommandResult<T>
 where
     T: Send + 'static,
     F: FnOnce(&mut Engine) -> CommandResult<T> + Send + 'static,
 {
-    let engine = Arc::clone(&state.0);
+    let engine = state.get(id);
     tauri::async_runtime::spawn_blocking(move || {
         // A panic in an earlier command poisons the lock; the engine itself is
         // still usable (its state is replaced wholesale by the next calls).
-        let mut engine = engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
         f(&mut engine)
     })
     .await
     .map_err(|e| format!("engine task failed: {e}"))?
 }
 
+/// Free engine `engine` (its pane closed); returns whether it existed.
 #[tauri::command]
-pub async fn engine_set_main(state: State<'_, EngineState>, source: String) -> CommandResult<()> {
-    with_engine(&state, move |e| {
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri passes command state by value"
+)]
+pub fn engine_close(state: State<'_, EngineState>, engine: u32) -> bool {
+    state.remove(engine)
+}
+
+#[tauri::command]
+pub async fn engine_set_main(
+    state: State<'_, EngineState>,
+    engine: u32,
+    source: String,
+) -> CommandResult<()> {
+    with_engine(&state, engine, move |e| {
         e.world.set_main(&source);
         Ok(())
     })
@@ -57,20 +95,39 @@ pub async fn engine_set_main(state: State<'_, EngineState>, source: String) -> C
 }
 
 #[tauri::command]
-pub async fn engine_set_file(state: State<'_, EngineState>, request: Request<'_>) -> CommandResult<()> {
+pub async fn engine_set_file(
+    state: State<'_, EngineState>,
+    request: Request<'_>,
+) -> CommandResult<()> {
     let (path, data) = (header(&request, "path")?, body(&request)?);
-    with_engine(&state, move |e| e.world.set_file(&path, data).map_err(to_string)).await
+    with_engine(&state, engine_id(&request)?, move |e| {
+        e.world.set_file(&path, data).map_err(to_string)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn engine_remove_file(state: State<'_, EngineState>, path: String) -> CommandResult<bool> {
-    with_engine(&state, move |e| e.world.remove_file(&path).map_err(to_string)).await
+pub async fn engine_remove_file(
+    state: State<'_, EngineState>,
+    engine: u32,
+    path: String,
+) -> CommandResult<bool> {
+    with_engine(&state, engine, move |e| {
+        e.world.remove_file(&path).map_err(to_string)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn engine_add_font(state: State<'_, EngineState>, request: Request<'_>) -> CommandResult<usize> {
+pub async fn engine_add_font(
+    state: State<'_, EngineState>,
+    request: Request<'_>,
+) -> CommandResult<usize> {
     let data = body(&request)?;
-    with_engine(&state, move |e| Ok(e.world.add_font(data))).await
+    with_engine(&state, engine_id(&request)?, move |e| {
+        Ok(e.world.add_font(data))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -79,8 +136,11 @@ pub async fn engine_add_package_archive(
     request: Request<'_>,
 ) -> CommandResult<()> {
     let (spec, archive) = (header(&request, "spec")?, body(&request)?);
-    with_engine(&state, move |e| {
-        e.world.add_package_archive(&spec, &archive).map(drop).map_err(to_string)
+    with_engine(&state, engine_id(&request)?, move |e| {
+        e.world
+            .add_package_archive(&spec, &archive)
+            .map(drop)
+            .map_err(to_string)
     })
     .await
 }
@@ -92,11 +152,21 @@ pub async fn engine_resolve_resource(
 ) -> CommandResult<()> {
     let kind = header(&request, "kind")?;
     let key = header(&request, "key")?;
-    let code = header(&request, "code")?.parse::<u16>().map_err(to_string)?;
+    let code = header(&request, "code")?
+        .parse::<u16>()
+        .map_err(to_string)?;
     let content_type = header(&request, "content-type")?;
     let body = body(&request)?;
-    with_engine(&state, move |e| {
-        e.world.resolve_resource(&kind, &key, ResourceResponse::Ok { code, content_type, body });
+    with_engine(&state, engine_id(&request)?, move |e| {
+        e.world.resolve_resource(
+            &kind,
+            &key,
+            ResourceResponse::Ok {
+                code,
+                content_type,
+                body,
+            },
+        );
         Ok(())
     })
     .await
@@ -105,21 +175,26 @@ pub async fn engine_resolve_resource(
 #[tauri::command]
 pub async fn engine_resolve_resource_error(
     state: State<'_, EngineState>,
+    engine: u32,
     kind: String,
     key: String,
     message: String,
 ) -> CommandResult<()> {
-    with_engine(&state, move |e| {
-        e.world.resolve_resource(&kind, &key, ResourceResponse::Error { message });
+    with_engine(&state, engine, move |e| {
+        e.world
+            .resolve_resource(&kind, &key, ResourceResponse::Error { message });
         Ok(())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn engine_set_context(state: State<'_, EngineState>, request: Request<'_>) -> CommandResult<()> {
+pub async fn engine_set_context(
+    state: State<'_, EngineState>,
+    request: Request<'_>,
+) -> CommandResult<()> {
     let (name, data) = (header(&request, "name")?, body(&request)?);
-    with_engine(&state, move |e| {
+    with_engine(&state, engine_id(&request)?, move |e| {
         e.world.set_context(&name, data);
         Ok(())
     })
@@ -127,8 +202,14 @@ pub async fn engine_set_context(state: State<'_, EngineState>, request: Request<
 }
 
 #[tauri::command]
-pub async fn engine_set_today(state: State<'_, EngineState>, year: i32, month: u8, day: u8) -> CommandResult<()> {
-    with_engine(&state, move |e| {
+pub async fn engine_set_today(
+    state: State<'_, EngineState>,
+    engine: u32,
+    year: i32,
+    month: u8,
+    day: u8,
+) -> CommandResult<()> {
+    with_engine(&state, engine, move |e| {
         e.world.set_today(year, month, day);
         Ok(())
     })
@@ -136,65 +217,90 @@ pub async fn engine_set_today(state: State<'_, EngineState>, year: i32, month: u
 }
 
 #[tauri::command]
-pub async fn engine_compile(state: State<'_, EngineState>) -> CommandResult<CompileOutput> {
-    with_engine(&state, |e| Ok(e.compile())).await
+pub async fn engine_compile(
+    state: State<'_, EngineState>,
+    engine: u32,
+) -> CommandResult<CompileOutput> {
+    with_engine(&state, engine, |e| Ok(e.compile())).await
 }
 
 #[tauri::command]
 pub async fn engine_jump_from_click(
     state: State<'_, EngineState>,
+    engine: u32,
     page: usize,
     x: f64,
     y: f64,
 ) -> CommandResult<Option<Jump>> {
-    with_engine(&state, move |e| Ok(e.jump_from_click(page, x, y))).await
+    with_engine(&state, engine, move |e| Ok(e.jump_from_click(page, x, y))).await
 }
 
 #[tauri::command]
 pub async fn engine_jump_from_cursor(
     state: State<'_, EngineState>,
+    engine: u32,
     path: String,
     offset: usize,
 ) -> CommandResult<Vec<PagePoint>> {
-    with_engine(&state, move |e| Ok(e.jump_from_cursor(&path, offset))).await
+    with_engine(&state, engine, move |e| {
+        Ok(e.jump_from_cursor(&path, offset))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn engine_regions(
     state: State<'_, EngineState>,
+    engine: u32,
     path: String,
     ranges: Vec<(usize, usize)>,
     pad: f64,
 ) -> CommandResult<Vec<Vec<PageRect>>> {
-    with_engine(&state, move |e| Ok(e.regions(&path, &ranges, pad))).await
+    with_engine(&state, engine, move |e| Ok(e.regions(&path, &ranges, pad))).await
 }
 
 #[tauri::command]
 pub async fn engine_texts(
     state: State<'_, EngineState>,
+    engine: u32,
     path: String,
     ranges: Vec<(usize, usize)>,
 ) -> CommandResult<Vec<RangeText>> {
-    with_engine(&state, move |e| Ok(e.texts(&path, &ranges))).await
+    with_engine(&state, engine, move |e| Ok(e.texts(&path, &ranges))).await
 }
 
 #[tauri::command]
-pub async fn engine_package_functions(state: State<'_, EngineState>, spec: String) -> CommandResult<PackageFunctions> {
-    with_engine(&state, move |e| e.package_functions(&spec).map_err(to_string)).await
+pub async fn engine_package_functions(
+    state: State<'_, EngineState>,
+    engine: u32,
+    spec: String,
+) -> CommandResult<PackageFunctions> {
+    with_engine(&state, engine, move |e| {
+        e.package_functions(&spec).map_err(to_string)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn engine_template_starter(state: State<'_, EngineState>, spec: String) -> CommandResult<TemplateStarter> {
-    with_engine(&state, move |e| e.template_starter(&spec).map_err(to_string)).await
+pub async fn engine_template_starter(
+    state: State<'_, EngineState>,
+    engine: u32,
+    spec: String,
+) -> CommandResult<TemplateStarter> {
+    with_engine(&state, engine, move |e| {
+        e.template_starter(&spec).map_err(to_string)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn engine_template_file(
     state: State<'_, EngineState>,
+    engine: u32,
     spec: String,
     path: String,
 ) -> CommandResult<Response> {
-    with_engine(&state, move |e| {
+    with_engine(&state, engine, move |e| {
         e.template_file(&spec, &path)
             .map(Response::new)
             .ok_or_else(|| format!("template file `{path}` not found in `{spec}`"))
@@ -203,8 +309,11 @@ pub async fn engine_template_file(
 }
 
 #[tauri::command]
-pub async fn engine_pdf(state: State<'_, EngineState>) -> CommandResult<Response> {
-    with_engine(&state, |e| e.pdf().map(Response::new).map_err(to_string)).await
+pub async fn engine_pdf(state: State<'_, EngineState>, engine: u32) -> CommandResult<Response> {
+    with_engine(&state, engine, |e| {
+        e.pdf().map(Response::new).map_err(to_string)
+    })
+    .await
 }
 
 #[tauri::command]

@@ -22,7 +22,8 @@ pub fn header(request: &Request<'_>, name: &str) -> CommandResult<String> {
         .ok_or_else(|| format!("missing header `{name}`"))?
         .to_str()
         .map_err(|e| format!("header `{name}`: {e}"))?;
-    percent_decode(value).ok_or_else(|| format!("header `{name}` is not valid percent-encoded UTF-8"))
+    percent_decode(value)
+        .ok_or_else(|| format!("header `{name}` is not valid percent-encoded UTF-8"))
 }
 
 /// Decode `%XX` escapes (as `encodeURIComponent` writes them).
@@ -61,7 +62,10 @@ mod tests {
 
     #[test]
     fn percent_decode_should_decode_multibyte_utf8() {
-        assert_eq!(percent_decode("kuva%20%C3%A4.png").as_deref(), Some("kuva ä.png"));
+        assert_eq!(
+            percent_decode("kuva%20%C3%A4.png").as_deref(),
+            Some("kuva ä.png")
+        );
     }
 
     #[test]

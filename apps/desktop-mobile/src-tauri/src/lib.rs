@@ -34,7 +34,8 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let paths = files::typ_arguments(&args, std::path::Path::new(&cwd));
-            app.state::<files::FilesState>().open_from_outside(app, paths);
+            app.state::<files::FilesState>()
+                .open_from_outside(app, paths);
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -52,7 +53,9 @@ pub fn run() {
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
-                    tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build(),
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
                 )?;
             }
             let db = app.path().app_data_dir()?.join("mycel.sqlite");
@@ -62,7 +65,8 @@ pub fn run() {
                 let args: Vec<String> = std::env::args().collect();
                 let cwd = std::env::current_dir()?;
                 let paths = files::typ_arguments(&args, &cwd);
-                app.state::<files::FilesState>().open_from_outside(app.handle(), paths);
+                app.state::<files::FilesState>()
+                    .open_from_outside(app.handle(), paths);
             }
             Ok(())
         })
@@ -74,7 +78,8 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Opened { urls } = _event {
             let paths = urls.into_iter().filter_map(|url| url.to_file_path().ok());
-            _app.state::<files::FilesState>().open_from_outside(_app, paths);
+            _app.state::<files::FilesState>()
+                .open_from_outside(_app, paths);
         }
     });
 }
@@ -82,6 +87,7 @@ pub fn run() {
 #[cfg(desktop)]
 fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        engine::engine_close,
         engine::engine_set_main,
         engine::engine_set_file,
         engine::engine_remove_file,
@@ -130,6 +136,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
 #[cfg(mobile)]
 fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        engine::engine_close,
         engine::engine_set_main,
         engine::engine_set_file,
         engine::engine_remove_file,
