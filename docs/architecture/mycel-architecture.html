@@ -122,9 +122,9 @@ flowchart TB
     Host["engine-host.ts<br/>(message loop, shared)"]
   end
   subgraph TS["TypeScript packages"]
-    Editor["packages/editor<br/>@mycel/editor<br/>Tiptap schema, node views, # and @ menus,<br/>paste, references, block renders, heading looks"]
+    Editor["packages/editor<br/>@mycel/editor<br/>Tiptap schema, node views, #, @ and [[ menus,<br/>paste, references + backlinks, page links,<br/>block renders, heading looks"]
     Engine["packages/engine<br/>@mycel/engine<br/>MycelEngine, EngineCore,<br/>fetchers, compileSettled"]
-    Store["packages/store<br/>@mycel/store<br/>Workspace, Yjs docs, assets,<br/>template + font library"]
+    Store["packages/store<br/>@mycel/store<br/>Workspace, Yjs docs, assets,<br/>page links index, template + font library"]
   end
   subgraph Rust["Rust crates"]
     Wasm["crates/engine-wasm<br/>wasm-bindgen wrapper"]
@@ -151,8 +151,8 @@ flowchart TB
     <div class="layer"><span class="name">crates/typst-world</span><span class="what"><code>MycelWorld</code> implements Typst's <code>World</code> trait from memory: project files, packages, fonts, resources. <code>Engine</code> wraps it to compile to SVG and PDF, report diagnostics and handle click and cursor jumps. <code>regions.rs</code> answers "where did this source range end up, and what text did it print" for the editor.</span></div>
     <div class="layer"><span class="name">crates/engine-wasm</span><span class="what">A thin wasm-bindgen layer over the two crates above. Results cross as JSON strings.</span></div>
     <div class="layer"><span class="name">packages/engine</span><span class="what">The TypeScript engine API. <code>EngineCore</code> is the interface both backends implement. <code>MycelEngine</code> adds the loop that fetches what Typst asked for and recompiles.</span></div>
-    <div class="layer"><span class="name">packages/editor</span><span class="what">The Tiptap schema that mirrors the Rust model node for node, plus editing behaviour: source views for math and raw Typst, function blocks, the <code>#</code>/<code>/</code> block menu and the <code>@</code> reference menu, typed calls becoming blocks (<code>typst-code.ts</code>), Typst paste, and everything the editor shows from the compile: diagnostics, block renders, reference text, heading looks.</span></div>
-    <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. Assets are stored under their SHA-256 hash. The index also holds the workspace's library: uploaded template packages and fonts.</span></div>
+    <div class="layer"><span class="name">packages/editor</span><span class="what">The Tiptap schema that mirrors the Rust model node for node, plus editing behaviour: source views for math and raw Typst, function blocks, the <code>#</code>/<code>/</code> block menu, the <code>@</code> reference menu and the <code>[[</code> page-link menu (all on <code>trigger-menu.ts</code> or the slash menu), typed calls becoming blocks (<code>typst-code.ts</code>), Typst paste, and everything the editor shows from the compile: diagnostics, block renders, reference text, heading looks.</span></div>
+    <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. Assets are stored under their SHA-256 hash. The index also holds which pages link to which (for "Linked from") and the workspace's library: uploaded template packages and fonts.</span></div>
     <div class="layer"><span class="name">apps/web</span><span class="what">The app itself. <code>App.vue</code> coordinates. The composables each own one concern (<code>useLibrary</code> for My templates and fonts, <code>useEngineClient</code> for compile results), and <code>components/</code> holds the UI, including the front matter fields above a templated page.</span></div>
     <div class="layer"><span class="name">apps/desktop-mobile</span><span class="what">The Tauri 2 shell. On desktop it runs the engine natively. On every platform it provides SQLite storage. On desktop only, it adds linked <code>.typ</code> files, native dialogs and the menu bar.</span></div>
   </div>
@@ -306,6 +306,7 @@ flowchart LR
   <ul>
     <li><strong>Spans are the bridge.</strong> The serializer records each block's byte range in <code>/doc.typ</code>; every frame item carries a span. Inline nodes have no spans, so the host finds each <code>@key</code> in order inside its block's range.</li>
     <li><strong>One compile behind.</strong> Decorations are mapped through edits until the next compile replaces them; while the document has errors the last good ones stay.</li>
+    <li><strong>Backlinks come from the document, not the compile.</strong> <code>References</code> also collects where each <code>@key</code> is used (<code>referenceUses</code>) and adds a widget to each referenced labelled block ("Referenced 2 times") and to the <code>#bibliography(..)</code> block (each source and where it's cited); the entries jump to the citing block.</li>
     <li><strong>Copies don't count.</strong> A heading also appears in the table of contents and running headers; <code>texts</code> anchors at the element's own position from Typst's introspector.</li>
   </ul>
 </section>
@@ -347,7 +348,7 @@ flowchart TB
   <div class="diagram">
 <pre class="mermaid">
 flowchart LR
-  WS["Workspace (packages/store)"] --> IX[("index doc<br/>pages: id → kind, title,<br/>parentId, order, starred<br/>assetRefs: page → keys<br/>library: @local spec → archive<br/>fonts: key → file name")]
+  WS["Workspace (packages/store)"] --> IX[("index doc<br/>pages: id → kind, title,<br/>parentId, order, starred<br/>assetRefs: page → keys<br/>pageLinks: page → linked pages<br/>library: @local spec → archive<br/>fonts: key → file name")]
   WS --> PG[("page doc × N<br/>XmlFragment (blocks)<br/>attrs (template …)<br/>files: path → sha256")]
   PG --> AS[("AssetStore<br/>sha256 → bytes")]
   WS -- "DocStorage" --> BK["indexedDbStorage()<br/>or nativeDocStorage()"]
@@ -356,6 +357,7 @@ flowchart LR
   <ul>
     <li><strong>Pages and folders</strong> are entries in the index doc. Sibling order is a fractional <code>order</code>. <code>move</code> checks for cycles, and <code>remove</code> deletes a whole subtree.</li>
     <li><strong>Files</strong> are content-addressed. A page holds only a path → hash map, so the same image in two pages is stored once. <code>collectAssets</code> deletes bytes that no page refers to. It never runs automatically when you delete a block, because undo would bring back an image whose file is gone.</li>
+    <li><strong>Page links</strong> are ordinary link marks with an <code>href</code> of <code>mycel://page/&lt;id&gt;</code>, so they export as <code>#link("mycel://page/…")[…]</code> and plain <code>typst</code> still compiles them. While a page is open the store scans its fragment (400 ms after edits stop, and on close) and records the pages it links to in <code>pageLinks</code>; <code>linkedFrom(id)</code> reads that map for the "Linked from" list under the document. <code>indexLinks()</code> loads pages that have no entry yet, once, shortly after startup.</li>
     <li><strong>Library</strong>: an uploaded template is one <code>.tar.gz</code> asset (the format the engine loads), listed as <code>@local/name:version</code>; fonts are assets too. Collection keeps both.</li>
     <li><strong>SQLite</strong> keeps each document as its log of updates: one small row per save. Loading more than 64 updates compacts them into a snapshot. The webview calls the <code>store_*</code> commands, never raw SQL.</li>
   </ul>
@@ -440,6 +442,7 @@ flowchart LR
         <li>Write it as a Tiptap extension in <code>packages/editor/src/</code>, with no Vue in it. Look at <code>typst-paste.ts</code>, <code>format.ts</code> and <code>diagnostics.ts</code> for patterns.</li>
         <li>Register it in <code>mycelExtensions()</code> in <code>schema.ts</code>.</li>
         <li>Any popup UI goes in <code>apps/web/src/components/editor/</code>, driven by plugin state (see the slash menu and <code>FormatBubble.vue</code>).</li>
+        <li>A menu opened by typing (like <code>@</code> for references and <code>[[</code> for page links): use <code>triggerMenuPlugin</code> in <code>trigger-menu.ts</code>; it reports <code>SlashMenuState</code>, so the existing popup shows it. Give item ids a shared prefix so <code>SlashMenu.vue</code> can name the list.</li>
         <li>Add a test in <code>packages/editor/test</code>, and a smoke step if it involves the keyboard.</li>
       </ol>
     </article>

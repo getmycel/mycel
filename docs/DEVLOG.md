@@ -362,3 +362,13 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - The Laurea template prints heading numbers from its own code (`counter(heading).display()`), so their spans point into the package; for a heading, runs immediately before it on its line belong to it. Its headings are 11 pt regular, same as the body, and the editor now shows that, in the PDF's font (Libertinus Serif until Aptos is uploaded).
 - `@tab-barriers` prints "Table 1" from the figure's supplement and counter, none of it spanned to the reference; the reference's link rectangle is the reliable boundary.
 - Checked: Rust `tests/regions.rs` (13, incl. TOC copy, show-rule numbers, hyphenation, `Table 1`, APA citation), editor 113, engine 33, store 30, web 25, full smoke (expects `[1]`, `Section 1`, `1.` numbers), and the Laurea thesis in the browser.
+
+### Backlinks and page links (polish step 8f), 2026-12-01
+
+- Page links reuse the link mark (`mycel://page/<id>`) rather than a new node: the importer and serializer already round-trip `#link("..")[..]`, the text stays editable, and plain `typst` compiles it (checked `typst-library` 0.15.1: `Url::new` only rejects empty or >8000-byte strings). Considered `[[Title]]` text (not Typst) and a dedicated node (model + serializer + importer work, and an export that needs a rule).
+- The links index lives in the workspace index doc, next to `assetRefs`, and is fed from the Yjs fragment rather than the editor, so it stays right whatever changes the page (imports, future sync). Scanning is debounced (400 ms) since a 5,000-block page shouldn't be walked per keystroke.
+- Gotchas: Tiptap's Link `isAllowedUri` blanks hrefs with unknown schemes in `renderHTML` (the mark keeps its attrs, the DOM loses them); `protocols: ["mycel"]` fixes it. Inline decorations wrap the text *inside* the link's `<a>`, so a class on them can't style the `<a>`; CSS selects by `href` and `:has(.page-link-missing)`.
+- Found by the new smoke step's screenshot: after a page switch the old page's block render crops were applied to the new page by path (`[1] D. E. Knuth…` on the resume page). `switchTo` clears block renders, heading looks and printed references.
+- Backlink widgets are `<details>` with `stopEvent`, keyed by their uses, so they keep their open state across edits that don't change them.
+- `@` and `[[` share `triggerMenuPlugin`; `SlashMenu.vue` names the list from the item id prefix (`ref:`, `page:`).
+- Checked: store 35, editor 121, engine 33, web 25, web typecheck, full `bun run smoke` with the new step (screenshots `web-backlinks-document.png`, `web-backlinks.png`). Not checked: the native self-test (no new Tauri commands) and WebKitGTK.
