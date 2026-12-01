@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, ResourceResponse, TemplateStarter,
+    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
 use tauri::State;
@@ -157,6 +157,16 @@ pub async fn engine_jump_from_cursor(
     offset: usize,
 ) -> CommandResult<Vec<PagePoint>> {
     with_engine(&state, move |e| Ok(e.jump_from_cursor(&path, offset))).await
+}
+
+#[tauri::command]
+pub async fn engine_regions(
+    state: State<'_, EngineState>,
+    path: String,
+    ranges: Vec<(usize, usize)>,
+    pad: f64,
+) -> CommandResult<Vec<Vec<PageRect>>> {
+    with_engine(&state, move |e| Ok(e.regions(&path, &ranges, pad))).await
 }
 
 #[tauri::command]
