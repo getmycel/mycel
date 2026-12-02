@@ -373,7 +373,7 @@ flowchart TB
     </tbody>
   </table>
   </div>
-  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists. <strong>Engines are per pane.</strong> <code>EngineState</code> maps an engine id to the engine; the UI picks the id and <code>engine_close</code> frees it when the second pane closes. A new <code>engine_*</code> command takes that id as its first argument.</div>
+  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists. <strong>Engines are per pane.</strong> <code>EngineState</code> maps an engine id to the engine; the UI picks the id and <code>engine_close</code> frees it when the second pane closes. A new <code>engine_*</code> command takes that id as its first argument. <strong>CSP.</strong> <code>tauri.conf.json</code> sets a strict Content-Security-Policy (no inline or eval scripts; <code>connect-src</code> allows any <code>https:</code> for <code>request()</code>). Tauri applies it only to built assets, never to the dev server, so a new origin, worker or embed is checked with <code>bun e2e/csp.ts</code> after <code>bun run build</code>.</div>
 </section>
 
 <section id="storage">

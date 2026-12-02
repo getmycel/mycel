@@ -5,6 +5,24 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Milestone 1 #11: desktop CSP
+
+- Read Tauri 2.12.7's `manager/mod.rs` and `protocol/tauri.rs`: the CSP header is
+  attached only to assets served by the `tauri://` protocol; desktop dev loads
+  `devUrl` directly (only mobile dev proxies), and `csp()` uses `devCsp` or `csp`
+  only for those assets. Tauri adds a nonce to `script-src` and `style-src`,
+  which disables `'unsafe-inline'`, hence `dangerousDisableAssetCspModification:
+  ["style-src"]`. It doesn't add `ipc:` to `connect-src` itself.
+- `cargo tauri dev --config '{"build":{"devUrl":null}}'` still loaded
+  localhost:5174 ("connection refused" in the window); a real check needs
+  `cargo tauri build`. Also: `--config` must come before `--` (after it, cargo
+  gets it); `pkill -f target/release/mycel-app` kills the calling shell (use
+  `pkill -x mycel-app`); under `GDK_BACKEND=x11` WebKitGTK needs
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` or the page stays blank (GBM errors).
+- Results: Chromium `e2e/csp.ts` clean, and fails as expected with
+  `script-src 'self'` (engine times out) and `img-src 'self'` (thumbnails named);
+  production self-test in WebKitGTK `cspActive: true`, 10/10 steps, no violations.
+
 ### Android: build without keystore.properties
 
 - The release `signingConfigs` block threw at configuration time when
