@@ -1,5 +1,6 @@
 //! The desktop app's menu bar. Every item of ours sends its id to the UI as
 //! a [`MENU_EVENT`] event; the UI does what the same action does elsewhere.
+//! The exceptions are the "Open Recent" entries, which [`crate::recent`] runs.
 //!
 //! Only app-level actions get accelerators. Keys the editor handles itself
 //! (undo, formatting, Ctrl+\\ for the split view…) have none: a menu
@@ -24,12 +25,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         }
     };
 
+    let open_recent = crate::recent::build_submenu(app)?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&item("new-page", "New Page", Some("CmdOrCtrl+N"))?)
         .item(&item("new-folder", "New Folder", None)?)
         .item(&item("new-from-template", "New from Template…", None)?)
         .separator()
         .item(&item("open", "Open…", Some("CmdOrCtrl+O"))?)
+        .item(&open_recent)
         .item(&item("import", "Import Typst File…", None)?)
         .separator()
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
@@ -87,8 +90,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Menu::with_items(app, &[&file, &edit, &view, &page, &help])
 }
 
-/// Forward a chosen item to the UI.
+/// Run a chosen item: the "Open Recent" ones here, all others by the UI.
 pub fn forward<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if crate::recent::handle_menu_item(app, id) {
+        return;
+    }
     if let Err(error) = app.emit(MENU_EVENT, id) {
         log::warn!("couldn't send menu item {id} to the UI: {error}");
     }

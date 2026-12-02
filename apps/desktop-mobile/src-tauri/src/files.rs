@@ -124,10 +124,14 @@ impl FilesState {
         for path in paths {
             match self.open(&path) {
                 Ok(opened) => {
+                    crate::recent::record(app, Path::new(&opened.path));
                     lock(&self.pending).push(opened);
                     any = true;
                 }
-                Err(error) => log::warn!("couldn't open {}: {error}", path.display()),
+                Err(error) => {
+                    log::warn!("couldn't open {}: {error}", path.display());
+                    crate::recent::open_failed(app, &path, &error);
+                }
             }
         }
         if any && let Err(error) = app.emit(OPENED_EVENT, ()) {
@@ -393,9 +397,13 @@ where
         .map_err(|e| format!("file task failed: {e}"))?
 }
 
-/// Pick a `.typ` file to open; `None` when cancelled.
+/// Pick a `.typ` file to open; `None` when cancelled. The file goes on the
+/// Open Recent list unless `for_import` (a copy is made, nothing is linked).
 #[tauri::command]
-pub async fn file_open_dialog<R: Runtime>(app: AppHandle<R>) -> CommandResult<Option<Opened>> {
+pub async fn file_open_dialog<R: Runtime>(
+    app: AppHandle<R>,
+    for_import: Option<bool>,
+) -> CommandResult<Option<Opened>> {
     blocking(move || {
         let Some(picked) = app
             .dialog()
@@ -408,7 +416,11 @@ pub async fn file_open_dialog<R: Runtime>(app: AppHandle<R>) -> CommandResult<Op
         let path = picked
             .into_path()
             .map_err(|e| FileError::BadPath(e.to_string()))?;
-        app.state::<FilesState>().open(&path).map(Some)
+        let opened = app.state::<FilesState>().open(&path)?;
+        if for_import != Some(true) {
+            crate::recent::record(&app, Path::new(&opened.path));
+        }
+        Ok(Some(opened))
     })
     .await
 }
@@ -572,6 +584,7 @@ pub async fn file_save_as_dialog<R: Runtime>(
                 saved: String::new(),
             },
         )?;
+        crate::recent::record(&app, Path::new(&path));
         Ok(Some(path))
     })
     .await

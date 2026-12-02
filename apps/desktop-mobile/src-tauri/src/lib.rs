@@ -15,6 +15,8 @@ mod files;
 mod ipc;
 #[cfg(desktop)]
 mod menu;
+#[cfg(desktop)]
+mod recent;
 mod store;
 
 use std::sync::Arc;
@@ -43,6 +45,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(files::FilesState::default())
+        .manage(recent::RecentState::default())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()));
 
@@ -62,6 +65,8 @@ pub fn run() {
             app.manage(store::StoreState(Arc::new(store::Store::open(&db)?)));
             #[cfg(desktop)]
             {
+                // Before the files from the command line, which join the list.
+                recent::load(app.handle());
                 let args: Vec<String> = std::env::args().collect();
                 let cwd = std::env::current_dir()?;
                 let paths = files::typ_arguments(&args, &cwd);
