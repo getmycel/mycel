@@ -325,3 +325,9 @@ pub async fn engine_blocks_to_typst(doc: Node) -> CommandResult<Serialized> {
 pub async fn engine_typst_to_blocks(source: String) -> CommandResult<Node> {
     Ok(mycel_doc_model::from_typst(&source))
 }
+
+/// `source` as highlighted HTML for the editor's source fields.
+#[tauri::command]
+pub async fn engine_highlight(source: String, math: bool) -> CommandResult<String> {
+    Ok(mycel_doc_model::highlight_html(&source, math))
+}
