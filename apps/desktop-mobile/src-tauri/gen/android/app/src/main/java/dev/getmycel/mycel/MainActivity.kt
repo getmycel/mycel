@@ -1,4 +1,4 @@
-package eu.snoozyman.mycel
+package dev.getmycel.mycel
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

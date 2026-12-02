@@ -13,6 +13,8 @@ mod files;
 mod ipc;
 #[cfg(desktop)]
 mod menu;
+#[cfg(target_os = "linux")]
+mod migrate;
 #[cfg(desktop)]
 mod recent;
 mod store;
@@ -29,6 +31,14 @@ use tauri::Manager as _;
 /// If the Tauri runtime cannot start (no webview available).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before GTK starts: the Wayland app id (and X11 WM_CLASS) must match the
+    // desktop entry's file name, `Mycel.desktop` in the deb/rpm/AppImage, or
+    // the desktop shows a generic window icon instead of ours.
+    #[cfg(target_os = "linux")]
+    {
+        glib::set_prgname(Some("Mycel"));
+        migrate::old_identifier_folders();
+    }
     let builder = tauri::Builder::default();
     // A second launch (e.g. opening a `.typ` from the file manager) hands its
     // files to the running app instead of opening another window.

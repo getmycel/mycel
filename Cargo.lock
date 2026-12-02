@@ -3257,6 +3257,7 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 name = "mycel-app"
 version = "0.0.1"
 dependencies = [
+ "glib",
  "log",
  "mycel-doc-model",
  "mycel-world",

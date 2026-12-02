@@ -22,10 +22,10 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     compileSdk = 37
-    namespace = "eu.snoozyman.mycel"
+    namespace = "dev.getmycel.mycel"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "eu.snoozyman.mycel"
+        applicationId = "dev.getmycel.mycel"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
