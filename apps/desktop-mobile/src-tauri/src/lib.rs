@@ -18,6 +18,8 @@ mod menu;
 #[cfg(desktop)]
 mod recent;
 mod store;
+#[cfg(desktop)]
+mod watch;
 
 use std::sync::Arc;
 
@@ -45,6 +47,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(files::FilesState::default())
+        .manage(watch::LinkWatch::default())
         .manage(recent::RecentState::default())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()));
@@ -134,6 +137,10 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         files::link_get,
         files::link_find,
         files::link_opened,
+        files::link_check,
+        files::link_keep,
+        files::link_reload,
+        watch::link_watch,
         dialog::confirm_dialog,
     ]
 }

@@ -306,6 +306,7 @@ pub fn save_linked(
     source: &str,
     force: bool,
 ) -> Result<SaveOutcome, FileError> {
+    let _writing = lock(&LINK_WRITES);
     let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
     let path = PathBuf::from(&link.path);
     if !force && let Some(known) = &link.disk {
@@ -327,6 +328,102 @@ pub fn save_linked(
         },
     )?;
     Ok(SaveOutcome::Saved)
+}
+
+/// Held while a linked file is written and its link updated (and while a
+/// link is checked or re-recorded), so a check never sees the new file next
+/// to the old link: Mycel's own saves must never look like outside changes.
+static LINK_WRITES: Mutex<()> = Mutex::new(());
+
+/// How a linked file compares with what Mycel last read or wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiskState {
+    /// The same bytes (or nothing to compare against yet).
+    Same,
+    /// Different bytes.
+    Changed,
+    /// The file is gone.
+    Missing,
+}
+
+/// Compare the `known` bytes (`Link.disk`) with the file's bytes `now`
+/// (`None` when it doesn't exist). Without known bytes, such as after a
+/// "Save as" that hasn't written yet, there is nothing to differ from.
+#[must_use]
+pub fn disk_state(known: Option<&[u8]>, now: Option<&[u8]>) -> DiskState {
+    match (known, now) {
+        (None, _) => DiskState::Same,
+        (Some(_), None) => DiskState::Missing,
+        (Some(known), Some(now)) if known == now => DiskState::Same,
+        (Some(_), Some(_)) => DiskState::Changed,
+    }
+}
+
+/// The bytes of `path`, or `None` when it doesn't exist.
+fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io(path)(e)),
+    }
+}
+
+/// How page `page_id`'s linked file compares with what Mycel last read or
+/// wrote; `None` when the page isn't linked.
+///
+/// # Errors
+/// If the file can't be read (other than being absent) or on database errors.
+pub fn check_link(
+    store: &crate::store::Store,
+    page_id: &str,
+) -> Result<Option<DiskState>, FileError> {
+    let _writing = lock(&LINK_WRITES);
+    let Some(link) = store.link(page_id)? else {
+        return Ok(None);
+    };
+    let now = read_if_exists(Path::new(&link.path))?;
+    Ok(Some(disk_state(link.disk.as_deref(), now.as_deref())))
+}
+
+/// Keep Mycel's version of page `page_id` over what is on disk now: the file
+/// as it is becomes the known one, so the next save overwrites it without
+/// asking, and `saved` becomes the file's text, so the page shows as unsaved
+/// until then. A file that is gone is known as absent (a save writes it).
+///
+/// # Errors
+/// If the page isn't linked, the file can't be read, or on database errors.
+pub fn keep_linked(store: &crate::store::Store, page_id: &str) -> Result<(), FileError> {
+    let _writing = lock(&LINK_WRITES);
+    let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
+    let now = read_if_exists(Path::new(&link.path))?;
+    let saved = now
+        .as_deref()
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .unwrap_or_default();
+    store.set_link(
+        page_id,
+        &Link {
+            path: link.path,
+            disk: now,
+            saved,
+        },
+    )?;
+    Ok(())
+}
+
+/// Read page `page_id`'s linked file again, for the UI to load into the
+/// page (then `link_opened` records it).
+///
+/// # Errors
+/// If the page isn't linked, or the file can't be read or isn't UTF-8.
+pub fn reload_linked(
+    files: &FilesState,
+    store: &crate::store::Store,
+    page_id: &str,
+) -> Result<Opened, FileError> {
+    let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
+    files.open(Path::new(&link.path))
 }
 
 /// Which of `paths` (relative to the linked file's folder) don't exist yet.
@@ -508,6 +605,39 @@ pub async fn link_opened(
         saved,
     };
     crate::store::with_store(&store, move |s| s.set_link(&page_id, &link)).await
+}
+
+/// How page `page_id`'s file compares with what Mycel last read or wrote
+/// (`None` when the page isn't linked).
+#[tauri::command]
+pub async fn link_check(
+    store: State<'_, StoreState>,
+    page_id: String,
+) -> CommandResult<Option<DiskState>> {
+    let store = Arc::clone(&store.0);
+    blocking(move || check_link(&store, &page_id)).await
+}
+
+/// Keep Mycel's version of page `page_id` over the file's changed content:
+/// the file as it is now counts as known, so the next save overwrites it.
+#[tauri::command]
+pub async fn link_keep(store: State<'_, StoreState>, page_id: String) -> CommandResult<()> {
+    let store = Arc::clone(&store.0);
+    blocking(move || keep_linked(&store, &page_id)).await
+}
+
+/// Read page `page_id`'s file again to load it into the page (follow with
+/// `link_opened` once it is imported).
+#[tauri::command]
+pub async fn link_reload<R: Runtime>(
+    app: AppHandle<R>,
+    page_id: String,
+) -> CommandResult<Opened> {
+    blocking(move || {
+        let store = Arc::clone(&app.state::<StoreState>().0);
+        reload_linked(&app.state::<FilesState>(), &store, &page_id)
+    })
+    .await
 }
 
 /// Save page `page_id` to its file (`force` header `1` overwrites a file
@@ -726,6 +856,133 @@ mod tests {
         let kept = std::fs::read(dir.join("a.png")).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!((wrote, kept), ((false, true), b"theirs".to_vec()));
+    }
+
+    #[test]
+    fn disk_state_should_be_same_when_bytes_match() {
+        assert_eq!(
+            disk_state(Some(b"a"), Some(b"a")),
+            DiskState::Same
+        );
+    }
+
+    #[test]
+    fn disk_state_should_be_changed_when_bytes_differ() {
+        assert_eq!(
+            disk_state(Some(b"a"), Some(b"b")),
+            DiskState::Changed
+        );
+    }
+
+    #[test]
+    fn disk_state_should_be_missing_when_the_file_is_gone() {
+        assert_eq!(disk_state(Some(b"a"), None), DiskState::Missing);
+    }
+
+    #[test]
+    fn disk_state_should_be_same_when_nothing_is_known_yet() {
+        assert_eq!(disk_state(None, Some(b"a")), DiskState::Same);
+    }
+
+    #[test]
+    fn check_link_should_be_same_right_after_a_save() {
+        let dir = folder("check-saved");
+        let path = dir.join("doc.typ");
+        std::fs::write(&path, "original").unwrap();
+        let store = Store::in_memory().unwrap();
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: String::new(),
+        };
+        store.set_link("p", &link).unwrap();
+        save_linked(&store, "p", "mine", false).unwrap();
+        let state = check_link(&store, "p").unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(state, Some(DiskState::Same));
+    }
+
+    #[test]
+    fn check_link_should_be_changed_when_the_file_was_edited_outside() {
+        let dir = folder("check-changed");
+        let path = dir.join("doc.typ");
+        std::fs::write(&path, "theirs").unwrap();
+        let store = Store::in_memory().unwrap();
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: String::new(),
+        };
+        store.set_link("p", &link).unwrap();
+        let state = check_link(&store, "p").unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(state, Some(DiskState::Changed));
+    }
+
+    #[test]
+    fn check_link_should_be_none_when_the_page_is_not_linked() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(check_link(&store, "p").unwrap(), None);
+    }
+
+    #[test]
+    fn keep_linked_should_make_the_next_save_overwrite_without_asking() {
+        let dir = folder("keep");
+        let path = dir.join("doc.typ");
+        std::fs::write(&path, "theirs").unwrap();
+        let store = Store::in_memory().unwrap();
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: "original".to_owned(),
+        };
+        store.set_link("p", &link).unwrap();
+        keep_linked(&store, "p").unwrap();
+        let state = check_link(&store, "p").unwrap();
+        let outcome = save_linked(&store, "p", "mine", false).unwrap();
+        let on_disk = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            (state, outcome, on_disk.as_str()),
+            (Some(DiskState::Same), SaveOutcome::Saved, "mine")
+        );
+    }
+
+    #[test]
+    fn keep_linked_should_mark_the_page_unsaved_by_recording_the_disk_text() {
+        let dir = folder("keep-saved");
+        let path = dir.join("doc.typ");
+        std::fs::write(&path, "theirs").unwrap();
+        let store = Store::in_memory().unwrap();
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: "original".to_owned(),
+        };
+        store.set_link("p", &link).unwrap();
+        keep_linked(&store, "p").unwrap();
+        let saved = store.link("p").unwrap().map(|l| l.saved);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(saved.as_deref(), Some("theirs"));
+    }
+
+    #[test]
+    fn reload_linked_should_read_the_file_and_known_bytes_for_the_relink() {
+        let dir = folder("reload");
+        let path = dir.join("doc.typ");
+        std::fs::write(&path, "theirs").unwrap();
+        let store = Store::in_memory().unwrap();
+        let link = Link {
+            path: path.display().to_string(),
+            disk: Some(b"original".to_vec()),
+            saved: String::new(),
+        };
+        store.set_link("p", &link).unwrap();
+        let files = FilesState::default();
+        let opened = reload_linked(&files, &store, "p").unwrap();
+        let known = files.opened_bytes(&opened.path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((opened.source.as_str(), known), ("theirs", b"theirs".to_vec()));
     }
 
     #[test]
