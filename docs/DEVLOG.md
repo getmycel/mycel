@@ -5,6 +5,20 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Rendered blocks flickered while typing elsewhere
+
+- Not a compile-scope problem: a crop is a slice of its page's SVG, so any
+  edit on that page gives every crop on it a new object URL, and swapping the
+  `<img>` showed it blank while decoding. `showRender` (block-render.ts)
+  builds the new rendering off-screen, awaits `img.decode()`, then swaps
+  (latest wins; dropped if the source editor replaced the content); stale page
+  URLs are revoked 5 s later instead of at once. Smoke watches the plugin and
+  math crops while typing in the title: without the fix 2 of 2 swaps showed an
+  unloaded image, with it none.
+- Incremental compilation itself (the user asked) is already Typst's comemo
+  plus `Source::replace`; a phase breakdown of the 5,000-block warm compile
+  (~530–670 ms) is the next step before splitting `/doc.typ` into chunks.
+
 ### Menus by scope, Library dialog, contents panel
 
 - The ⋯ page menu had grown to ten items of three scopes. A Fable review
