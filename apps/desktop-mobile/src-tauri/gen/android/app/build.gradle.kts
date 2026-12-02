@@ -31,7 +31,9 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
-    signingConfigs {
+    // Release signing only when keystore.properties exists, so clones and CI
+    // without it still build (release then comes out unsigned).
+    if (keystorePropertiesFile.exists()) signingConfigs {
         create("release") {
             val keyAliasValue = keystoreProperties.getProperty("keyAlias")
                 ?: throw GradleException("Missing keyAlias in keystore.properties")
@@ -66,7 +68,7 @@ android {
             }
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }
