@@ -463,6 +463,16 @@ flowchart LR
       </ol>
     </article>
     <article class="recipe">
+      <h3>A command in the menus</h3>
+      <p class="why">For example "Duplicate page" or "Page history".</p>
+      <ol>
+        <li><code>apps/web/src/commands.ts</code>: add it to <code>COMMANDS</code> with its scope (<code>page</code>, <code>workspace</code> or <code>app</code>), and to a group of <code>PAGE_MENU</code> or <code>WORKSPACE_MENU</code>. Page things go in ⋯, workspace and app things in "Mycel ▾".</li>
+        <li><code>App.vue</code> <code>onMenuCommand</code>: a <code>case</code> for its id. That one handler serves the in-app menus, the star button and the desktop menu bar.</li>
+        <li>For the desktop menu bar, an item in <code>src-tauri/src/menu.rs</code> with the same id.</li>
+        <li>A smoke step that runs it through <code>pageAction(id)</code> or the workspace menu.</li>
+      </ol>
+    </article>
+    <article class="recipe">
       <h3>A desktop-only feature</h3>
       <p class="why">For example a tray icon. <code>watch.rs</code> (linked-file watching) and <code>recent.rs</code> (Open Recent) are worked examples.</p>
       <ol>

@@ -5,6 +5,26 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Menus by scope, Library dialog, contents panel
+
+- The ⋯ page menu had grown to ten items of three scopes. A Fable review
+  (read-only, re-checked against the code after the screenshots in
+  `screenshots/` turned out stale) and Outline's layout agreed: give the
+  workspace a menu on the brand. `commands.ts` is now the one list of
+  commands (ids = the desktop menu's ids, label, scope, shortcut hint);
+  `menuItems(groups)` builds menus with separators (`MenuItem.separatorBefore`,
+  `keys`). Page ⋯: Template options…, Files… | Export PDF, Export .typ |
+  Delete page…. "Mycel ▾": Library… | Keyboard shortcuts, About. Star is a
+  toggle after the title. `onPageAction` is gone; everything runs through
+  `onMenuCommand`, which the desktop menu already used (its "pdf"/"options"
+  vs "export-pdf"/"template-options" mismatch is gone). File › Library… added.
+- `MissingFontsNotice`: a bar under the header when the page names fonts
+  nobody has, with Add font… (Library › Fonts). Shares the `.app-notices`
+  grid row with the blocked-host prompt.
+- Library dialog and contents panel were built by two parallel subagents
+  (see PROGRESS). Hot-reloading the app while three of us edited it stacked
+  copies of the header in the user's window; a fresh load had one.
+
 ### Escape in a source field added an empty line
 
 - `SourceView.close` always moved the caret below a block and inserted an
@@ -543,3 +563,10 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - Shortcut reshuffle, as asked: sidebar toggle is Ctrl/⌘+Alt+B (Bold keeps Mod-b), Ctrl/⌘+\ is the split and again focuses the other pane. The smoke test's old sidebar step moved with it.
 - Layout persistence is `localStorage` (`mycel:layout`: panes with page + mode, focused index, ratio), restored before the first page opens so there is no flash of a one-pane layout.
 - Checked: typecheck, build, `bun run test` (editor 121, engine 33, store 35, web 25), full smoke with new steps (split via Ctrl+\, refocus, live edits across both panes, divider keys and remembered ratio, close, open-to-side from a row menu, reload restores both panes and ratio, narrow viewport shows one pane and its title switches focus back), clippy `--workspace --all-targets`. One smoke run hit Puppeteer's "Node is detached from document" when a compile and a synced edit rerendered the node under the click; the split steps now retry detached clicks (and the paragraph click uses `:last-of-type` instead of a held handle), and the rerun passed. Rustfmt was left alone: the pinned toolchain already disagrees with HEAD in ~15 crates, so `cargo fmt --all` would have buried the change in unrelated churn. Not checked: WebKitGTK by hand and the native self-test with two engines.
+
+### Contents panel, 2026-12-02
+
+- Asked for: an Outline-style table of contents beside the document on every page with headings, not only templated ones. The list moved out of `FrontMatter.vue` into `components/editor/ContentsPanel.vue`, rendered by `EditorPane.vue` as a sticky column left of the document (`PageView.vue` still builds the numbered outline and passes `@jump="preview.reveal"`, so a click selects the heading, focuses the editor, scrolls and highlights it).
+- Space: the pane is a size container (`[container-type:size]`, it already had `contain: strict`) and the column is `hidden @min-[56rem]:flex`, so two panes side by side or a narrow window simply drop it with no horizontal scroll; under two headings it isn't rendered. The panel sits outside the zoomed document column, so editor zoom doesn't scale it. The hide/show button (`mycel:contents` in localStorage, `useContentsPreference`) stays when collapsed, so the column can come back.
+- Scroll-spy (`useHeadingSpy`): the current heading is the last one that reached the middle of the scroll area (where a click scrolls its heading, `block: "center"`), the first at scrollTop 0, the last visible one at the very bottom. Chose the middle line over the top edge because a clicked heading is centered and would otherwise never be the marked one. A clicked entry is pinned as current until the reader wheels, touches, types or drags the scrollbar.
+- Checked: typecheck, `bun test` (web 29), smoke steps (welcome page panel, click puts the caret in the heading, `aria-current` follows wheel scrolling, zoom doesn't scale the panel, toggle remembered, IEEE page keeps Typst's numbers "I.", "A.", "B.", a one-heading page has no panel).
