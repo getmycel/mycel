@@ -3,6 +3,29 @@
 Dated, append-only notes: what was tried, measured and learned in each session. Newest first.
 `PROGRESS.md` holds the current status and next steps; `PLAN.md` holds the design.
 
+## 2026-12-02
+
+### Android: build without keystore.properties
+
+- The release `signingConfigs` block threw at configuration time when
+  `keystore.properties` was missing, failing every build (debug too) on a fresh
+  clone or CI. It is now created only when the file exists, and release uses it
+  through `findByName`. Checked both ways with the manifest tasks;
+  `signingReport` shows release on the `upload` key when the file is there.
+
+### Milestone 1 #10: desktop file handling
+
+- Close guard checks every pane (two-page split made the old focused-pane check
+  miss the other page).
+- Linked-file compare-on-open and watching (`watch.rs`, notify-debouncer-mini
+  0.8) and Open Recent (`recent.rs`) were built in parallel by two subagents in
+  the same tree, then reviewed together. Their real-filesystem watcher tests
+  cover an editor-style rename-over (emits) and Mycel's own `save_linked`
+  (silent within 1 s).
+- Checked: `cargo clippy -p mycel-app --all-targets -- -D warnings` clean,
+  `cargo test -p mycel-app` 55 passed, web `vue-tsc` clean, `bun test` 25 passed.
+  Not run in the GUI.
+
 ## 2026-12-01
 
 ### Android release signing Gradle fix
