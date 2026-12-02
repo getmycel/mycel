@@ -5,6 +5,17 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Image item: pick from the page's images
+
+- The block menu's Image item went straight to the file chooser. Now, when the
+  page already has image files (`assets/…` or others like `fig.png`), it opens
+  `ImagePicker.vue` (PageView): thumbnails of those images, the first one
+  focused, arrow keys between them, "Upload new…" for the file chooser, Cancel.
+  Picking one inserts it again (no new bytes). No images → file chooser as
+  before. `EditorSessionOptions.pickImages` is the hook. Gotcha: the list must
+  be rendered (`await nextTick()`) before `showModal()`, or the dialog's
+  initial focus lands on Cancel.
+
 ### Rendered blocks flickered while typing elsewhere
 
 - Not a compile-scope problem: a crop is a slice of its page's SVG, so any
