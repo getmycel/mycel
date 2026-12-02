@@ -691,6 +691,29 @@ fn split_bundle_body(body: &[u8]) -> CommandResult<(Vec<u8>, String)> {
     Ok((body[end..].to_vec(), source))
 }
 
+/// Forget page `page_id`'s link (it becomes a workspace page); the file stays.
+#[tauri::command]
+pub async fn link_remove(store: State<'_, StoreState>, page_id: String) -> CommandResult<()> {
+    crate::store::with_store(&store, move |s| s.remove_link(&page_id)).await
+}
+
+/// Show the folder holding `path` in the system's file manager.
+#[tauri::command]
+pub async fn file_reveal(path: String) -> CommandResult<()> {
+    blocking(move || {
+        let path = PathBuf::from(&path);
+        let folder = path.parent().unwrap_or(Path::new("/")).to_path_buf();
+        #[cfg(target_os = "macos")]
+        let spawned = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+        #[cfg(target_os = "windows")]
+        let spawned = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let spawned = std::process::Command::new("xdg-open").arg(&folder).spawn();
+        spawned.map(drop).map_err(io(&folder))
+    })
+    .await
+}
+
 /// The bytes of a file opened this session (a `.mycel` for the UI to unpack).
 #[tauri::command]
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]

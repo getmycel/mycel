@@ -313,6 +313,15 @@ impl Store {
             .optional()?)
     }
 
+    /// Forget page `page_id`'s file link (the file itself is left alone).
+    ///
+    /// # Errors
+    /// On database errors.
+    pub fn remove_link(&self, page_id: &str) -> Result<(), StoreError> {
+        self.conn().execute("DELETE FROM links WHERE page_id = ?1", [page_id])?;
+        Ok(())
+    }
+
     /// Link page `page_id` to `link.path`, replacing its previous link and
     /// any other page's link to that file (a file belongs to one page).
     ///
@@ -539,6 +548,17 @@ mod tests {
             (s.link("p1").unwrap(), s.page_for_path("/x/a.typ").unwrap()),
             (None, Some("p2".to_owned()))
         );
+    }
+
+    #[test]
+    fn remove_link_should_forget_only_that_pages_link() {
+        let s = store();
+        let link = |path: &str| Link { path: path.to_owned(), disk: None, saved: String::new() };
+        s.set_link("p", &link("/a.mycel")).unwrap();
+        s.set_link("q", &link("/b.mycel")).unwrap();
+        s.remove_link("p").unwrap();
+        assert!(s.link("p").unwrap().is_none());
+        assert_eq!(s.link("q").unwrap().map(|l| l.path).as_deref(), Some("/b.mycel"));
     }
 
     #[test]

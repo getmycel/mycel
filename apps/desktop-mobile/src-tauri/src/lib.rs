@@ -159,6 +159,8 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         files::file_save_as_dialog,
         files::file_save_bytes,
         files::file_opened_bytes,
+        files::file_reveal,
+        files::link_remove,
         files::link_get,
         files::link_find,
         files::link_opened,
