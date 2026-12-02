@@ -304,9 +304,10 @@ pub async fn engine_template_starter(
     state: State<'_, EngineState>,
     engine: u32,
     spec: String,
+    entrypoint: Option<String>,
 ) -> CommandResult<TemplateStarter> {
     with_engine(&state, engine, move |e| {
-        e.template_starter(&spec).map_err(to_string)
+        e.template_starter_for(&spec, entrypoint.as_deref()).map_err(to_string)
     })
     .await
 }
