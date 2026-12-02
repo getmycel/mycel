@@ -32,6 +32,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 notify-debouncer-mini = "0.8"
 tauri-plugin-window-state = "2"
+# Desktop engines also use the fonts installed on the system.
+mycel-world = { workspace = true, features = ["system-fonts"] }
 
 [lints]
 workspace = true

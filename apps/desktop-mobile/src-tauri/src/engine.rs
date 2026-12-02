@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+#[cfg(desktop)]
+use std::sync::OnceLock;
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
@@ -19,6 +21,20 @@ use tauri::ipc::{Request, Response};
 use tauri::State;
 
 use crate::ipc::{body, header, to_string, CommandResult};
+
+/// The fonts installed on this machine, scanned once per run (the scan reads
+/// every font file's metadata). Each engine registers them; a face is only
+/// read from disk when a document uses it.
+#[cfg(desktop)]
+pub fn system_fonts() -> &'static [mycel_world::FontFile] {
+    static FONTS: OnceLock<Vec<mycel_world::FontFile>> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        let started = std::time::Instant::now();
+        let fonts = mycel_world::system_fonts();
+        log::info!("found {} system font faces in {:?}", fonts.len(), started.elapsed());
+        fonts
+    })
+}
 
 /// The app's engines by id, managed by Tauri: one per open editor pane
 /// (`apps/web/src/native-host.ts` numbers them). Each has its own lock, so
@@ -35,6 +51,8 @@ impl EngineState {
             // `MycelEngine` keeps the previous pages' SVGs, so unchanged pages
             // aren't rendered or sent over IPC again.
             engine.set_reuse_pages(true);
+            #[cfg(desktop)]
+            engine.world.add_font_files(system_fonts());
             Arc::new(Mutex::new(engine))
         }))
     }

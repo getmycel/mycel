@@ -81,6 +81,11 @@ pub fn run() {
             app.manage(store::StoreState(Arc::new(store::Store::open(&db)?)));
             #[cfg(desktop)]
             {
+                // Scan the system fonts while the webview loads, so the first
+                // engine doesn't wait for it.
+                std::thread::spawn(|| {
+                    let _ = engine::system_fonts();
+                });
                 // Before the files from the command line, which join the list.
                 recent::load(app.handle());
                 let args: Vec<String> = std::env::args().collect();
