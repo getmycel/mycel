@@ -5,6 +5,25 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Block renders: doubled caption, black boxes
+
+- A table figure's crop also showed its line from the list of tables: an
+  outline entry repeats the caption with the original spans, and `regions()`
+  took every drawn item in the range on every page. `collect` now skips items
+  between an `OutlineEntry`'s `Tag::Start`/`Tag::End` (test
+  `regions_should_skip_the_list_of_tables_copy_of_a_caption`; it failed with
+  two rects before the fix).
+- Dark-mode crops showed as black boxes in WebKitGTK (math, the GitHub card, a
+  table), not every time: they relied on `mix-blend-mode: screen` over the
+  inverted page, and WebKitGTK sometimes composites the image on its own layer
+  with nothing behind it. Crops now use the page SVG without its white paper
+  (`withoutWhitePaper`, the first `<path fill="#ffffff" …>` after `<svg>`), so
+  dark mode only inverts. Checked in WebKitGTK MiniBrowser, dark: the card is
+  transparent. Coloured template paper is kept and marked `data-opaque`.
+- The gap between "Tasks" and its list (user's screenshot) doesn't reproduce on
+  a fresh Welcome page, in Chromium or WebKitGTK (12 px both); probably
+  something in that stored page.
+
 ### Milestone 1 #12 (part): window state and shortcut audit
 
 - Window state via `tauri-plugin-window-state` (2.x; 3.0 is for Tauri 3).

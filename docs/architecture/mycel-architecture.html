@@ -341,7 +341,8 @@ flowchart LR
     <li><strong>Spans are the bridge.</strong> The serializer records each block's byte range in <code>/doc.typ</code>; every frame item carries a span. Inline nodes have no spans, so the host finds each <code>@key</code> in order inside its block's range.</li>
     <li><strong>One compile behind.</strong> Decorations are mapped through edits until the next compile replaces them; while the document has errors the last good ones stay.</li>
     <li><strong>Backlinks come from the document, not the compile.</strong> <code>References</code> also collects where each <code>@key</code> is used (<code>referenceUses</code>) and adds a widget to each referenced labelled block ("Referenced 2 times") and to the <code>#bibliography(..)</code> block (each source and where it's cited); the entries jump to the citing block.</li>
-    <li><strong>Copies don't count.</strong> A heading also appears in the table of contents and running headers; <code>texts</code> anchors at the element's own position from Typst's introspector.</li>
+    <li><strong>Copies don't count.</strong> A heading also appears in the table of contents and running headers; <code>texts</code> anchors at the element's own position from Typst's introspector, and both <code>regions</code> and <code>texts</code> skip everything drawn inside an <code>outline.entry</code> (its frame tags), so a table's crop never includes its line in the list of tables.</li>
+    <li><strong>Crops are transparent ink.</strong> The editor's crop images come from the page SVG with its white paper removed (<code>utils/pageSvg.ts</code>); dark mode only inverts them. No blend modes: WebKitGTK sometimes composites the image on its own layer, where a blend leaves a black box. A template's coloured paper is kept (<code>data-opaque</code>).</li>
   </ul>
 </section>
 
