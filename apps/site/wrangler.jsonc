@@ -1,0 +1,10 @@
+// getmycel.dev: the landing page, static assets only. Deploy: `bunx wrangler deploy`.
+// (cloudflare.config.ts says the same for the cf CLI.)
+{
+  "name": "mycel-site",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "getmycel.dev", "custom_domain": true }]
+}
