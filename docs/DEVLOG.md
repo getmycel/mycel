@@ -22,6 +22,21 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 - Checked: editor tsc + 122 tests, web vue-tsc + 25 tests, clippy, full
   `bun run smoke` (Chromium).
 
+### Real-input checks with ydotool, and the stall
+
+- `ydotoold` (started by the user, socket `/run/user/1000/.ydotool_socket`)
+  sends real keys; focus the window first with the KWin script. Keycodes are
+  layout-independent, so on a Nordic layout key 53 is `-` (Ctrl+"/" zoomed out)
+  and `/` is Shift+7. Results are in PROGRESS #12: every shortcut fix behaves in
+  WebKitGTK; the Save As accelerator wins over the webview.
+- Pointer: absolute moves need a flat profile on the ydotool device (set over
+  KWin D-Bus) and coordinates in KWin logical pixels. Clicks landed only after
+  raising Mycel; one sequence maximized the window. Gave up on drag and drop.
+- `?bench=5000`, release, native engine, WebKitGTK, two clean runs:
+  keystroke p50 10 / p95 18–19 / max 4,936 and 4,927 ms; `keystrokeSync` max
+  4,881 / 4,882 ms. The stall is synchronous and deterministic. A third
+  relaunch didn't post a result (the app was still closing).
+
 ### Milestone 1 #11: desktop CSP
 
 - Read Tauri 2.12.7's `manager/mod.rs` and `protocol/tauri.rs`: the CSP header is
