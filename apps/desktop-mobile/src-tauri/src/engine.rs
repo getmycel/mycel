@@ -334,6 +334,35 @@ pub async fn engine_pdf(state: State<'_, EngineState>, engine: u32) -> CommandRe
     .await
 }
 
+/// The packages the last successful compile used; see `Engine::used_packages`.
+#[tauri::command]
+pub async fn engine_used_packages(state: State<'_, EngineState>, engine: u32) -> CommandResult<Vec<String>> {
+    with_engine(&state, engine, |e| Ok(e.used_packages().to_vec())).await
+}
+
+/// The file paths of loaded package `spec` (empty if not loaded).
+#[tauri::command]
+pub async fn engine_package_paths(state: State<'_, EngineState>, engine: u32, spec: String) -> CommandResult<Vec<String>> {
+    with_engine(&state, engine, move |e| Ok(e.world.package_paths(&spec).unwrap_or_default())).await
+}
+
+/// One file of loaded package `spec`, as raw bytes.
+#[tauri::command]
+pub async fn engine_package_file(
+    state: State<'_, EngineState>,
+    engine: u32,
+    spec: String,
+    path: String,
+) -> CommandResult<Response> {
+    with_engine(&state, engine, move |e| {
+        e.world
+            .package_bytes(&spec, &path)
+            .map(|bytes| Response::new(bytes.to_vec()))
+            .ok_or_else(|| format!("`{path}` not found in `{spec}`"))
+    })
+    .await
+}
+
 /// One block rendered on its own; see `Engine::render_snippet`.
 #[tauri::command]
 #[expect(clippy::too_many_arguments, reason = "a Tauri command's arguments are its JSON fields")]
