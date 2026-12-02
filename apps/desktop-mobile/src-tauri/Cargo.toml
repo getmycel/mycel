@@ -28,7 +28,9 @@ thiserror.workspace = true
 rusqlite = { version = "0.43", features = ["bundled"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-dialog = "2"
+# File pickers through xdg-desktop-portal (native KDE/GNOME dialogs, Flatpak); its
+# GTK 3 default is off. Yes/no questions are asked in the app, not here.
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-single-instance = "2"
 notify-debouncer-mini = "0.8"
 tauri-plugin-window-state = "2"

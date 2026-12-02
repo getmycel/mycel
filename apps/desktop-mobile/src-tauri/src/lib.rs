@@ -7,8 +7,6 @@
 //! desktop, pages can be linked to `.typ` files on disk ([`files`]), and the
 //! window has a menu bar ([`menu`]).
 
-#[cfg(desktop)]
-mod dialog;
 mod engine;
 #[cfg(desktop)]
 mod files;
@@ -163,7 +161,6 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         files::link_keep,
         files::link_reload,
         watch::link_watch,
-        dialog::confirm_dialog,
     ]
 }
 
