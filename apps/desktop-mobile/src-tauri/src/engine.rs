@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, HtmlOutput, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
+    CompileOutput, Engine, HtmlOutput, SnippetPage, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
     ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
@@ -332,6 +332,22 @@ pub async fn engine_pdf(state: State<'_, EngineState>, engine: u32) -> CommandRe
         e.pdf().map(Response::new).map_err(to_string)
     })
     .await
+}
+
+/// One block rendered on its own; see `Engine::render_snippet`.
+#[tauri::command]
+#[expect(clippy::too_many_arguments, reason = "a Tauri command's arguments are its JSON fields")]
+pub async fn engine_render_snippet(
+    state: State<'_, EngineState>,
+    engine: u32,
+    main: String,
+    path: String,
+    source: String,
+    start: usize,
+    end: usize,
+    pad: f64,
+) -> CommandResult<Vec<SnippetPage>> {
+    with_engine(&state, engine, move |e| Ok(e.render_snippet(&main, &path, &source, (start, end), pad))).await
 }
 
 #[tauri::command]
