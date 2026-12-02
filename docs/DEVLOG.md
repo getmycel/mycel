@@ -20,6 +20,14 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
   (`withoutWhitePaper`, the first `<path fill="#ffffff" …>` after `<svg>`), so
   dark mode only inverts. Checked in WebKitGTK MiniBrowser, dark: the card is
   transparent. Coloured template paper is kept and marked `data-opaque`.
+- Heading numbers flickered while typing (user's screencast: "2.1" gone for
+  ~0.5 s, the line jumping sideways). The number was the printed heading minus
+  the editor's *current* text; once the user typed ahead of the compile the
+  printed text no longer ended with it, so the number was dropped until the
+  next compile caught up. The host now sends each heading's text as compiled
+  (`own` in the `regions` message) and the number is printed minus that (the
+  widget and the Contents list). Test
+  `should_keep_the_number_while_the_user_types_ahead_of_the_compile`.
 - The gap between "Tasks" and its list (user's screenshot) doesn't reproduce on
   a fresh Welcome page, in Chromium or WebKitGTK (12 px both); probably
   something in that stored page.
