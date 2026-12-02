@@ -14,6 +14,12 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
 android {
     compileSdk = 37
     namespace = "eu.snoozyman.mycel"
@@ -24,6 +30,26 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        create("release") {
+            val keyAliasValue = keystoreProperties.getProperty("keyAlias")
+                ?: throw GradleException("Missing keyAlias in keystore.properties")
+            val password = keystoreProperties.getProperty("password")
+                ?: throw GradleException("Missing password in keystore.properties")
+            val storeFileValue = keystoreProperties.getProperty("storeFile")
+                ?: throw GradleException("Missing storeFile in keystore.properties")
+            val expandedStoreFile = if (storeFileValue.startsWith("~/")) {
+                "${System.getProperty("user.home")}/${storeFileValue.removePrefix("~/")}"
+            } else {
+                storeFileValue
+            }
+
+            keyAlias = keyAliasValue
+            keyPassword = password
+            storePassword = password
+            storeFile = rootProject.file(expandedStoreFile)
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -40,6 +66,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                enable = true
             }

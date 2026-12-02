@@ -3,6 +3,19 @@
 Dated, append-only notes: what was tried, measured and learned in each session. Newest first.
 `PROGRESS.md` holds the current status and next steps; `PLAN.md` holds the design.
 
+## 2026-12-01
+
+### Android release signing Gradle fix
+
+- Moved the Tauri Android release signing configuration from the project-level
+  `build.gradle.kts` into `app/build.gradle.kts`, where AGP expects
+  `signingConfigs` and `buildTypes`.
+- Added explicit checks for `keyAlias`, `password`, and `storeFile` in
+  `keystore.properties`, plus `~/` expansion for the keystore path.
+- Verified `:app:processUniversalReleaseMainManifest` succeeds. A direct
+  `assembleDebug` invocation reaches the Rust tasks but cannot proceed outside
+  a Tauri session because `.tauri/cli-options-server.json` is absent.
+
 ## 2026-11-29
 
 ### Editor UX C: function-block arguments

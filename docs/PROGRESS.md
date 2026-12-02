@@ -6,6 +6,17 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Android build
+
+- Tauri Android release signing is configured in `apps/desktop-mobile/src-tauri/gen/android/app/build.gradle.kts`,
+  inside the app module's `android { signingConfigs { ... } }` block.
+- `keystore.properties` supplies `keyAlias`, `password`, and `storeFile`; `~/` paths expand to the
+  current user's home directory.
+- The universal release manifest task validates the configuration:
+  `./gradlew --project-dir apps/desktop-mobile/src-tauri/gen/android :app:processUniversalReleaseMainManifest`
+- Full Gradle builds must be launched through `tauri android dev` or `tauri android build`;
+  direct Android Studio/Gradle builds require Tauri's `.tauri/cli-options-server.json`.
+
 Milestone 0 (spikes):
 
 | Spike | Status | Notes |
