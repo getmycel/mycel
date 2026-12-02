@@ -180,6 +180,7 @@ Editor UX, in this order. Each part is shippable alone; tick it off here when do
   (no `@tiptap/suggestion` dependency unless it becomes painful).
 - [x] **C. Function-block arguments.** Done 2026-11-29 (`packages/editor/src/function-view.ts`). The template's exported functions are in the slash menu since 2026-11-30 (Milestone 1 below). Node view header with editable `name`/`args` (`{ name, value }`,
   value is Typst code). Then template functions (from the imported template) in the slash menu.
+  - **Source-first since 2026-12-02** (the form was clunky for `table(...)` and closures): clicking a *rendered* call without a body replaces the `functionBlock` with a `rawTypst` block holding `callSource(name, args)` (one line when short, else one argument per line) and opens its source editor; raw Typst serializes verbatim, so the layout typed is kept on export. Calls with a body still open the form. Block source editors (raw Typst, display math) keep the render above the textarea, push the source into the document 300 ms after typing pauses (the render follows), Escape restores the source the editor opened with, Tab indents, and the textarea grows by script where `field-sizing` is missing (WebKitGTK). Smoke step "rendered calls edit as source", screenshot `screenshots/source-edit.png`.
 - [x] **D. Click-to-block in the preview.** Done 2026-11-30.
   - **Engine:** `Engine::jump_from_click` uses `typst-ide`, via `impl IdeWorld for MycelWorld`. It is exposed as `jumpFromClick` in WASM.
   - **Block lookup:** `blockAt(spans, offset)` in `@mycel/engine`.

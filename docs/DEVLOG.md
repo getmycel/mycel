@@ -28,6 +28,14 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
   (`own` in the `regions` message) and the number is printed minus that (the
   widget and the Contents list). Test
   `should_keep_the_number_while_the_user_types_ahead_of_the_compile`.
+- Function-block editing is source-first (user: the arguments form is clunky:
+  one-line inputs for a multi-line `table(...)` and a `res => box(...)`
+  closure). A rendered body-less call becomes a raw Typst block with its call
+  laid out per argument and the editor open; edits go live (300 ms), Escape
+  restores. Kept rawTypst instead of re-importing into a `functionBlock`: it
+  keeps the user's formatting verbatim and avoids a flash while the new node
+  waits for its render. Also: WebKitGTK has no `field-sizing: content`, so the
+  textareas never grew there; now grown by script.
 - The gap between "Tasks" and its list (user's screenshot) doesn't reproduce on
   a fresh Welcome page, in Chromium or WebKitGTK (12 px both); probably
   something in that stored page.
