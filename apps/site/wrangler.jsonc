@@ -1,5 +1,4 @@
-// getmycel.dev: the landing page, static assets only. Deploy: `bunx wrangler deploy`.
-// (cloudflare.config.ts says the same for the cf CLI.)
+// getmycel.dev: the landing page, static assets only. Deploy: `bun run deploy`.
 {
   "name": "mycel-site",
   "compatibility_date": "2026-11-01",

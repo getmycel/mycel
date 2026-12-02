@@ -5,12 +5,10 @@
   "type": "module",
   "description": "The getmycel.dev landing page: static assets served by a Worker.",
   "scripts": {
-    "dev": "cf dev",
-    "deploy": "bun \"$HOME/.claude/LIFEOS/TOOLS/CfEnv.ts\" deploy"
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.70.2",
-    "cf": "1.0.0-beta.5",
-    "vite": "^8.4.0"
+    "wrangler": "^4"
   }
 }
