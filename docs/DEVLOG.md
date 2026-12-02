@@ -5,6 +5,14 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Escape in a source field added an empty line
+
+- `SourceView.close` always moved the caret below a block and inserted an
+  empty paragraph when the next block wasn't one, for Escape and blur too.
+  Now: Escape restores and selects the node (no document change), blur
+  commits and leaves focus alone, Mod-Enter commits and continues below
+  (reusing an empty paragraph). Smoke checks the block count after Escape.
+
 ### Client plugin system (Milestone 5, pulled forward)
 
 - Decisions with the user: fetches go to an allowlist and the app asks about
