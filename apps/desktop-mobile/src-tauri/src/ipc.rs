@@ -7,11 +7,28 @@ use tauri::ipc::{InvokeBody, Request};
 pub type CommandResult<T> = Result<T, String>;
 
 /// The raw body of a bytes command.
+///
+/// Over the custom-protocol IPC (desktop) a `Uint8Array` arrives as raw
+/// bytes. Android's `WebView` can't hand a request body to that protocol, so
+/// Tauri sends through `postMessage` there, which turns the bytes into a JSON
+/// array of numbers; both are accepted.
 pub fn body(request: &Request<'_>) -> CommandResult<Vec<u8>> {
     match request.body() {
         InvokeBody::Raw(data) => Ok(data.clone()),
-        InvokeBody::Json(_) => Err("expected a raw body".to_owned()),
+        InvokeBody::Json(value) => json_bytes(value),
     }
+}
+
+/// Bytes sent as a JSON array of numbers (0–255).
+fn json_bytes(value: &serde_json::Value) -> CommandResult<Vec<u8>> {
+    let serde_json::Value::Array(items) = value else {
+        return Err("expected raw bytes or an array of bytes".to_owned());
+    };
+    items
+        .iter()
+        .map(|item| item.as_u64().and_then(|n| u8::try_from(n).ok()))
+        .collect::<Option<Vec<u8>>>()
+        .ok_or_else(|| "expected an array of bytes (0–255)".to_owned())
 }
 
 /// A percent-encoded header of a bytes command.
@@ -50,7 +67,22 @@ pub fn to_string(error: impl std::fmt::Display) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{json_bytes, percent_decode};
+
+    #[test]
+    fn json_bytes_should_accept_an_array_of_bytes() {
+        assert_eq!(json_bytes(&serde_json::json!([0, 7, 255])), Ok(vec![0, 7, 255]));
+    }
+
+    #[test]
+    fn json_bytes_should_reject_values_out_of_byte_range() {
+        assert!(json_bytes(&serde_json::json!([1, 256])).is_err());
+    }
+
+    #[test]
+    fn json_bytes_should_reject_non_arrays() {
+        assert!(json_bytes(&serde_json::json!({"0": 1})).is_err());
+    }
 
     #[test]
     fn percent_decode_should_decode_encode_uri_component_output() {
