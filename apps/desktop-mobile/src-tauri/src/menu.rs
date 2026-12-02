@@ -1,6 +1,7 @@
 //! The desktop app's menu bar. Every item of ours sends its id to the UI as
 //! a [`MENU_EVENT`] event; the UI does what the same action does elsewhere.
 //! The exceptions are the "Open Recent" entries, which [`crate::recent`] runs.
+//! The ids are the web app's command ids (`apps/web/src/commands.ts`).
 //!
 //! Only app-level actions get accelerators. Keys the editor handles itself
 //! (undo, formatting, Ctrl+\\ for the split view…) have none: a menu
@@ -34,6 +35,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item("open", "Open…", Some("CmdOrCtrl+O"))?)
         .item(&open_recent)
         .item(&item("import", "Import Typst File…", None)?)
+        .separator()
+        // The workspace's templates, fonts and plugins (the web app's "Mycel ▾" menu).
+        .item(&item("library", "Library…", None)?)
         .separator()
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item("save-as", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
