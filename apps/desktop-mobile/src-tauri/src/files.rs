@@ -56,8 +56,17 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FileError + '_ {
     }
 }
 
-/// A `.typ` file that was opened, for the UI to import (or to find the page
-/// already linked to it).
+/// The extension of Mycel's own document file: a zip with `main.typ`, its
+/// files and packages, made and read by the UI (`exportBundle`).
+pub const BUNDLE_EXTENSION: &str = "mycel";
+
+/// Whether `path` is a `.mycel` file.
+pub fn is_bundle(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(BUNDLE_EXTENSION))
+}
+
+/// A `.typ` or `.mycel` file that was opened, for the UI to import (or to
+/// find the page already linked to it).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
@@ -69,6 +78,9 @@ pub struct Opened {
     /// Files next to it the document refers to, relative to its folder
     /// (read them with `file_read`).
     pub files: Vec<String>,
+    /// A `.mycel` file: `source` and `files` are empty and the UI unpacks
+    /// its bytes (`file_opened_bytes`).
+    pub bundle: bool,
 }
 
 /// Files opened in this session: absolute path → the bytes read then.
@@ -92,6 +104,12 @@ impl FilesState {
     pub fn open(&self, path: &Path) -> Result<Opened, FileError> {
         let path = std::fs::canonicalize(path).map_err(io(path))?;
         let bytes = std::fs::read(&path).map_err(io(&path))?;
+        let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if is_bundle(&path) {
+            let key = path.display().to_string();
+            lock(&self.opened).insert(key.clone(), bytes);
+            return Ok(Opened { path: key, title, source: String::new(), files: Vec::new(), bundle: true });
+        }
         let source = String::from_utf8(bytes.clone())
             .map_err(|_| FileError::NotText(path.display().to_string()))?;
         let root = path.parent().unwrap_or(Path::new("/"));
@@ -100,10 +118,6 @@ impl FilesState {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let files = referenced_files(root, &name, &source);
-        let title = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
         let key = path.display().to_string();
         lock(&self.opened).insert(key.clone(), bytes);
         Ok(Opened {
@@ -111,6 +125,7 @@ impl FilesState {
             title,
             source,
             files,
+            bundle: false,
         })
     }
 
@@ -147,11 +162,15 @@ impl FilesState {
     }
 }
 
-/// `.typ` files among command-line arguments (relative to `cwd`).
+/// `.typ` and `.mycel` files among command-line arguments (relative to `cwd`).
 pub fn typ_arguments(args: &[String], cwd: &Path) -> Vec<PathBuf> {
     args.iter()
         .skip(1)
-        .filter(|arg| !arg.starts_with('-') && arg.to_ascii_lowercase().ends_with(".typ"))
+        .filter(|arg| {
+            let ext = Path::new(arg).extension();
+            !arg.starts_with('-')
+                && ext.is_some_and(|e| e.eq_ignore_ascii_case("typ") || e.eq_ignore_ascii_case(BUNDLE_EXTENSION))
+        })
         .map(|arg| cwd.join(arg))
         .filter(|path| path.is_file())
         .collect()
@@ -296,13 +315,16 @@ pub enum SaveOutcome {
     Changed,
 }
 
-/// Save page `page_id`'s `source` to its linked file.
+/// Save page `page_id` to its linked file: `data` is what is written (the
+/// source for a `.typ`, the zip for a `.mycel`), `source` what the page's
+/// Typst was then (to tell later whether it has unsaved changes).
 ///
 /// # Errors
 /// If the page isn't linked, or on read/write/database errors.
 pub fn save_linked(
     store: &crate::store::Store,
     page_id: &str,
+    data: &[u8],
     source: &str,
     force: bool,
 ) -> Result<SaveOutcome, FileError> {
@@ -318,12 +340,12 @@ pub fn save_linked(
             Err(e) => return Err(io(&path)(e)),
         }
     }
-    write_atomically(&path, source.as_bytes())?;
+    write_atomically(&path, data)?;
     store.set_link(
         page_id,
         &Link {
             path: link.path,
-            disk: Some(source.as_bytes().to_vec()),
+            disk: Some(data.to_vec()),
             saved: source.to_owned(),
         },
     )?;
@@ -505,7 +527,7 @@ pub async fn file_open_dialog<R: Runtime>(
         let Some(picked) = app
             .dialog()
             .file()
-            .add_filter("Typst document", &["typ"])
+            .add_filter("Mycel or Typst document", &[BUNDLE_EXTENSION, "typ"])
             .blocking_pick_file()
         else {
             return Ok(None);
@@ -649,9 +671,31 @@ pub async fn file_save(
 ) -> CommandResult<SaveOutcome> {
     let page_id = header(&request, "page")?;
     let force = header(&request, "force")? == "1";
-    let source = String::from_utf8(body(&request)?).map_err(to_string)?;
+    let bundle = header(&request, "format").is_ok_and(|format| format == BUNDLE_EXTENSION);
+    let body = body(&request)?;
+    let (data, source) = if bundle { split_bundle_body(&body)? } else {
+        let source = String::from_utf8(body.clone()).map_err(to_string)?;
+        (body, source)
+    };
     let store = Arc::clone(&store.0);
-    blocking(move || save_linked(&store, &page_id, &source, force)).await
+    blocking(move || save_linked(&store, &page_id, &data, &source, force)).await
+}
+
+/// A `.mycel` save's body: the source's length (4 bytes, little-endian),
+/// the source, then the zip to write.
+fn split_bundle_body(body: &[u8]) -> CommandResult<(Vec<u8>, String)> {
+    let length = body.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    let source_end = length.map(|length| 4 + length).filter(|end| *end <= body.len());
+    let Some(end) = source_end else { return Err("a .mycel save needs its source first".to_owned()) };
+    let source = String::from_utf8(body[4..end].to_vec()).map_err(to_string)?;
+    Ok((body[end..].to_vec(), source))
+}
+
+/// The bytes of a file opened this session (a `.mycel` for the UI to unpack).
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]
+pub fn file_opened_bytes(state: State<'_, FilesState>, path: String) -> CommandResult<Response> {
+    state.opened_bytes(&path).map(Response::new).map_err(to_string)
 }
 
 /// Which of the page's files are missing next to its linked file.
@@ -694,6 +738,7 @@ pub async fn file_save_as_dialog<R: Runtime>(
         let Some(picked) = app
             .dialog()
             .file()
+            .add_filter("Mycel document", &[BUNDLE_EXTENSION])
             .add_filter("Typst document", &["typ"])
             .set_file_name(name)
             .blocking_save_file()
@@ -810,7 +855,7 @@ mod tests {
             saved: String::new(),
         };
         store.set_link("p", &link).unwrap();
-        let outcome = save_linked(&store, "p", "mine", false).unwrap();
+        let outcome = save_linked(&store, "p", b"mine", "mine", false).unwrap();
         let on_disk = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
@@ -831,7 +876,7 @@ mod tests {
             saved: String::new(),
         };
         store.set_link("p", &link).unwrap();
-        save_linked(&store, "p", "mine", false).unwrap();
+        save_linked(&store, "p", b"mine", "mine", false).unwrap();
         let on_disk = std::fs::read_to_string(&path).unwrap();
         let saved = store.link("p").unwrap().map(|l| l.saved);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -896,7 +941,7 @@ mod tests {
             saved: String::new(),
         };
         store.set_link("p", &link).unwrap();
-        save_linked(&store, "p", "mine", false).unwrap();
+        save_linked(&store, "p", b"mine", "mine", false).unwrap();
         let state = check_link(&store, "p").unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(state, Some(DiskState::Same));
@@ -939,7 +984,7 @@ mod tests {
         store.set_link("p", &link).unwrap();
         keep_linked(&store, "p").unwrap();
         let state = check_link(&store, "p").unwrap();
-        let outcome = save_linked(&store, "p", "mine", false).unwrap();
+        let outcome = save_linked(&store, "p", b"mine", "mine", false).unwrap();
         let on_disk = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
@@ -993,5 +1038,39 @@ mod tests {
         let found = typ_arguments(&args, &dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, [dir.join("a.typ")]);
+    }
+
+    #[test]
+    fn typ_arguments_should_take_mycel_files_too() {
+        let dir = folder("args-mycel");
+        std::fs::write(dir.join("b.mycel"), "").unwrap();
+        let args = ["mycel", "b.mycel"].map(str::to_owned);
+        let found = typ_arguments(&args, &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [dir.join("b.mycel")]);
+    }
+
+    #[test]
+    fn open_should_hand_a_mycel_file_over_as_bytes() {
+        let dir = folder("open-mycel");
+        std::fs::write(dir.join("doc.mycel"), b"PK\x03\x04zip").unwrap();
+        let files = FilesState::default();
+        let opened = files.open(&dir.join("doc.mycel")).unwrap();
+        let bytes = files.opened_bytes(&opened.path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(opened.bundle && opened.source.is_empty() && opened.title == "doc");
+        assert_eq!(bytes, b"PK\x03\x04zip");
+    }
+
+    #[test]
+    fn split_bundle_body_should_separate_source_and_zip() {
+        let mut body = 5u32.to_le_bytes().to_vec();
+        body.extend_from_slice(b"= Hi\nPKzip");
+        assert_eq!(split_bundle_body(&body), Ok((b"PKzip".to_vec(), "= Hi\n".to_owned())));
+    }
+
+    #[test]
+    fn split_bundle_body_should_reject_a_short_body() {
+        assert!(split_bundle_body(&[9, 0, 0, 0, b'x']).is_err());
     }
 }

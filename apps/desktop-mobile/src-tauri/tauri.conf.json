@@ -59,6 +59,13 @@
         "description": "Typst document",
         "role": "Editor",
         "mimeType": "text/x-typst"
+      },
+      {
+        "ext": ["mycel"],
+        "name": "Mycel document",
+        "description": "Mycel document (Typst source, its files and packages)",
+        "role": "Editor",
+        "mimeType": "application/vnd.mycel+zip"
       }
     ]
   }

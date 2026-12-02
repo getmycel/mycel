@@ -393,7 +393,7 @@ mod tests {
                 let _ = tx.send(change);
             })
             .unwrap();
-        save_linked(&store, "p", "mine", false).unwrap();
+        save_linked(&store, "p", b"mine", "mine", false).unwrap();
         let got = rx.recv_timeout(Duration::from_secs(1));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(got, Err(mpsc::RecvTimeoutError::Timeout));
