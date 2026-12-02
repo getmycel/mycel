@@ -5,6 +5,23 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Milestone 1 #12 (part): window state and shortcut audit
+
+- Window state via `tauri-plugin-window-state` (2.x; 3.0 is for Tauri 3).
+  Verified by resizing with `xdotool windowsize`, closing through a KWin script
+  and relaunching.
+- A subagent audited every shortcut (menu, Tiptap 3.35.1 defaults, app
+  listeners). Real conflict: Ctrl+Shift+S (Save As vs strikethrough); fixed by
+  moving strikethrough to Mod-Shift-x. Layout fixes for Ctrl+/ and Ctrl+\.
+- Driving the app: on KDE Plasma Wayland, XWayland ignores `xdotool` focus and
+  keys. A one-shot KWin script (`qdbus6 org.kde.KWin /Scripting
+  org.kde.kwin.Scripting.loadScript <file> <name>`, then `Script<id>.run`)
+  activates or closes the window; keys still need uinput (`ydotool`) or
+  WebDriver. Launch under X11 with `WEBKIT_DISABLE_DMABUF_RENDERER=1
+  GDK_BACKEND=x11` so `xdotool`/`import` can find and screenshot the window.
+- Checked: editor tsc + 122 tests, web vue-tsc + 25 tests, clippy, full
+  `bun run smoke` (Chromium).
+
 ### Milestone 1 #11: desktop CSP
 
 - Read Tauri 2.12.7's `manager/mod.rs` and `protocol/tauri.rs`: the CSP header is
