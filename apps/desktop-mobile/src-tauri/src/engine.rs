@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
+    CompileOutput, Engine, HtmlOutput, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
     ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
@@ -314,6 +314,11 @@ pub async fn engine_pdf(state: State<'_, EngineState>, engine: u32) -> CommandRe
         e.pdf().map(Response::new).map_err(to_string)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn engine_html(state: State<'_, EngineState>, engine: u32) -> CommandResult<HtmlOutput> {
+    with_engine(&state, engine, |e| Ok(e.html())).await
 }
 
 #[tauri::command]

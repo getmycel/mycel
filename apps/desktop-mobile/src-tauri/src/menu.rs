@@ -42,6 +42,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item("save-as", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
         .item(&item("export-pdf", "Export PDF…", None)?)
+        .item(&item("export-html", "Export HTML…", None)?)
         .item(&item("export-typst", "Export .typ…", None)?)
         .separator();
     // GTK has no native Quit or Close Window: muda leaves those predefined
