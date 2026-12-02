@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, RangeText,
+    CompileOutput, Engine, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
     ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
@@ -324,6 +324,22 @@ pub async fn engine_blocks_to_typst(doc: Node) -> CommandResult<Serialized> {
 #[tauri::command]
 pub async fn engine_typst_to_blocks(source: String) -> CommandResult<Node> {
     Ok(mycel_doc_model::from_typst(&source))
+}
+
+/// The plugin manifest (`[tool.mycel]`) of the package `spec`.
+#[tauri::command]
+pub async fn engine_plugin_manifest(
+    state: State<'_, EngineState>,
+    engine: u32,
+    spec: String,
+) -> CommandResult<PluginManifest> {
+    with_engine(&state, engine, move |e| e.plugin_manifest(&spec).map_err(to_string)).await
+}
+
+/// The plugins built into the engine (always installed).
+#[tauri::command]
+pub async fn engine_builtin_plugins() -> CommandResult<Vec<String>> {
+    Ok(mycel_world::builtin_plugins())
 }
 
 /// `source` as highlighted HTML for the editor's source fields.
