@@ -46,6 +46,19 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Size, position and maximized/fullscreen come back on the next start.
+        // Not visibility: a window closed while hidden would never show again.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags({
+                    use tauri_plugin_window_state::StateFlags;
+                    StateFlags::SIZE
+                        | StateFlags::POSITION
+                        | StateFlags::MAXIMIZED
+                        | StateFlags::FULLSCREEN
+                })
+                .build(),
+        )
         .manage(files::FilesState::default())
         .manage(watch::LinkWatch::default())
         .manage(recent::RecentState::default())
