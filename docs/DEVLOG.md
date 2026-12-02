@@ -36,6 +36,13 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
   keeps the user's formatting verbatim and avoids a flash while the new node
   waits for its render. Also: WebKitGTK has no `field-sizing: content`, so the
   textareas never grew there; now grown by script.
+- Syntax highlighting in source fields: `mycel_doc_model::highlight_html`
+  (`typst_syntax::highlight_html`, `parse_math` for math) exposed as WASM
+  `highlightTypst`, Tauri `engine_highlight`, `EngineCore.highlight` and a
+  `highlight`/`highlighted` worker message. `SourceHighlight` draws the HTML
+  in a `pre` under the textarea (transparent text, explicit caret colour,
+  shared metrics and scrollbar gutter). Colours lag typing by one engine
+  round trip; text and caret never do.
 - The gap between "Tasks" and its list (user's screenshot) doesn't reproduce on
   a fresh Welcome page, in Chromium or WebKitGTK (12 px both); probably
   something in that stored page.
