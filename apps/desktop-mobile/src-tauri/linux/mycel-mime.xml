@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Installed to /usr/share/mime/packages/ by the deb and rpm bundles.
+     `.typ` needs no entry: shared-mime-info already has text/vnd.typst. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.mycel+zip">
+    <comment>Mycel document</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mycel" weight="60"/>
+  </mime-type>
+</mime-info>

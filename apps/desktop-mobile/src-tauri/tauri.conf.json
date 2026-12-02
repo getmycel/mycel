@@ -47,6 +47,19 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "category": "Productivity",
+    "shortDescription": "A Typst-native workspace for notes and documents",
+    "longDescription": "Mycel is a self-hosted, Typst-native workspace: write pages in a block editor, see them typeset by Typst, and export PDF, HTML or portable .typ files.",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/mycel.desktop",
+        "files": { "/usr/share/mime/packages/mycel.xml": "linux/mycel-mime.xml" }
+      },
+      "rpm": {
+        "desktopTemplate": "linux/mycel.desktop",
+        "files": { "/usr/share/mime/packages/mycel.xml": "linux/mycel-mime.xml" }
+      }
+    },
     "android": {
       "debugApplicationIdSuffix": ".debug"
     },
@@ -58,7 +71,7 @@
         "name": "Typst document",
         "description": "Typst document",
         "role": "Editor",
-        "mimeType": "text/x-typst"
+        "mimeType": "text/vnd.typst"
       },
       {
         "ext": ["mycel"],
