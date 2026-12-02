@@ -5,6 +5,23 @@ Dated, append-only notes: what was tried, measured and learned in each session. 
 
 ## 2026-12-02
 
+### Client plugin system (Milestone 5, pulled forward)
+
+- Decisions with the user: fetches go to an allowlist and the app asks about
+  unknown hosts (per workspace); the GitHub card is built in as
+  `@mycel/github-card`, shipped in the engine like `@mycel/sdk`.
+- Built-ins are ordinary packages inserted into each `MycelWorld` at
+  construction, so `package_bytes`, inspect and compile need no special case
+  (unlike the virtual SDK, whose files change between compiles).
+- typst-syntax's `PackageManifest.tool.sections` holds `toml::Table` from
+  its own `toml` version; `try_into` works, but don't name the error type.
+- Moving the card into a package removed its crop: every item it draws has a
+  span in the package. Fixed in `regions()` with a "foreign items after the
+  previous block" fallback (see PROGRESS). Worth knowing for any template
+  function rendered in the editor.
+- `:is(> .a, > .b > .a)` is invalid CSS (no leading combinators inside
+  `:is`), and an invalid selector drops the whole rule.
+
 ### Block renders: doubled caption, black boxes
 
 - A table figure's crop also showed its line from the list of tables: an

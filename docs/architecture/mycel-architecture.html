@@ -287,6 +287,7 @@ flowchart LR
 </pre>
   </div>
   <p class="caption">Up to 10 passes. Requests in one pass are deduplicated and fetched in parallel.</p>
+  <p><strong>Plugins and the allowlist.</strong> Both the worker and the native host build their fetcher with <code>appFetcher</code> (<code>engine-host.ts</code>): <code>cachedPackages</code>, <code>withFontStore</code> and <code>withHostAllowlist</code>. An <code>http</code> resource goes out only to a host that is allowed: built-in plugins' hosts (read from their manifests when the engine starts) and what <code>usePlugins</code> sends in a <code>permissions</code> message (installed plugins' hosts, hosts the user allowed). Any other host gets an error response and a <code>blocked</code> message, and the app shows "allow this site?". Built-in plugins (<code>@mycel/github-card</code>) are packages compiled into the engine; installed ones are kept in the workspace index with the hosts the user approved.</p>
   <p><code>@local</code> packages never go through the fetcher: <code>useLibrary</code> sends every uploaded package and font in a <code>library</code> message when the workspace opens, and renders wait for it the way they wait for page files.</p>
   <p><code>engine-host.ts</code> sits above this. It turns <code>ToWorker</code> messages into engine calls and posts <code>FromWorker</code> replies. The same file runs inside the Web Worker (<code>engine.worker.ts</code>) and on the desktop main thread. <code>connect.ts</code> chooses which.</p>
 </section>
@@ -342,6 +343,7 @@ flowchart LR
     <li><strong>One compile behind.</strong> Decorations are mapped through edits until the next compile replaces them; while the document has errors the last good ones stay.</li>
     <li><strong>Backlinks come from the document, not the compile.</strong> <code>References</code> also collects where each <code>@key</code> is used (<code>referenceUses</code>) and adds a widget to each referenced labelled block ("Referenced 2 times") and to the <code>#bibliography(..)</code> block (each source and where it's cited); the entries jump to the citing block.</li>
     <li><strong>Copies don't count.</strong> A heading also appears in the table of contents and running headers; <code>texts</code> anchors at the element's own position from Typst's introspector, and both <code>regions</code> and <code>texts</code> skip everything drawn inside an <code>outline.entry</code> (its frame tags), so a table's crop never includes its line in the list of tables.</li>
+    <li><strong>Calls into packages.</strong> A plugin's or template's function draws items whose spans are in the package, not the page. For a block with no items of its own, <code>regions</code> takes the items from other files right after the previous block on the page (an <code>#import</code> line before the call gets nothing).</li>
     <li><strong>Crops are transparent ink.</strong> The editor's crop images come from the page SVG with its white paper removed (<code>utils/pageSvg.ts</code>); dark mode only inverts them. No blend modes: WebKitGTK sometimes composites the image on its own layer, where a blend leaves a black box. A template's coloured paper is kept (<code>data-opaque</code>).</li>
   </ul>
 </section>
@@ -448,6 +450,16 @@ flowchart LR
         <li><code>useEngineClient.handleRegions</code>: keep it in a ref (only for the current <code>seq</code>).</li>
         <li><code>packages/editor</code>: a plugin with a <code>set…</code> function that turns it into decorations (copy <code>heading-look.ts</code>); node views read decoration specs.</li>
         <li><code>PageView.vue</code>: a <code>watch</code> that hands the ref to the editor.</li>
+      </ol>
+    </article>
+    <article class="recipe">
+      <h3>A plugin</h3>
+      <p class="why">For example a chart from a URL. A plugin is a Typst package with <code>[tool.mycel]</code> in <code>typst.toml</code>.</p>
+      <ol>
+        <li>Write the package: functions built on <code>@mycel/sdk</code> (<code>request</code>, <code>when-ready</code>), and in <code>typst.toml</code> <code>[tool.mycel] permissions = { http = ["host"] }</code> plus <code>[[tool.mycel.commands]]</code> (<code>name</code>, <code>label</code>, <code>call</code>, <code>args</code>). See <code>crates/typst-world/plugins/github-card/</code>.</li>
+        <li>Users install it from Plugins… by spec (Universe <code>@preview/…</code>, or a zip in My templates as <code>@local/…</code>); the dialog shows its hosts and commands for approval.</li>
+        <li>To ship it built in: add the files under <code>crates/typst-world/plugins/</code> and an entry in <code>plugin::BUILTIN</code>; its hosts are always allowed.</li>
+        <li>Its commands appear in the <code>#</code> menu and insert the import and the call as a raw Typst block. A fetch to any other host is refused and the app asks.</li>
       </ol>
     </article>
     <article class="recipe">
