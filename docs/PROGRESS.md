@@ -505,9 +505,9 @@ Multi-file documents and workspace kinds (decided 2026-12-03, design in `docs/PL
     - `useWebFolderFiles` opens a project as a page with its referenced files. Save (page menu or Ctrl+S) writes them back and asks first when a file's modification time changed.
     - The browser can't watch files, so outside changes are only seen at save. Links are kept in `mycel:web-folder-links`.
   - **Sidebar (`SpaceSwitcher.vue`, `FolderProjects.vue`, `useLocalFolders`):**
-    - Spaces are Mycel, Open files (only while single files are open) and each folder, plus Add folder… and Remove.
+    - Spaces are Mycel, Local files (only while single files are open) and each folder, plus Add folder… and Remove.
     - Folders are per device (`mycel:local-folders`); the shown space is kept in `mycel:space`.
-    - Opening a file switches to the folder that holds it, else to Open files.
+    - Opening a file switches to the folder that holds it, else to Local files.
   - **Crossing kinds:**
     - "Copy into workspace" replaces "Move into workspace" and makes a new page; the file stays open.
     - "Export to folder…" on workspace pages writes `<title>/main.typ` and its files into a chosen folder (`title 2`… if taken, never replacing).
