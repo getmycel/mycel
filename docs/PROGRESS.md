@@ -21,6 +21,10 @@ changed, what's next, and gotchas found.
   mobile app: system save picker (`tauri-plugin-dialog`) → `content://` URI → written via `tauri-plugin-fs`.
   Clippy-clean for `aarch64-linux-android`; works on a phone (WebView 158).
   Cross-check without Gradle: `CC_aarch64_linux_android=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang cargo clippy -p mycel-app --target aarch64-linux-android -j 6 -- -D warnings`.
+- **Folder pickers crash the Android app** (wry's `RustWebChromeClient.showFilePicker`: `intent.type!!`, null for a
+  folder intent; same code up to wry 0.58.2). WebView 158 has `showDirectoryPicker`, so "Export to folder" showed up.
+  All folder actions are now hidden in the Tauri mobile app (`canPickFolders()`, `useLocalFolders.supported`).
+  Patching `gen/android/.../generated/RustWebChromeClient.kt` doesn't last: the build regenerates it.
 
 Milestone 0 (spikes):
 
