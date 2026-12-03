@@ -6,6 +6,90 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### OpenCloud app (2026-12-03, Mycel bundled; tested against a stand-in, not yet in a real OpenCloud)
+
+- **What:** open and edit `.typ` and `.mycel` files from OpenCloud in Mycel. `integrations/opencloud` is an OpenCloud
+  web app (`web-app-mycel`, app id `mycel`, built with Bun + `@opencloud-eu/extension-sdk`, outside the Bun
+  workspace). It frames Mycel's new `/embed` page. **The app ships Mycel itself** (`dist/editor/`, about
+  46 MB: engine 26 MB, fonts 21 MB), so no Mycel host is needed; `config.url` in `apps.yaml` frames a hosted
+  Mycel instead. OpenCloud's `AppWrapper`
+  loads and saves the file (ETags, autosave); the two sides exchange text over `postMessage`
+  (`apps/web/src/embed.ts` documents the protocol; `useEmbedHost.ts` is the Mycel side).
+  This is the reverse of PLAN §8 (an `/opencloud` picker inside Mycel), which is still to do and needs the server.
+- **Embed mode** (`embedded`, from the path): in-memory stores, no service worker, no remembered layout or last
+  page, no sidebar or workspace menu; Save and Ctrl+S go to the host; a read-only file opens in Preview with
+  a non-editable editor. Opening a file and closing it sends no change (the untouched import's serialization
+  is the baseline).
+- **Bundled build:** `apps/web` `bun run build:embed` (Vite mode `embed`: base `./`, only `embed.html`, no
+  service worker, → `dist-embed/`). Fonts and the font store go through `appUrl()` (`src/app-url.ts`), which
+  resolves against the build root in that mode and `/` otherwise. The opencloud `bun run build` runs it and
+  copies it to `dist/editor/` (`scripts/copy-editor.ts`); `App.vue` frames `../editor/embed.html` relative to
+  its own module. The editor then runs on **OpenCloud's origin**, so `request()` refuses the app's own host
+  (loopback excepted, for dev) and `directFetcher` sends `credentials: "omit"`.
+- **CSP:** OpenCloud's default CSP lacks `'wasm-unsafe-eval'`. `public/csp.yaml` adds it, plus `connect-src`
+  `packages.typst.org` and `api.github.com` and `img-src packages.typst.org`; only OpenCloud's unreleased main
+  branch merges app `csp.yaml` files (a list with globs in `PROXY_CSP_CONFIG_FILE_LOCATION`); 9.2.0, the
+  latest release, takes one file, so admins add the sources to their own CSP file. One CSP covers all of OpenCloud's UI, so this
+  loosens it everywhere. Other `request()` hosts need the admin's own CSP additions.
+- **Headers (hosted mode):** `apps/web-host/_headers` gives `/embed` its own CSP (`frame-ancestors https: http://localhost:*`),
+  detaching the `/*` one; checked with `wrangler dev` (one CSP on `/embed`, `/` still `'none'`, `/embed.html`
+  → 307 `/embed`). The admin adds the host to `frame-src` (README).
+- **Checks:** `(cd apps/web && bun run build && bun e2e/embed.ts)` frames the build from another origin and
+  drives the protocol (13 checks pass; the host is same-site, so the frame shares the normal app's
+  `localStorage`, and a seeded two-pane layout must not come back); `bun run smoke` and `bun run offline` pass.
+  The engine-host fix wasn't run on the desktop native backend. `(cd integrations/opencloud && bun run build &&
+  bun run test)` serves `dist/` under `/assets/apps/mycel/` with OpenCloud's default CSP + `csp.yaml` and a
+  same-origin stand-in host page: open, compile, fonts, no change on open, edit + Ctrl+S, no CSP violation,
+  no request outside the app folder (all pass). A second run without `csp.yaml` must show the engine refused
+  (passes), which shows the test really applies the CSP.
+- **Real OpenCloud 9.2.0 (2026-12-03):** installed in a self-hosted instance (apps folder + the sources added
+  to the admin's `csp.yaml`, restart). The live CSP carries the additions; the app is in `config.json`; the
+  `.wasm` is served as `application/wasm`. Framing the editor from a page on that origin and sending `load`:
+  ready, the file shows, it compiles, no CSP messages. On a real network the "missing font: inter" notice shows
+  for under 3 s while Inter downloads, then clears (follow-up: don't show it while a font fetch is pending).
+- **OpenCloud editor, 2026-12-03:** a documents sidebar, New in the sidebar and the ⋯ menu, the start page after
+  the open file is deleted, and auto-naming: after a save, a file still under an auto name gets its title's name
+  (embed `title` / host `renamed`; see the DEVLOG). Deployed and live. **Next:** check in OpenCloud that a second
+  save after an auto-rename works (if the MOVE changed the etag, it fails with 412).
+- **Gotcha: restart OpenCloud after every app update.** Its web service reads app manifests only at startup,
+  so `config.json` keeps naming the old `remoteEntry-<hash>.mjs` and browsers keep their cached build. Copy
+  without `--delete`, then restart. A whole round of sidebar fixes on 2026-12-03 never reached the browser
+  because of this.
+- **Not verified:** the OpenCloud UI path itself (open from Files, save, read-only share, New menu) needs a
+  logged-in user. Earlier plan for a disposable instance: run
+  opencloud-eu/web-extensions' `docker-compose.yml` with `integrations/opencloud/dist` mounted at
+  `/web/apps/mycel` and `PROXY_CSP_CONFIG_FILE_LOCATION` set, then check open/close leaves no new version,
+  edit → save → reopen, a read-only share, and New → Typst document. Hosted mode only: deploy
+  app.getmycel.dev (the embed needs the new `_headers`).
+- **`.mycel` files (2026-12-03):** open and save in OpenCloud too. A second route, `mycel-bundle`
+  (`/mycel/bundle/…`), loads them with `fileContentOptions: { responseType: 'arraybuffer' }`; the `mycel`
+  extension and **New → Mycel document** point at it. The protocol gained `load { name, bytes }` and
+  `changed { bytes }` (an `ArrayBuffer`). The embed unpacks with `unpackBundle` (files and packages become
+  page files) and sends back `exportBundle` of the page on each compile or file change, or the original bytes
+  while the main text matches the baseline and no file was edited. The wrapper's `isDirty` compares by
+  identity, so `App.vue` swaps a byte-equal copy back for the loaded `ArrayBuffer`. An empty `.mycel` (New)
+  opens as an empty page. Files added in the editor are saved with a `.mycel`. Gap: after the first edit to a
+  chapter (not `main.typ`), later chapter edits reach the wrapper only with the next main-text compile or Ctrl+S.
+  `bun run test` now also opens a `.mycel` with an SVG it uses, checks it compiles, sends no change on open, and
+  that the bytes held at `save` are a zip with the edit, the SVG and `mycel.json`, and nothing changes after the save (all 15 + 2 checks pass); `apps/web`
+  `e2e/embed.ts` (13) and unit tests (64) pass. Not tried in the real OpenCloud UI yet.
+- **App drawer (2026-12-03):** an `appMenuItem` extension (signed-in users only) links to `/mycel`, a new
+  `mycel-start` route (`src/Start.vue`): `.typ`/`.mycel` files from `webdav.search('(name:"*.typ" OR
+  name:"*.mycel")')`, newest first, opened with `getEditorRouteOpts` on the matching editor route, plus
+  "New Typst/Mycel document" buttons that `putFileContents` an empty `Untitled document[ (n)].<ext>`
+  (`overwrite: false`, next name on 412) in the personal space and open it. Route names live in
+  `src/routes.ts`. `useRouter` comes from web-pkg: `vue-router` isn't a shared module in the app build.
+  Type-checked and built, synced to the self-hosted instance; **not tried logged in** (the search query
+  syntax is the one OpenCloud's own search bar builds, unverified against this server's search service).
+- **v1 limits:** a `.typ` opens alone (sibling `#include`s and images next to it in OpenCloud don't resolve,
+  since `currentContent` is one string; use a `.mycel`); a save after an edit writes the whole re-serialized
+  file; an image or file added to a `.typ` in the embed lives only in memory, so the saved `.typ` refers to a
+  file OpenCloud doesn't have (next: refuse file additions for a `.typ`, or write them next to the document).
+- **Fixed on the way:** (1) a render replaced while it was still fetching (fonts, packages) dropped what it fetched,
+  and nothing compiled again, so a file opened into a fresh page showed "missing font: inter" until the next
+  edit; `engine-host.ts` now re-renders the newest request in that case. (2) With two HTML entries the service
+  worker's precache list named entry chunks that the build later dropped; the SW plugin now runs `enforce: "post"`.
+
 ### Android build
 
 - Tauri Android release signing is configured in `apps/desktop-mobile/src-tauri/gen/android/app/build.gradle.kts`,
@@ -316,7 +400,7 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - The marker sits at the start of the text run (`find_in_frame` matches the whole text leaf), not at the exact character.
     - The native self-test wasn't run (new Tauri command `engine_jump_from_cursor`); WebKitGTK untested.
 - [x] **5b. Page files view and asset cleanup.** Done 2026-11-30 (asked for: deleting an image block left its file with the page, and asset bytes were never deleted).
-  - **Engine:** `MycelWorld` records the project files a compile reads (`take_read_files`). `CompileOutput.files_read` lists them as sorted absolute paths, with `/main.typ` left out. The list is complete after incremental compiles, because comemo re-checks cached dependencies through the `World`. The host sends them as `filesRead` (relative paths, without `/doc.typ`), and `useEngineClient.filesRead` keeps the last settled ok compile's set, or `null` while the document has errors.
+  - **Engine:** `MycelWorld` records the project files a compile reads (`take_read_files`). `CompileOutput.files_read` lists them as sorted absolute paths, with `/main.typ` left out. The list is complete after incremental compiles, because comemo re-checks cached dependencies through the `World`. A read of a bundled package's file (`@ns/name:ver`, served from `/packages/<ns>/<name>/<ver>/…`) counts as a read of that project file (fixed 2026-12-03: `.mycel` package files showed "Not used"). The host sends them as `filesRead` (relative paths, without `/doc.typ`), and `useEngineClient.filesRead` keeps the last settled ok compile's set, or `null` while the document has errors.
   - **View** (since 2026-12-03 the files rail, `FilesRail.vue`, replaces this dialog): "Files…" in the page menu (`PageFilesDialog.vue`) listed each file with its path, a thumbnail for images, its size and whether it's used ("Used", "Not used", or "Unknown" while there are errors). Each file can be downloaded or deleted. "Add files…" stores files under `assets/` (`usePageFiles.addUploads`), and "Remove unused (N)" deletes the files the document doesn't read. Deleting asks first, and says so when the document still uses the file. Files are never deleted automatically when a block goes, because undo would bring back an image without its file.
   - **Store:** `AssetStore` gains `delete` and `keys`. The index document's `assetRefs` map (page id → asset keys) is kept current by `openPage` and dropped by `remove`. `Workspace.collectAssets(assets, keep)` deletes bytes no page refers to, after loading once any page that has no entry yet (pages saved before 5b). `usePageFiles.collect` runs collections one at a time and keeps keys that are being stored. It runs after files are removed and after a page is deleted.
   - **Tests:** Rust `tests/files.rs` (files read, including after an edit), store collection tests, the engine's `filesRead`, and a smoke step (used → delete the image block → not used → remove unused).
