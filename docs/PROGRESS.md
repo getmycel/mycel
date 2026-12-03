@@ -25,6 +25,7 @@ changed, what's next, and gotchas found.
   folder intent; same code up to wry 0.58.2). WebView 158 has `showDirectoryPicker`, so "Export to folder" showed up.
   All folder actions are now hidden in the Tauri mobile app (`canPickFolders()`, `useLocalFolders.supported`).
   Patching `gen/android/.../generated/RustWebChromeClient.kt` doesn't last: the build regenerates it.
+- **Toasts:** every `notify()` message (saved, exported, imported, errors) also shows a toast at the top; tap to dismiss. The smoke test hides toasts (they catch clicks) except in its "toasts work" step.
 
 Milestone 0 (spikes):
 
