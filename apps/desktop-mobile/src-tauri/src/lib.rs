@@ -23,6 +23,8 @@ mod project;
 mod recent;
 mod store;
 #[cfg(desktop)]
+pub mod thumbnail;
+#[cfg(desktop)]
 mod watch;
 
 use std::sync::Arc;

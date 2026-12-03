@@ -53,11 +53,17 @@
     "linux": {
       "deb": {
         "desktopTemplate": "linux/mycel.desktop",
-        "files": { "/usr/share/mime/packages/mycel.xml": "linux/mycel-mime.xml" }
+        "files": {
+          "/usr/share/mime/packages/mycel.xml": "linux/mycel-mime.xml",
+          "/usr/share/thumbnailers/mycel.thumbnailer": "linux/mycel.thumbnailer"
+        }
       },
       "rpm": {
         "desktopTemplate": "linux/mycel.desktop",
-        "files": { "/usr/share/mime/packages/mycel.xml": "linux/mycel-mime.xml" }
+        "files": {
+          "/usr/share/mime/packages/mycel.xml": "linux/mycel-mime.xml",
+          "/usr/share/thumbnailers/mycel.thumbnailer": "linux/mycel.thumbnailer"
+        }
       }
     },
     "android": {
