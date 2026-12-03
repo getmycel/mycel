@@ -107,7 +107,7 @@ pre.cmd .c { color: var(--muted); }
 
 <main>
 <header class="intro">
-  <p class="eyebrow">Mycel · state of 2026-12-02</p>
+  <p class="eyebrow">Mycel · state of 2026-12-03</p>
   <h1>How Mycel fits together</h1>
   <p class="lede">A guide for extending the editor yourself. It follows one document from the editor to the preview and back. Then it gives recipes for the changes you're most likely to make.</p>
   <p>Mycel has two halves. The <strong>editor</strong> works on blocks (ProseMirror/Tiptap JSON), which are synced and stored as Yjs documents. The <strong>engine</strong> works on Typst source. One Rust crate converts between them both ways, and that crate runs everywhere: compiled to WebAssembly in the browser and on mobile, and natively in the desktop app.</p>
@@ -318,10 +318,10 @@ flowchart TB
 </pre>
   </div>
   <ul>
-    <li><strong>One document, two editors.</strong> <code>useOpenPages</code> ref-counts open pages: opening the same page in both panes hands each editor the same <code>Y.Doc</code>, so a keystroke on one side appears on the other through the Collaboration extension. Closing one pane decrements the count; the last close tears the document down.</li>
+    <li><strong>One document, two editors.</strong> <code>useOpenPages</code> ref-counts open pages: opening the same page in both panes hands each editor the same <code>Y.Doc</code>, so a keystroke on one side appears on the other through the Collaboration extension. Closing one pane decrements the count; the last close tears the document down. The template header and options are doc attributes, which <code>DocAttrsSync</code> mirrors through the page's Yjs map; each editor tags its own writes with a per-view origin, so it still sees the other editor's.</li>
     <li><strong>One engine per pane.</strong> Each pane connects its own engine (<code>connect.ts</code>), so two panes can show different pages with different templates and compile independently. The second engine only exists while two panes are open. On desktop every <code>engine_*</code> command carries an <code>engine: u32</code> id, and <code>engine_close</code> drops it; in the browser the second pane adds a second Web Worker.</li>
     <li><strong>Focus decides the chrome.</strong> Clicking in a pane focuses it. The header (title, mode, actions), the sidebar highlight, page actions, dialogs and the desktop menus all read the focused pane. A page link opens in the pane it was clicked in; on a narrow screen only the focused pane's body is shown and its title switches.</li>
-    <li><strong>Layout is remembered.</strong> <code>useSplitLayout</code> keeps the open pages, their view modes, the focused side and the divider ratio in <code>localStorage</code> (<code>mycel:layout</code>) and restores them on load. The divider is a keyboard-operable <code>role="separator"</code>: arrows move it by 2%, Shift by 10%, Home/End jump to the limits, and double-click resets it.</li>
+    <li><strong>Layout is remembered.</strong> <code>useSplitLayout</code> keeps the open pages, their view modes, the focused side and the divider ratio in <code>localStorage</code> (<code>mycel:layout</code>) and restores them on load. The divider is a keyboard-operable <code>role="separator"</code>: arrows move it by 2%, Shift by 10%, Home/End jump to the limits, and double-click resets it. Inside a pane, the Split view mode shows editor and preview side by side from one engine; their boundary is a <code>ui/ResizeHandle.vue</code> (the same control that sizes the sidebar and the files rail), and the editor's share is kept in <code>mycel:split-share</code>.</li>
     <li><strong>Opening a second pane.</strong> Ctrl/⌘+\ splits the focused page (again moves focus to the other pane), the header has a split button, sidebar rows offer "Open to the side", Ctrl/⌘-click a page row, and the desktop View/Page menus have the same items.</li>
   </ul>
 </section>

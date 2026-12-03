@@ -521,6 +521,13 @@ Multi-file documents and workspace kinds (decided 2026-12-03, design in `docs/PL
   - Chapter edits reach the engine as file updates. A preview click in a chapter focuses that chapter's editor, and the divider's name opens the chapter on its own.
   - **Limits:** rendered blocks (math, calls) show their Typst in the stacked chapters; the click scrolls to the chapter, not to the exact block.
   - **Checked:** smoke step "whole document works".
+- [x] **Resizable sidebar, files rail and split.** Done 2026-12-03 (not committed yet).
+  - `useStoredWidth` + `ui/ResizeHandle.vue`: drag the edge, or focus it and use the arrow keys (Shift for bigger steps), Home/End, Enter or a double click to reset. Kept in `localStorage`: `mycel:sidebar-width`, `mycel:files-rail-width` (px) and `mycel:split-share` (the editor's share of a split pane, in tenths of a percent, 20–80%).
+  - Split stays editor + preview inside one pane (one engine, one compile per edit); the divider between them is the new handle. A preview *pane* (own engine, beside the editor) was built and dropped the same day: it compiled twice per edit and made the header status and unsaved dot lag (see DEVLOG).
+  - The rail's entry file shows an "entry" badge instead of an accent dot; the dot read as "unsaved" next to main.typ.
+  - Fixed on the way: `DocAttrsSync` ignored writes from any other editor on the same page (one module-wide origin), so a template change in one pane (Ctrl+\ on one page) never reached the other. Now one origin per view; test in `packages/editor/test/doc-attrs.test.ts`.
+  - Fixed on the way: after Ctrl+S on desktop in Edit mode the page read "unsaved" until the deferred full compile, because `dirty` compares the last compile's source with what was saved. Saving now compiles at once (`useDesktop.write`). Not checked in the desktop app.
+  - **Checked:** typecheck, `bun run test` (143 + 38 + 58 + 61), smoke ("resizing works" covers all three handles). The desktop app wasn't run.
 
 Later:
 
