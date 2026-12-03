@@ -3266,7 +3266,7 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 
 [[package]]
 name = "mycel-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "glib",
@@ -3291,7 +3291,7 @@ dependencies = [
 
 [[package]]
 name = "mycel-doc-model"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -3309,7 +3309,7 @@ dependencies = [
 
 [[package]]
 name = "mycel-engine-wasm"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "mycel-doc-model",
  "mycel-world",
@@ -3319,7 +3319,7 @@ dependencies = [
 
 [[package]]
 name = "mycel-world"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "flate2",
