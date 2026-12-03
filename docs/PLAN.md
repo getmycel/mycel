@@ -163,6 +163,24 @@ deploy/             docker-compose.yml, Caddyfile, .env.example
 - **Import:** `.typ` files (later `.md`) become pages, as a background job.
 - **Export:** `.typ`, PDF or a zip with assets goes to a chosen folder, with an optional **"keep updated"** mode that re-exports on change, debounced.
 
+### 9. Multi-file documents and workspace kinds (decided 2026-12-03)
+Many templates split a document across files (`main.typ`, `introduction.typ`, `summary.typ`, `refs.bib`). Until now only `main.typ` was editable; the rest were opaque page files reachable through Files….
+
+- **One document, a file rail inside the page.** The sidebar keeps one row per document (chapters are not tree rows). The page gets a collapsible **Files rail** beside the editor:
+  - **Chapters:** the `.typ` files in the order `main.typ` `#include`s them, so it reads as a table of contents. `.typ` files nothing includes sit in a dimmed "Not included" group.
+  - **`main.typ`** is marked as the entry (●). It is mostly setup (template, show rules, includes) and stays editable.
+  - **Sources:** `.bib` (and later Hayagriva `.yml`) open in a source editor with a list of entries (`parseBibtex`, cited / uncited from the references work).
+  - **Assets:** images and other files open as a preview; the Files… dialog's actions (add, download, delete, remove unused) move here.
+  - Every `.typ` opens in the same block editor. Preview clicks and diagnostics resolve the span's file and open that chapter.
+- **Model:** editable sources move out of the content-addressed assets into the page's Yjs doc: a `sources` map from project path to block content (`Y.XmlFragment`), or `Y.Text` for `.bib` and `.typ` files that don't round-trip. Binary files stay assets. The engine gets a call to set any file's source, not only `set_main`.
+- **Later, after the rail:** a "Whole document" mode that stacks the chapters in include order, with thin file dividers, editable in one scroll.
+- **Two workspace kinds,** picked with a switcher at the top of the sidebar:
+  - **Mycel workspace:** what exists today. App storage (SQLite / IndexedDB, later the server), autosave, page hierarchy, sync, sharing, cross-page backlinks, starred and recent.
+  - **Local folder:** the files on disk are the truth; Mycel keeps only a cache. The tree lists the **Typst projects** found in the folder (a folder with a `main.typ`, else a lone top-level `.typ`), each one document with its rail; it does not mirror every file. Save writes back to disk, and outside changes are watched and reloaded. No sharing. It looks different: folder icon, the path in the header, its own accent.
+  - Opening a single `.typ` keeps following its references (`files.rs` `referenced_files`) and opens as a local workspace holding just that document.
+  - Crossing between kinds is always an explicit copy: "Copy into a Mycel workspace…" and "Export to folder…". This replaces today's in-place "Move into workspace" and the "Open files" section.
+  - Web: local folders need the File System Access API (Chromium). Other browsers don't offer the kind.
+
 ---
 
 ## Milestones

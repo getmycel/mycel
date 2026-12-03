@@ -307,7 +307,7 @@ Single-user and offline polish (decided 2026-11-30: before Milestone 2's server)
     - The native self-test wasn't run (new Tauri command `engine_jump_from_cursor`); WebKitGTK untested.
 - [x] **5b. Page files view and asset cleanup.** Done 2026-11-30 (asked for: deleting an image block left its file with the page, and asset bytes were never deleted).
   - **Engine:** `MycelWorld` records the project files a compile reads (`take_read_files`). `CompileOutput.files_read` lists them as sorted absolute paths, with `/main.typ` left out. The list is complete after incremental compiles, because comemo re-checks cached dependencies through the `World`. The host sends them as `filesRead` (relative paths, without `/doc.typ`), and `useEngineClient.filesRead` keeps the last settled ok compile's set, or `null` while the document has errors.
-  - **View:** "Files…" in the page menu (`PageFilesDialog.vue`) lists each file with its path, a thumbnail for images, its size and whether it's used ("Used", "Not used", or "Unknown" while there are errors). Each file can be downloaded or deleted. "Add files…" stores files under `assets/` (`usePageFiles.addUploads`), and "Remove unused (N)" deletes the files the document doesn't read. Deleting asks first, and says so when the document still uses the file. Files are never deleted automatically when a block goes, because undo would bring back an image without its file.
+  - **View** (since 2026-12-03 the files rail, `FilesRail.vue`, replaces this dialog): "Files…" in the page menu (`PageFilesDialog.vue`) listed each file with its path, a thumbnail for images, its size and whether it's used ("Used", "Not used", or "Unknown" while there are errors). Each file can be downloaded or deleted. "Add files…" stores files under `assets/` (`usePageFiles.addUploads`), and "Remove unused (N)" deletes the files the document doesn't read. Deleting asks first, and says so when the document still uses the file. Files are never deleted automatically when a block goes, because undo would bring back an image without its file.
   - **Store:** `AssetStore` gains `delete` and `keys`. The index document's `assetRefs` map (page id → asset keys) is kept current by `openPage` and dropped by `remove`. `Workspace.collectAssets(assets, keep)` deletes bytes no page refers to, after loading once any page that has no entry yet (pages saved before 5b). `usePageFiles.collect` runs collections one at a time and keeps keys that are being stored. It runs after files are removed and after a page is deleted.
   - **Tests:** Rust `tests/files.rs` (files read, including after an edit), store collection tests, the engine's `filesRead`, and a smoke step (used → delete the image block → not used → remove unused).
   - **Not done:**
@@ -457,6 +457,70 @@ Pulled forward from Milestone 5 (asked for, 2026-12-02):
   - **Fixed on the way:** the highlighted source field lost its block layout (the `div[data-source-view] > .source-field` rules no longer matched once it sat inside `.source-editor`), so short sources showed a narrow field; caught by the smoke alignment check.
   - **Checked:** cargo 149 tests, editor 129, engine 38, store 37, web 29, all typechecks, full `bun run smoke` (new step: Plugins dialog lists the built-in card, `#github` inserts it, a paste fetching `blocked.example` shows the prompt, Allow lists it, Remove forgets it). Not checked: the desktop app (needs a rebuild for the new commands), installing a real Universe plugin (none exist yet).
   - **Not done:** a desktop menu item for Plugins…; per-plugin attribution of requests; the server-side broker (Milestone 5) that will enforce this for shared workspaces.
+
+Multi-file documents and workspace kinds (decided 2026-12-03, design in `docs/PLAN.md` § 9), in this order:
+
+- [x] **Editable sources in the model.** Done 2026-12-03.
+  - **Store:** `OpenPage.sources` (`Y.Map<Y.Text>`, doc map `"sources"`) next to `files`. A path is in one of them, never both. `packages/store/src/sources.ts`: `isSourcePath` (typ, bib, yml/yaml, csv, tsv, json, toml, txt, md, xml), `sourceText(path, bytes)` (that extension, ≤ `MAX_SOURCE_BYTES` 1 MB, valid UTF-8 with any BOM kept, else `undefined` so the file stays an asset), `newSource`, `moveTextAssets(page, assets)`. `freePath` takes an optional `taken` check.
+  - **Web:** `usePageFiles` keeps its API. `addFiles`/`addUploads` route text files to sources; `read`/`list`/`remove` and the engine sync cover both kinds; `PageFileEntry` has `kind` (`key` is `source:<path>` for sources). `attach` first moves an older page's text assets into sources (`moveTextAssets`; the bytes go at the next collection) and observes `sources` deeply.
+  - **Engine:** no change needed. `set_file` already stores `.typ` as sources, and sources reach it as bytes in the `files` message.
+  - **Checked:** store tests (58, of which 19 new in `test/sources.test.ts`), web tests (33), store and web typechecks, full `bun run smoke` (folder import with a chapter, zip and `.mycel` round trips, Files dialog, references from a `.bib`, reload).
+  - **For step 2:** each source edit resends every page file (`files` replaces them all); add a per-file update message before editing chapters in the rail. Chapters edited as blocks will need a `Y.XmlFragment` kind next to `Y.Text`. The Files dialog caches a source's size by `source:<path>`, so it goes stale once sources can be edited.
+- [x] **Files rail.** Done 2026-12-03.
+  - **Engine plumbing:**
+    - `RenderInput {doc, shown?: {path, main}}`: when a chapter is shown, the editor edits the chapter's blocks and the engine compiles main around it (`/doc.typ`, the chapter at `/<path>`).
+    - `rendered` carries `includes` (`utils/includes.ts` `includeOrder`, depth-first, each once), `shownFile`, and the main document's `source` whatever is shown.
+    - Per-file `file` messages; source edits are debounced 150 ms, and the shown path is skipped (it goes with each render).
+    - Diagnostics, regions, jumps and the cursor resolve the shown file. `jumped.file` names another file of the page, and `PageView` shows it first.
+  - **Store:** `Source = Y.Text | Y.XmlFragment`. An included `.typ` turns into blocks the first time it is shown (`useShownFile.toBlocks`, transaction origin `CONVERTING`, so it isn't an edit). `@mycel/editor` `fragmentToJson`/`fillFragment` (`yjs-docs.ts`).
+  - **UI (`FilesRail.vue`):**
+    - Groups: Document (main.typ ●), Chapters in include order, Not included (dimmed), Sources, Assets.
+    - `.bib` rows show an entry count; unused files are marked.
+    - Arrow keys, Home and End move between rows; Delete asks first.
+    - Footer: Add files…, Remove unused.
+    - Folded state is kept in `mycel:files-rail`. The rail sits beside the editor, or above it on phones.
+  - **Other views:**
+    - `SourceFileView.vue`: a textarea bound to `Y.Text`, with a live entry list for `.bib`.
+    - `AssetFileView.vue`: preview and download.
+    - `PageFilesDialog.vue` is gone; "Files…" focuses the rail, and on a page without files it picks files to add.
+    - `useShownFile` follows the shown file when it is replaced (Load from disk) or removed.
+    - Citations re-read after each settled compile, so `.bib` edits reach `@`.
+  - **Checked:** web tests (61 with the scan tests), typecheck, smoke ("files rail works", "source files work").
+- [x] **Workspace switcher and local folder workspaces.** Done 2026-12-03.
+  - **Desktop (`src-tauri/src/project.rs`):**
+    - `link_files` table (page, rel, bytes as last read or written).
+    - `check_link` also reports Changed when another file of the page changed; the watcher watches those files too.
+    - `project_save_file` writes one file. A file changed on disk, or one never read, gets `changed`, and `force` overwrites it.
+    - `project_note_files` records the files after an open or reload.
+    - `folder_scan` finds projects: a folder with `main.typ` is one project and isn't descended into; every other `.typ` nothing includes or imports is one. Hidden folders, `node_modules`, `target`, `dist`, `build` and links are skipped, with a depth limit of 6 and at most 2,000 `.typ` files.
+    - `folder_open` and `folder_write_new` (`create_new`).
+    - `inside_real` refuses symlinked folders that lead out.
+    - 11 tests.
+  - **Save on desktop:**
+    - `useDesktop.write` saves every page file through `project_save_file` and asks once about changed ones; this replaces `writeMissing`.
+    - Unsaved state covers source edits through `usePageFiles` `filesEdited` / `markFilesSaved`: local edits only, conversions excluded, in memory only (lost on restart).
+  - **Web (Chromium, File System Access):**
+    - `utils/webFolders.ts` keeps handles in IndexedDB `mycel-folders`; access is asked again from a click ("Allow access").
+    - `utils/folderScan.ts` applies the same scan rules (tests mirror the Rust fixture).
+    - `useWebFolderFiles` opens a project as a page with its referenced files. Save (page menu or Ctrl+S) writes them back and asks first when a file's modification time changed.
+    - The browser can't watch files, so outside changes are only seen at save. Links are kept in `mycel:web-folder-links`.
+  - **Sidebar (`SpaceSwitcher.vue`, `FolderProjects.vue`, `useLocalFolders`):**
+    - Spaces are Mycel, Open files (only while single files are open) and each folder, plus Add folder… and Remove.
+    - Folders are per device (`mycel:local-folders`); the shown space is kept in `mycel:space`.
+    - Opening a file switches to the folder that holds it, else to Open files.
+  - **Crossing kinds:**
+    - "Copy into workspace" replaces "Move into workspace" and makes a new page; the file stays open.
+    - "Export to folder…" on workspace pages writes `<title>/main.typ` and its files into a chosen folder (`title 2`… if taken, never replacing).
+  - **Not checked in the running desktop app:** folder picking, scan, open, multi-file save and the watcher on chapters. Clippy, cargo tests and the web smoke pass.
+  - **Not done:**
+    - The folder's own accent colour and the path in the header (plan § 9).
+    - A native File menu item for Export to folder.
+    - A rescan when files appear in a folder (press Refresh).
+- [x] **Whole document mode.** Done 2026-12-03.
+  - A bar above the main document offers "Whole document" when it includes chapters. `useShownFile.setWhole` shows main, converts the included chapters to blocks, and stacks a `ChapterEditor.vue` per chapter (in include order, under a divider naming the file) after the main editor.
+  - Chapter edits reach the engine as file updates. A preview click in a chapter focuses that chapter's editor, and the divider's name opens the chapter on its own.
+  - **Limits:** rendered blocks (math, calls) show their Typst in the stacked chapters; the click scrolls to the chapter, not to the exact block.
+  - **Checked:** smoke step "whole document works".
 
 Later:
 

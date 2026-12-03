@@ -98,6 +98,7 @@ pre.cmd .c { color: var(--muted); }
     <li><a href="#host">Requests and the host loop</a></li>
     <li><a href="#shown">What the editor shows from Typst</a></li>
     <li><a href="#platforms">Web, desktop, mobile</a></li>
+    <li><a href="#multifile">Multi-file documents</a></li>
     <li><a href="#storage">Storage</a></li>
     <li><a href="#extend">Extending Mycel</a></li>
     <li><a href="#check">Checking your change</a></li>
@@ -155,7 +156,7 @@ flowchart TB
     <div class="layer"><span class="name">crates/engine-wasm</span><span class="what">A thin wasm-bindgen layer over the two crates above. Results cross as JSON strings.</span></div>
     <div class="layer"><span class="name">packages/engine</span><span class="what">The TypeScript engine API. <code>EngineCore</code> is the interface both backends implement. <code>MycelEngine</code> adds the loop that fetches what Typst asked for and recompiles.</span></div>
     <div class="layer"><span class="name">packages/editor</span><span class="what">The Tiptap schema that mirrors the Rust model node for node, plus editing behaviour: source views for math and raw Typst (the render stays above while editing and follows the edit live; the source is coloured by Typst's own highlighter through the engine's <code>highlight</code> call, drawn under a transparent textarea by <code>SourceHighlight</code>), function blocks (a rendered call without a body edits as Typst source by turning into a raw Typst block; calls with a body use the arguments form), the <code>#</code>/<code>/</code> block menu, the <code>@</code> reference menu and the <code>[[</code> page-link menu (all on <code>trigger-menu.ts</code> or the slash menu), typed calls becoming blocks (<code>typst-code.ts</code>), Typst paste, and everything the editor shows from the compile: diagnostics, block renders, reference text, heading looks.</span></div>
-    <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. Assets are stored under their SHA-256 hash. The index also holds which pages link to which (for "Linked from") and the workspace's library: uploaded template packages and fonts. A page whose <code>file</code> is set is the working copy of a file on disk (desktop): it is left out of the tree, recent and starred, and listed under Open files instead, where Close drops the working copy and never touches the file.</span></div>
+    <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. A page's text files (chapters, <code>.bib</code>) are sources in its document: <code>Y.Text</code>, or a <code>Y.XmlFragment</code> of blocks once a <code>.typ</code> chapter has been opened in the block editor. Binary files are assets, stored under their SHA-256 hash. The index also holds which pages link to which (for "Linked from") and the workspace's library: uploaded template packages and fonts. A page whose <code>file</code> is set is the working copy of a file on disk (desktop): it is left out of the tree, recent and starred, and listed under Open files or its local folder instead (see <a href="#multifile">Multi-file documents</a>), where Close drops the working copy and never touches the file.</span></div>
     <div class="layer"><span class="name">apps/web</span><span class="what">The app itself. <code>App.vue</code> is the shell: the workspace, sidebar, library, dialogs, header and the split layout. It hands its pieces (header, notice bars, sidebar, the panes) to one of two layouts: <code>layouts/DesktopLayout.vue</code> (sidebar beside the workspace, split view) or <code>layouts/MobileLayout.vue</code> (one bar with title, star, edit ⇄ preview and page actions; the page tree and workspace menu in a drawer). The layout is chosen once per load by device (<code>useLayoutKind</code>: a touch screen narrower than 50rem, or <code>?layout=</code>), never on resize, because switching remounts the panes and their engines. It renders one or two <code>components/pane/PageView.vue</code>, each with its own editor, preview, view mode, page files and engine. The shared shell talks to the focused pane through <code>components/pane/context.ts</code>. The composables each own one concern (<code>useLibrary</code> for My templates and fonts, <code>useEngineClient</code> for compile results, <code>useOpenPages</code> for the documents both panes share), and <code>components/</code> holds the UI, including the front matter fields above a templated page.</span></div>
     <div class="layer"><span class="name">apps/desktop-mobile</span><span class="what">The Tauri 2 shell. On desktop it runs the engine natively. On every platform it provides SQLite storage. On desktop only, it adds linked <code>.typ</code> files (watched for outside changes in <code>watch.rs</code>), native dialogs, the menu bar and Open Recent (<code>recent.rs</code>).</span></div>
   </div>
@@ -364,7 +365,8 @@ flowchart TB
   UI --> ST{"storage.ts<br/>localStores()"}
   ST -- "browser" --> IDB[("IndexedDB<br/>y-indexeddb + mycel-assets")]
   ST -- "Tauri (desktop + mobile)" --> SQL[("SQLite via store_* commands<br/>native-store.ts")]
-  UI -. "desktop only" .-> DK["useDesktop → desktop.ts<br/>file_*, link_*, link_watch<br/>menu, notify, linked-file-changed events"]
+  UI -. "desktop only" .-> DK["useDesktop → desktop.ts<br/>file_*, link_*, link_watch,<br/>project_*, folder_*<br/>menu, notify, linked-file-changed events"]
+  UI -. "Chromium only" .-> FS["useWebFolderFiles → webFolders.ts<br/>File System Access handles<br/>(IndexedDB mycel-folders)"]
 </pre>
   </div>
   <div class="table-scroll">
@@ -373,12 +375,35 @@ flowchart TB
     <tbody>
       <tr><td>Engine</td><td>WASM in a worker</td><td>native Rust</td><td>WASM in a worker</td></tr>
       <tr><td>Storage</td><td>IndexedDB</td><td>SQLite</td><td>SQLite</td></tr>
-      <tr><td>Linked .typ files</td><td>no (import/export only)</td><td>Open, Save, Save As</td><td>no</td></tr>
+      <tr><td>Linked .typ files</td><td>folder projects only (Save)</td><td>Open, Save, Save As, watched</td><td>no</td></tr>
+      <tr><td>Local folders</td><td>Chromium (File System Access)</td><td>yes (<code>folder_*</code>, <code>project_*</code>)</td><td>no</td></tr>
       <tr><td>Offline</td><td>service worker (production)</td><td>built in</td><td>built in</td></tr>
     </tbody>
   </table>
   </div>
   <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists. <strong>Engines are per pane.</strong> <code>EngineState</code> maps an engine id to the engine; the UI picks the id and <code>engine_close</code> frees it when the second pane closes. A new <code>engine_*</code> command takes that id as its first argument. <strong>CSP.</strong> <code>tauri.conf.json</code> sets a strict Content-Security-Policy (no inline or eval scripts; <code>connect-src</code> allows any <code>https:</code> for <code>request()</code>). Tauri applies it only to built assets, never to the dev server, so a new origin, worker or embed is checked with <code>bun e2e/csp.ts</code> after <code>bun run build</code>.</div>
+</section>
+
+<section id="multifile">
+  <h2>Multi-file documents and workspaces</h2>
+  <p>A Typst document is often several files: <code>main.typ</code> includes chapters and reads a <code>.bib</code>. Mycel keeps it one page with one sidebar row, and puts its files in a <strong>files rail</strong> beside the editor. Any <code>.typ</code> chapter opens in the same block editor; the engine always compiles the main document around it.</p>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  RAIL["FilesRail<br/>main.typ ● · chapters in include order<br/>not included · sources · assets"] --> SF["useShownFile<br/>main | blocks | text | asset | whole"]
+  SF -- "blocks: editor on the chapter's XmlFragment" --> ED["Tiptap editor"]
+  SF -- "text: Y.Text" --> SRC["SourceFileView"]
+  ED --> RI["RenderInput<br/>{doc: chapter, shown: {path, main}}"]
+  RI --> HOST["engine-host<br/>main → /doc.typ, chapter → /&lt;path&gt;"]
+  PF["usePageFiles<br/>other files → file messages (150 ms)"] --> HOST
+  HOST -- "rendered: includes, shownFile,<br/>main source, spans of the shown file" --> SF
+</pre>
+  </div>
+  <ul>
+    <li><strong>The shown file.</strong> <code>useShownFile</code> owns which file the pane shows. An included chapter becomes blocks the first time it's shown (<code>toBlocks</code>, transaction origin <code>CONVERTING</code>, so it isn't counted as an edit). Diagnostics, regions, preview clicks and the cursor resolve against <code>shownFile</code>; a click that lands in another file shows that file first. "Whole document" stacks a <code>ChapterEditor</code> per chapter, in <code>includes</code> order, under the main editor; their edits travel as file updates.</li>
+    <li><strong>Two workspace kinds.</strong> The sidebar's switcher (<code>SpaceSwitcher</code>, <code>useLocalFolders</code>) shows the <em>Mycel workspace</em> (pages in app storage), <em>Open files</em> (single files opened from disk), or a <em>local folder</em>, which lists the Typst projects found in it (<code>folder_scan</code> / <code>folderScan.ts</code>: a folder with <code>main.typ</code>, else every <code>.typ</code> nothing includes). Folders belong to the device: paths in <code>mycel:local-folders</code>, Chromium handles in IndexedDB. Crossing kinds is always a copy: "Copy into workspace", "Export to folder…".</li>
+    <li><strong>Saving a project.</strong> Desktop: the main file keeps its link (<code>links</code>), and every other file is remembered as last read or written (<code>link_files</code>, <code>project.rs</code>). <code>project_save_file</code> refuses a file changed on disk (or never read) unless forced, and the watcher and <code>check_link</code> cover those files too. Browser: <code>useWebFolderFiles</code> compares modification times at save. Unsaved state is the main source against the saved one, plus <code>filesEdited(page)</code> for local edits to its files.</li>
+  </ul>
 </section>
 
 <section id="storage">
@@ -388,14 +413,15 @@ flowchart TB
 <pre class="mermaid">
 flowchart LR
   WS["Workspace (packages/store)"] --> IX[("index doc<br/>pages: id → kind, title,<br/>parentId, order, starred<br/>assetRefs: page → keys<br/>pageLinks: page → linked pages<br/>library: @local spec → archive<br/>fonts: key → file name")]
-  WS --> PG[("page doc × N<br/>XmlFragment (blocks)<br/>attrs (template …)<br/>files: path → sha256")]
+  WS --> PG[("page doc × N<br/>XmlFragment (blocks)<br/>attrs (template …)<br/>files: path → sha256<br/>sources: path → Y.Text | XmlFragment")]
   PG --> AS[("AssetStore<br/>sha256 → bytes")]
   WS -- "DocStorage" --> BK["indexedDbStorage()<br/>or nativeDocStorage()"]
 </pre>
   </div>
   <ul>
     <li><strong>Pages and folders</strong> are entries in the index doc. Sibling order is a fractional <code>order</code>. <code>move</code> checks for cycles, and <code>remove</code> deletes a whole subtree.</li>
-    <li><strong>Files</strong> are content-addressed. A page holds only a path → hash map, so the same image in two pages is stored once. <code>collectAssets</code> deletes bytes that no page refers to. It never runs automatically when you delete a block, because undo would bring back an image whose file is gone.</li>
+    <li><strong>Text files</strong> (included <code>.typ</code> chapters, <code>.bib</code>, data files up to 1 MB of UTF-8; <code>sources.ts</code>) are <code>Y.Text</code> in the page doc's <code>sources</code> map, so they can be edited and synced like the page. A path is a source or an asset, never both. Pages saved before sources existed move their text assets over when opened (<code>moveTextAssets</code>). <code>usePageFiles</code> sends both kinds to the engine as files.</li>
+    <li><strong>Binary files</strong> (images) are content-addressed. A page holds only a path → hash map, so the same image in two pages is stored once. <code>collectAssets</code> deletes bytes that no page refers to. It never runs automatically when you delete a block, because undo would bring back an image whose file is gone.</li>
     <li><strong>Page links</strong> are ordinary link marks with an <code>href</code> of <code>mycel://page/&lt;id&gt;</code>, so they export as <code>#link("mycel://page/…")[…]</code> and plain <code>typst</code> still compiles them. While a page is open the store scans its fragment (400 ms after edits stop, and on close) and records the pages it links to in <code>pageLinks</code>; <code>linkedFrom(id)</code> reads that map for the "Linked from" list under the document. <code>indexLinks()</code> loads pages that have no entry yet, once, shortly after startup.</li>
     <li><strong>Library</strong>: an uploaded template is one <code>.tar.gz</code> asset (the format the engine loads), listed as <code>@local/name:version</code>; fonts are assets too. Collection keeps both.</li>
     <li><strong>SQLite</strong> keeps each document as its log of updates: one small row per save. Loading more than 64 updates compacts them into a snapshot. The webview calls the <code>store_*</code> commands, never raw SQL.</li>

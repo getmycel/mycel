@@ -703,3 +703,19 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 
 - Linux: `cargo tauri build -- -j 6` from the repo root → AppImage 134.6 MiB, deb and rpm 37.2 MiB each. Tauri's default `.desktop` (bundler `freedesktop/main.desktop`) has `Exec={{exec}}` with no field code, so file managers start the app without the file; fixed with a `desktopTemplate`. shared-mime-info (Arch) defines `.typ` as `text/vnd.typst` and has no `text/x-typst` alias. The deb's `Description` and the entry's `Comment` come from `bundle.shortDescription` (else the crate description).
 - macOS/Windows can't be built here (dmg needs macOS, msi needs WiX on Windows), hence the GitHub Actions workflow `desktop-release.yml` (bun 1.4.5, wasm-bindgen 0.2.130 to match Cargo.lock, `@tauri-apps/cli@2.12.4` run from the repo root so `beforeBuildCommand`'s `--cwd apps/web` resolves).
+
+### Multi-file documents, step 1: editable sources, 2026-12-03
+
+- Design settled with the user (PLAN § 9): a Files rail inside the page (no chapter rows in the sidebar), local folder workspaces list Typst projects only, "Whole document" mode after the rail.
+- Chose `Y.Text` for every text file now rather than converting chapters to blocks at import: lossless (byte-exact, BOM kept), and the engine needed no change. Block-edited chapters come with the rail.
+- Smoke needs `screenshots/` to exist (gitignored); a fresh checkout fails at the first screenshot without it.
+
+### Multi-file documents, steps 2–4: files rail, local folders, whole document, 2026-12-03
+
+- **Rail built by a Sonnet subagent** to a brief (FilesRail, SourceFileView, AssetFileView, PageView wiring, smoke steps); the engine plumbing, store, desktop and folders stayed on the main model. While the agent ran I owned `useDesktop`/`usePageFiles`/`useShownFile`/`desktop.ts` and told it so, which avoided both of us "fixing" the same type errors.
+- **Agent's finding:** the `citations` watch never re-ran after typing in a `.bib` (text edited in place doesn't change the files map). It now also follows `engine.filesRead`, and only assigns when the parsed list changed; without that guard the click-to-block smoke step failed about half the time with "Node is detached from document".
+- **Dirty state for page files** is an in-memory set of page ids (`usePageFiles` `filesEdited`), set by local transactions on `files`/`sources` except origin `CONVERTING` (text → blocks when a chapter is first shown). Chosen over hashing every file on each check. Lost on restart: a page edited, not saved and reopened after a restart only shows main-document changes as unsaved.
+- **Desktop save** asks once per save about every file changed on disk, instead of once per file. Files Mycel never read (exist, unknown) count as changed: the old `writeMissing` never overwrote anything, and this keeps that promise unless the user agrees.
+- **clippy 0.1.100** added `map_unwrap_or` for `map(..).unwrap_or_default()` and `assert_is_empty`; fixed in `mycel-world`/`mycel-doc-model` (separate chore commit). The `assert_is_empty` suggestion writes `[] as [T; 0]`; a named `NO_FILES` constant reads better.
+- **Headless Chromium has `showDirectoryPicker`**, so the smoke's page menu now includes "Export to folder…".
+- **Measurements:** web tests 61 + editor 142 + store 58 + engine 38 pass; Rust workspace tests pass (desktop app 83, of which 11 new in `project.rs` and 6 in `store.rs`); smoke passes with the new "whole document works" step. The desktop app itself wasn't run.
