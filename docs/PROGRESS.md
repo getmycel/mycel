@@ -16,6 +16,11 @@ changed, what's next, and gotchas found.
   `./gradlew --project-dir apps/desktop-mobile/src-tauri/gen/android :app:processUniversalReleaseMainManifest`
 - Full Gradle builds must be launched through `tauri android dev` or `tauri android build`;
   direct Android Studio/Gradle builds require Tauri's `.tauri/cli-options-server.json`.
+- **Exports on Android (2026-12-03):** the webview ignored blob `<a download>` links, so nothing happened.
+  `utils/download.ts` now calls `file_save_bytes` (`src-tauri/src/export.rs`, mobile only) in the Tauri
+  mobile app: system save picker (`tauri-plugin-dialog`) → `content://` URI → written via `tauri-plugin-fs`.
+  Clippy-clean for `aarch64-linux-android`; works on a phone (WebView 158).
+  Cross-check without Gradle: `CC_aarch64_linux_android=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang cargo clippy -p mycel-app --target aarch64-linux-android -j 6 -- -D warnings`.
 
 Milestone 0 (spikes):
 

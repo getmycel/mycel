@@ -77,6 +77,7 @@ impl DocUpdates {
 }
 
 /// A page linked to a `.typ` file on disk.
+#[cfg_attr(mobile, expect(dead_code, reason = "files are linked on desktop only"))]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Link {
     pub path: String,
@@ -286,7 +287,11 @@ impl Store {
         )?;
         Ok(())
     }
+}
 
+/// Pages linked to `.typ` files: only the desktop app opens files from disk.
+#[cfg_attr(mobile, expect(dead_code, reason = "files are linked on desktop only"))]
+impl Store {
     /// The file page `page_id` is linked to.
     ///
     /// # Errors

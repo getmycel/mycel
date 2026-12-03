@@ -37,6 +37,12 @@ tauri-plugin-window-state = "2"
 # Desktop engines also use the fonts installed on the system.
 mycel-world = { workspace = true, features = ["system-fonts"] }
 
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+# Exports: the webview ignores download links, so the system save picker
+# returns a URI and the fs plugin writes to it (`export.rs`).
+tauri-plugin-dialog = { version = "2", default-features = false }
+tauri-plugin-fs = "2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # The program name, which GTK uses as the Wayland app id and X11 WM_CLASS
 # (the version Tauri's GTK 3 stack already uses).

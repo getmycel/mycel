@@ -8,6 +8,8 @@
 //! window has a menu bar ([`menu`]).
 
 mod engine;
+#[cfg(mobile)]
+mod export;
 #[cfg(desktop)]
 mod files;
 mod ipc;
@@ -74,6 +76,11 @@ pub fn run() {
         .manage(recent::RecentState::default())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()));
+    // The save picker and writing to the URI it returns (`export.rs`).
+    #[cfg(mobile)]
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init());
 
     #[expect(clippy::expect_used, reason = "nothing can run without the webview")]
     let app = builder
@@ -193,6 +200,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
 #[cfg(mobile)]
 fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        export::file_save_bytes,
         engine::engine_close,
         engine::engine_set_main,
         engine::engine_set_file,

@@ -134,7 +134,7 @@ flowchart TB
     World["crates/typst-world<br/>mycel-world: World, Engine,<br/>@mycel/sdk, inspect, templates, regions"]
     Doc["crates/doc-model<br/>blocks ⇄ .typ"]
   end
-  Tauri["apps/desktop-mobile/src-tauri<br/>engine.rs · store.rs · files.rs · menu.rs<br/>watch.rs · recent.rs"]
+  Tauri["apps/desktop-mobile/src-tauri<br/>engine.rs · store.rs · files.rs · menu.rs<br/>watch.rs · recent.rs · export.rs"]
   App --> Editor
   App --> Store
   App --> Panes
@@ -378,10 +378,11 @@ flowchart TB
       <tr><td>Linked .typ files</td><td>folder projects only (Save)</td><td>Open, Save, Save As, watched</td><td>no</td></tr>
       <tr><td>Local folders</td><td>Chromium (File System Access)</td><td>yes (<code>folder_*</code>, <code>project_*</code>)</td><td>no</td></tr>
       <tr><td>Offline</td><td>service worker (production)</td><td>built in</td><td>built in</td></tr>
+      <tr><td>Exports (PDF, HTML, .zip, .mycel)</td><td>download link</td><td>save dialog (<code>files.rs</code>)</td><td>system save picker (<code>export.rs</code>, dialog + fs plugins)</td></tr>
     </tbody>
   </table>
   </div>
-  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists. <strong>Engines are per pane.</strong> <code>EngineState</code> maps an engine id to the engine; the UI picks the id and <code>engine_close</code> frees it when the second pane closes. A new <code>engine_*</code> command takes that id as its first argument. <strong>CSP.</strong> <code>tauri.conf.json</code> sets a strict Content-Security-Policy (no inline or eval scripts; <code>connect-src</code> allows any <code>https:</code> for <code>request()</code>). Tauri applies it only to built assets, never to the dev server, so a new origin, worker or embed is checked with <code>bun e2e/csp.ts</code> after <code>bun run build</code>.</div>
+  <div class="note"><strong>Two command lists.</strong> <code>src-tauri/src/lib.rs</code> has one <code>handlers()</code> for desktop and one for mobile. A new command that should work on both goes in both lists. <strong>Downloads on mobile.</strong> The Android and iOS webviews ignore <code>&lt;a download&gt;</code>, so <code>utils/download.ts</code> sends the bytes to <code>file_save_bytes</code> there: the system save picker returns a <code>content://</code> URI that <code>tauri-plugin-fs</code> opens for writing. Anything new the user saves goes through <code>downloadFile</code>. <strong>Engines are per pane.</strong> <code>EngineState</code> maps an engine id to the engine; the UI picks the id and <code>engine_close</code> frees it when the second pane closes. A new <code>engine_*</code> command takes that id as its first argument. <strong>CSP.</strong> <code>tauri.conf.json</code> sets a strict Content-Security-Policy (no inline or eval scripts; <code>connect-src</code> allows any <code>https:</code> for <code>request()</code>). Tauri applies it only to built assets, never to the dev server, so a new origin, worker or embed is checked with <code>bun e2e/csp.ts</code> after <code>bun run build</code>.</div>
 </section>
 
 <section id="multifile">
