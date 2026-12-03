@@ -186,9 +186,15 @@ jobs:
             echo "storeFile=$RUNNER_TEMP/release.jks"
           } > apps/desktop-mobile/src-tauri/gen/android/keystore.properties
 
+      # The generated Gradle project (gen/android) runs `cargo tauri android
+      # android-studio-script`, so the cargo CLI must be installed, not just bunx.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2.12.4
+
       # From the repo root, like the desktop build; `beforeBuildCommand` builds apps/web.
       - name: Build APK
-        run: bunx @tauri-apps/cli@2.12.4 android build --apk --target aarch64
+        run: cargo tauri android build --apk --target aarch64
 
       - name: Collect APK
         run: |
