@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Mycel doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Type …
+        3. See …
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Web app
+        - Desktop (Windows)
+        - Desktop (macOS)
+        - Desktop (Linux)
+        - Android
+        - Embedded (/embed)
+        - OpenCloud integration
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mycel version or commit
+      placeholder: "0.1.0, or a commit hash"
+  - type: textarea
+    id: typst
+    attributes:
+      label: Typst source
+      description: A minimal `.typ` that shows the problem, if it involves a document. Say whether it compiles with the plain `typst` CLI.
+      render: typst
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors, logs or screenshots
+      description: Compiler diagnostics, browser console output, or screenshots.

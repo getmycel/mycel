@@ -17,3 +17,30 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+
+  # integrations/opencloud has its own bun install outside the workspace.
+  - package-ecosystem: bun
+    directory: "/integrations/opencloud"
+    schedule:
+      interval: weekly
+
+  # Typst crates are pinned to 0.15.x on purpose: its API changes between
+  # minor versions, so bump them by hand.
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "typst*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    groups:
+      cargo-patch:
+        update-types: ["patch"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
