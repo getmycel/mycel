@@ -96,6 +96,7 @@ changed, what's next, and gotchas found.
   inside the app module's `android { signingConfigs { ... } }` block.
 - `keystore.properties` supplies `keyAlias`, `password`, and `storeFile`; `~/` paths expand to the
   current user's home directory.
+- **Release key (2026-12-03):** a key just for Mycel, alias `mycel` (`~/.android/mycel-release.jks`, password beside it in `mycel-release.password`, both owner-only; SHA-256 `1C:54:AA:E7:…:A3:67:13`). CI signs with the same key from the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` secrets. Lose it and installed apps can't be updated: keep a backup outside this machine. Builds signed with the earlier key must be uninstalled before this one installs.
 - The universal release manifest task validates the configuration:
   `./gradlew --project-dir apps/desktop-mobile/src-tauri/gen/android :app:processUniversalReleaseMainManifest`
 - Full Gradle builds must be launched through `tauri android dev` or `tauri android build`;
