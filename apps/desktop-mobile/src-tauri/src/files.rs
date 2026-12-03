@@ -49,7 +49,7 @@ pub enum FileError {
     Store(#[from] StoreError),
 }
 
-fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FileError + '_ {
+pub(crate) fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FileError + '_ {
     move |source| FileError::Io {
         path: path.display().to_string(),
         source,
@@ -91,7 +91,7 @@ pub struct FilesState {
     pending: Mutex<Vec<Opened>>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // Plain maps: a panic elsewhere can't leave them half-updated.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -178,7 +178,7 @@ pub fn typ_arguments(args: &[String], cwd: &Path) -> Vec<PathBuf> {
 
 /// `rel` joined onto `root`, if it stays inside `root` (lexically: `..` may
 /// not climb out, and absolute paths are refused).
-fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let mut parts: Vec<&std::ffi::OsStr> = Vec::new();
     for component in Path::new(rel).components() {
         match component {
@@ -209,7 +209,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 
 /// Every string literal in Typst `source` (code and markup), e.g. the paths
 /// in `image("photo.png")`, `bibliography("refs.bib")`, `include "ch1.typ"`.
-fn string_literals(source: &str) -> Vec<String> {
+pub(crate) fn string_literals(source: &str) -> Vec<String> {
     fn walk(node: &SyntaxNode, out: &mut Vec<String>) {
         if node.kind() == SyntaxKind::Str
             && let Some(s) = node.cast::<ast::Str>()
@@ -286,7 +286,7 @@ pub fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String>
 
 /// Write `data` to `path` through a temporary file in the same folder, so a
 /// crash never leaves half a file.
-fn write_atomically(path: &Path, data: &[u8]) -> Result<(), FileError> {
+pub(crate) fn write_atomically(path: &Path, data: &[u8]) -> Result<(), FileError> {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -355,7 +355,7 @@ pub fn save_linked(
 /// Held while a linked file is written and its link updated (and while a
 /// link is checked or re-recorded), so a check never sees the new file next
 /// to the old link: Mycel's own saves must never look like outside changes.
-static LINK_WRITES: Mutex<()> = Mutex::new(());
+pub(crate) static LINK_WRITES: Mutex<()> = Mutex::new(());
 
 /// How a linked file compares with what Mycel last read or wrote.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -383,7 +383,7 @@ pub fn disk_state(known: Option<&[u8]>, now: Option<&[u8]>) -> DiskState {
 }
 
 /// The bytes of `path`, or `None` when it doesn't exist.
-fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
+pub(crate) fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -405,7 +405,12 @@ pub fn check_link(
         return Ok(None);
     };
     let now = read_if_exists(Path::new(&link.path))?;
-    Ok(Some(disk_state(link.disk.as_deref(), now.as_deref())))
+    let state = disk_state(link.disk.as_deref(), now.as_deref());
+    // An edited chapter or bibliography changes the page as much as its main file.
+    if state == DiskState::Same && !crate::project::changed_files(store, page_id)?.is_empty() {
+        return Ok(Some(DiskState::Changed));
+    }
+    Ok(Some(state))
 }
 
 /// Keep Mycel's version of page `page_id` over what is on disk now: the file
@@ -431,6 +436,7 @@ pub fn keep_linked(store: &crate::store::Store, page_id: &str) -> Result<(), Fil
             saved,
         },
     )?;
+    crate::project::know_current_files(store, page_id)?;
     Ok(())
 }
 
@@ -495,7 +501,7 @@ pub fn write_new_file(
     }
 }
 
-fn linked_folder(store: &crate::store::Store, page_id: &str) -> Result<PathBuf, FileError> {
+pub(crate) fn linked_folder(store: &crate::store::Store, page_id: &str) -> Result<PathBuf, FileError> {
     let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
     Ok(Path::new(&link.path)
         .parent()
@@ -506,7 +512,7 @@ fn linked_folder(store: &crate::store::Store, page_id: &str) -> Result<PathBuf, 
 // ---- Commands ---------------------------------------------------------------
 
 /// Run `f` on a blocking thread (file system, dialogs, SQLite).
-async fn blocking<T, F>(f: F) -> CommandResult<T>
+pub(crate) async fn blocking<T, F>(f: F) -> CommandResult<T>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, FileError> + Send + 'static,

@@ -243,7 +243,12 @@ pub async fn link_watch<R: Runtime>(
         let mut targets = Vec::new();
         for page_id in page_ids {
             if let Some(link) = store.link(&page_id)? {
-                targets.push((PathBuf::from(link.path), page_id));
+                targets.push((PathBuf::from(link.path), page_id.clone()));
+                // The page's other files (chapters, bibliographies); best effort.
+                match crate::project::file_paths(&store, &page_id) {
+                    Ok(paths) => targets.extend(paths.into_iter().map(|path| (path, page_id.clone()))),
+                    Err(error) => log::warn!("couldn't list the files of page {page_id}: {error}"),
+                }
             }
         }
         watch.set(&store, targets, move |change| {

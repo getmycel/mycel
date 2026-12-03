@@ -40,6 +40,14 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE doc_updates (
         path TEXT NOT NULL UNIQUE,
         disk BLOB,
         saved TEXT NOT NULL
+    ) WITHOUT ROWID;",
+    // A linked page's other files (chapters, bibliographies, images) as
+    // Mycel last read or wrote them, relative to the linked file's folder.
+    "CREATE TABLE link_files (
+        page_id TEXT NOT NULL,
+        rel TEXT NOT NULL,
+        disk BLOB NOT NULL,
+        PRIMARY KEY (page_id, rel)
     ) WITHOUT ROWID;"];
 
 /// A stored document: its updates in order, and the sequence number of the
@@ -318,7 +326,63 @@ impl Store {
     /// # Errors
     /// On database errors.
     pub fn remove_link(&self, page_id: &str) -> Result<(), StoreError> {
-        self.conn().execute("DELETE FROM links WHERE page_id = ?1", [page_id])?;
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM links WHERE page_id = ?1", [page_id])?;
+        tx.execute("DELETE FROM link_files WHERE page_id = ?1", [page_id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Page `page_id`'s other files as Mycel last read or wrote them:
+    /// (path relative to the linked file's folder, bytes), by path.
+    ///
+    /// # Errors
+    /// On database errors.
+    pub fn link_files(&self, page_id: &str) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
+        let conn = self.conn();
+        let mut statement =
+            conn.prepare("SELECT rel, disk FROM link_files WHERE page_id = ?1 ORDER BY rel")?;
+        let rows = statement.query_map([page_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Record one of page `page_id`'s files as Mycel read or wrote it;
+    /// `None` forgets it (the file is gone).
+    ///
+    /// # Errors
+    /// On database errors.
+    pub fn set_link_file(&self, page_id: &str, rel: &str, disk: Option<&[u8]>) -> Result<(), StoreError> {
+        let conn = self.conn();
+        match disk {
+            Some(disk) => conn.execute(
+                "INSERT INTO link_files (page_id, rel, disk) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (page_id, rel) DO UPDATE SET disk = excluded.disk",
+                params![page_id, rel, disk],
+            )?,
+            None => conn.execute(
+                "DELETE FROM link_files WHERE page_id = ?1 AND rel = ?2",
+                params![page_id, rel],
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Replace everything recorded about page `page_id`'s files with `files`.
+    ///
+    /// # Errors
+    /// On database errors; nothing changes then.
+    pub fn replace_link_files(&self, page_id: &str, files: &[(String, Vec<u8>)]) -> Result<(), StoreError> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM link_files WHERE page_id = ?1", [page_id])?;
+        for (rel, disk) in files {
+            tx.execute(
+                "INSERT INTO link_files (page_id, rel, disk) VALUES (?1, ?2, ?3)",
+                params![page_id, rel, disk],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -330,6 +394,16 @@ impl Store {
     pub fn set_link(&self, page_id: &str, link: &Link) -> Result<(), StoreError> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
+        // What is known about other files is only good next to the same
+        // linked file: a page linked elsewhere, or another page that loses
+        // this file, starts over.
+        tx.execute(
+            "DELETE FROM link_files WHERE page_id IN (
+                SELECT page_id FROM links
+                WHERE (page_id = ?1 AND path <> ?2) OR (path = ?2 AND page_id <> ?1)
+            )",
+            params![page_id, link.path],
+        )?;
         tx.execute(
             "DELETE FROM links WHERE page_id = ?1 OR path = ?2",
             params![page_id, link.path],
@@ -559,6 +633,67 @@ mod tests {
         s.remove_link("p").unwrap();
         assert!(s.link("p").unwrap().is_none());
         assert_eq!(s.link("q").unwrap().map(|l| l.path).as_deref(), Some("/b.mycel"));
+    }
+
+    /// What `link_files` returns for a page with no known files.
+    const NO_FILES: [(String, Vec<u8>); 0] = [];
+
+    fn plain_link(path: &str) -> Link {
+        Link { path: path.to_owned(), disk: None, saved: String::new() }
+    }
+
+    #[test]
+    fn set_link_file_should_replace_and_forget_a_files_bytes() {
+        let s = store();
+        s.set_link_file("p", "ch1.typ", Some(b"one")).unwrap();
+        s.set_link_file("p", "ch1.typ", Some(b"two")).unwrap();
+        s.set_link_file("p", "refs.bib", Some(b"bib")).unwrap();
+        s.set_link_file("p", "refs.bib", None).unwrap();
+        assert_eq!(s.link_files("p").unwrap(), vec![("ch1.typ".to_owned(), b"two".to_vec())]);
+    }
+
+    #[test]
+    fn replace_link_files_should_drop_files_not_listed() {
+        let s = store();
+        s.set_link_file("p", "old.typ", Some(b"x")).unwrap();
+        s.replace_link_files("p", &[("new.typ".to_owned(), b"y".to_vec())]).unwrap();
+        assert_eq!(s.link_files("p").unwrap(), vec![("new.typ".to_owned(), b"y".to_vec())]);
+    }
+
+    #[test]
+    fn set_link_should_keep_known_files_when_the_path_stays_the_same() {
+        let s = store();
+        s.set_link("p", &plain_link("/a/main.typ")).unwrap();
+        s.set_link_file("p", "ch1.typ", Some(b"x")).unwrap();
+        s.set_link("p", &plain_link("/a/main.typ")).unwrap();
+        assert_eq!(s.link_files("p").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn set_link_should_forget_known_files_when_the_page_moves_elsewhere() {
+        let s = store();
+        s.set_link("p", &plain_link("/a/main.typ")).unwrap();
+        s.set_link_file("p", "ch1.typ", Some(b"x")).unwrap();
+        s.set_link("p", &plain_link("/b/main.typ")).unwrap();
+        assert_eq!(s.link_files("p").unwrap(), NO_FILES);
+    }
+
+    #[test]
+    fn set_link_should_forget_known_files_of_the_page_losing_the_file() {
+        let s = store();
+        s.set_link("p", &plain_link("/a/main.typ")).unwrap();
+        s.set_link_file("p", "ch1.typ", Some(b"x")).unwrap();
+        s.set_link("q", &plain_link("/a/main.typ")).unwrap();
+        assert_eq!(s.link_files("p").unwrap(), NO_FILES);
+    }
+
+    #[test]
+    fn remove_link_should_forget_the_pages_known_files() {
+        let s = store();
+        s.set_link("p", &plain_link("/a/main.typ")).unwrap();
+        s.set_link_file("p", "ch1.typ", Some(b"x")).unwrap();
+        s.remove_link("p").unwrap();
+        assert_eq!(s.link_files("p").unwrap(), NO_FILES);
     }
 
     #[test]

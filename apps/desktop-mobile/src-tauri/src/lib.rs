@@ -16,6 +16,8 @@ mod menu;
 #[cfg(target_os = "linux")]
 mod migrate;
 #[cfg(desktop)]
+mod project;
+#[cfg(desktop)]
 mod recent;
 mod store;
 #[cfg(desktop)]
@@ -177,6 +179,13 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         files::link_check,
         files::link_keep,
         files::link_reload,
+        project::project_save_file,
+        project::project_note_files,
+        project::project_changed_files,
+        project::folder_pick_dialog,
+        project::folder_scan,
+        project::folder_open,
+        project::folder_write_new,
         watch::link_watch,
     ]
 }
