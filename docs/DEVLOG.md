@@ -901,3 +901,23 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - Templated pages (charged-ieee, academi-notes-gr) keep their options.
   - The smoke test passes up to the old `.mycel` thumbnail step.
 - The architecture page (wrapper and settle loop) was updated and republished.
+
+### Template header with its setup statements (A3, B1, B2), 2026-12-04
+
+- **What:** `Template` gains `preamble` (the setup statements before the `#show:`, verbatim and in order: comments, more imports, `#let`, `#set`, selector `#show` rules; `""` is a blank line) and `importAt` (how many come before the template's import). `import.rs` `detect_template` walks those statements and resolves the template function against every import: an explicit item beats a wildcard, and a `#let` of the same name or a built-in such as `columns` (`BUILTIN_TRANSFORMS`) doesn't count. Of several `#show:` rules the first with arguments wins (abiding-ifacconf's `#show: ifacconf-rules` stays in the preamble). A `;` after the show is dropped. The serializer writes the statements back in place.
+- **Leading comments stay in the header** (in the preamble, before the import). Before, they moved into the body after the `#show:`, and with many more headers recognised, that changed rendering (rasko-europass: a body of only comments).
+- **B1, a first cut:** the front matter has a collapsed "Setup · N lines" box above Document details, with the statements as code (one box for the lines before the import when there are any, one for the lines before the show). `useTemplateState.savePreamble` writes it back. A browser check put `fill: rgb("#123456")` into ilm's `#set text(..)` there, and the compiled page's SVG then had that colour.
+- **B2:** raw blocks that only set up (`utils/setupSource.ts` `isSetupSource`: `#import`/`#let`/`#set`/`#show` and comments, continuation lines indented or starting with a closing bracket) get no preview crop in `renderedBlocks`.
+- **Front matter:** a multi-line code argument is edited in a textarea. A one-line input joined the lines, so a `//` comment inside (ilm's `authors`) would swallow the rest of the value.
+- **Measured** (`templates --all`, 937 packages):
+
+  | | before | after |
+  |---|---|---|
+  | compiling | 870 | 871 |
+  | header recognised | 348 (40%) | 674 (77%) |
+  | identical after round trip | 820 | 821 |
+  | mostly raw (≥ half the top blocks) | 258 | 212 |
+
+  No template lost its header, and none newly differs. In the app (8 templates, from ilm to abiding-ifacconf), all settle with no diagnostics and show the template line, the Setup box and the fields.
+- **Sweep memory:** the full sweep grows past 4 GB in one process, and with the dev server and Chromium running it set off the OOM killer (it took the dev server too). Run it in chunks, each in its own scope: `systemd-run --user --scope -p MemoryMax=4G … --limit 60` in a loop. It resumes from the JSONL.
+- **Smoke passes again.** Importing a `.mycel` in the browser goes through `expandZips` (zip import), which kept `.mycel/thumbnail.png` as a page file ("Imported … with 6 files"). It now drops Mycel's own folder like the manifest, with a test.
