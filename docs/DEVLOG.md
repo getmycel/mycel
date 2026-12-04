@@ -857,3 +857,47 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Toasts** (user request: tell the user about important actions). `notify()` was status line + announcer only, easy to miss and nearly invisible on a phone. Added `useToasts` + `ToastStack`: bottom-centre, max 3, 4 s (8 s for messages that read as errors), a repeated message restarts instead of stacking. **First version had a dismiss button and blocked clicks:** the smoke's math-block click landed on a toast. Toasts are now `pointer-events: none` and `aria-hidden` (the announcer already speaks them). Smoke passes.
 - **"No notification" on the phone, though the export worked:** the announcer read "Exported Welcome to Mycel.zip" and the build had `ToastStack`. The first toast style (surface grey on the dark canvas, `text-sm`, 4 s) was nearly invisible next to the page's bottom chip and appeared just as the picker closed. Toasts are now inverted (`bg-ink text-canvas`, light on dark and dark on light), `text-base font-medium`, 5 s; errors get a danger start border. Checked on the device by injecting a toast through WebView remote debugging (`adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` + `puppeteer.connect`). Note: `@theme inline` means `--color-*` don't exist at runtime; the runtime vars are `--text`, `--bg`, ...
 - **Toasts moved to the top and made dismissable** (user request). Each toast is one `<button>` ("Dismiss: …"); the stack around it lets clicks through. The cost: a toast covers whatever is under it for up to 5 s, and the smoke's click on the files rail right after an import hit the "Imported …" toast. The smoke now hides toasts with injected CSS (`html:not([data-smoke-toasts]) .toast-stack`) except in a new "toasts work" step (appears near the top, a tap removes it). Smoke passes.
+
+### Typst Universe template sweep, 2026-12-04
+
+- **User request:** run every Universe template in headless Mycel, screenshot it, report what works, and have Fable plan improvements to compatibility and to how blocks look and behave. The plan is `docs/template-compat-plan.md`; the data (`report.md`, `rust.jsonl`, `ui.jsonl`, `passes.jsonl`, `shots/`) is in `~/dev/mycel-template-sweep/`, outside the repo.
+- **Tools:** `examples/templates.rs` gained `--all --json <file> [--limit N]`, which writes one JSON line per template and resumes. Each line has compile status, round trip, block census, what raw blocks start with, function names, fonts asked for and compile passes. Archives are cached in `~/.cache/mycel-sweep/packages`. `apps/web/e2e/template-sweep.ts` starts each template from the gallery in a fresh browser context against `bun run dev`. It takes the first starter of multi-starter packages, records editor and preview facts, and shoots a split view plus a 2400 px Edit view. It resumes and relaunches Chromium if it dies. `apps/web/e2e/template-report.ts` aggregates both passes into `report.md` and `summary.json`.
+- **Numbers (937 packages, newest version each):**
+  - 870 starters compile unmodified, 64 don't (upstream), and 3 lack `[template]`.
+  - 94% of compiling starters render identically after the round trip.
+  - Only 40% have their template header recognised.
+  - 37% are mostly raw Typst.
+  - In the app, 842 of 870 settled, 391 show the missing-fonts banner and 15 show diagnostics the Rust pass didn't.
+  - The sweep took about 3.5 s per template at concurrency 2.
+- **Bug found:** `compileSettled` (`packages/engine/src/index.ts`) stops after 10 passes, while 28 templates need 12–18 (package dependency chains and fonts). The status then stays "Fetching N…" forever with nothing in flight, and the preview never renders. Not fixed yet; see plan A1.
+- **Found by the review, checked in code:** documents whose template header isn't recognised (522 of 870) are previewed inside Mycel's default template (`previewMain`), so their options form shows the default's 10 fields. `mycel-plain` returns `none` for an empty join, which breaks free-cv.
+- **Gotchas:** background jobs die when the agent runtime restarts, so run long sweeps with `setsid nohup`. zsh doesn't word-split `$VAR`; use `${=VAR}`.
+
+### Settle loops go on while they make progress, 2026-12-04
+
+- **Plan A1** (`docs/template-compat-plan.md`). `MycelEngine` has one private `settle(step, onRound)` used by `compileSettled`, `templateStarter`, `packageFunctions` and `pluginManifest`. It fetches only the requests that are new in this loop and stops when nothing is left, when a round brings nothing new (no progress), or at `MAX_SETTLE_ROUNDS` (50). Each loop used to stop at a fixed 10. The other three throw `couldn't load <what>` when requests are left.
+- **`compileSettled(onPass)`:** `onPass` now gets `(output, last)`. The host's final `rendered` message has `pending: 0` and `unresolved: [...]` (`describeRequest`: package spec, `font …` or URL). The status reads "Couldn't load …" instead of "Fetching N…" forever, and everything that waits for `pending === 0` treats the compile as finished.
+- **Checked:**
+  - Engine tests: a 15-level package chain settles (16 passes) and a 60-level one stops at the cap with `chain-50` left.
+  - The 28 templates that never rendered in the sweep all compile in the app now, in 0.5–3.2 s.
+  - `bun run test` and `apps/web` unit tests pass, and the build and `e2e/embed.ts` pass.
+- **Smoke:** `bun run smoke` fails at the `.mycel` export step because it expects 7 entries and `.mycel/thumbnail.png` (commit 48c2466) makes 8. That test predates this change.
+- **Mistake fixed:** an early `cargo fmt -p mycel-doc-model` rewrapped the crate. This repo isn't rustfmt-formatted, so don't run `cargo fmt`. Restored from HEAD after checking that the diffs were formatting only.
+
+### Documents that lay themselves out skip the default template, 2026-12-04
+
+- **Plan A2.** `ownsLayout` (`apps/web/src/utils/ownLayout.ts`) is true for a page without a template header whose top-level raw Typst blocks `#set page(..)`, or apply a `#show:` everything-rule while some block `#import`s. That's a template Mycel didn't recognise as the header, such as ilm, whose `#set text` sits between the import and the show. A bare `#show: columns.with(2)` in a document that imports nothing keeps the default template. The narrower rule is deliberate, so ordinary pages aren't affected.
+- **Effects:**
+  - `previewMain` leaves the default template out for such documents.
+  - `useTemplateState.ownLayout` (set in `sync`) makes the editor follow the body font Typst used, as for templated pages.
+  - The options form says the document sets up its own layout instead of offering the default template's 10 fields. The menu item stays, because the desktop menu and the smoke test list it.
+- **`mycel-plain`** (`preview-checkboxes.typ`) now ends with `+ ""`, because an empty `.join()` is `none` and `.trim()` failed (free-cv). Checked in the WASM engine that `().join() + ""` trims to `""`.
+- **Checked:**
+  - 6 tests in `apps/web/test/own-layout.test.ts`.
+  - The app sweep on the 15 templates that showed diagnostics plus controls: adaptable-pset, nova-pset, free-cv, vocabulo, tum-tastic-thesis and minimal-thesis-luebeck are clean.
+  - badformer still panics inside cetz, so that guess was wrong.
+  - The 7 file-not-found ones are A5.
+  - ilm's preview is its own cover page now.
+  - Templated pages (charged-ieee, academi-notes-gr) keep their options.
+  - The smoke test passes up to the old `.mycel` thumbnail step.
+- The architecture page (wrapper and settle loop) was updated and republished.

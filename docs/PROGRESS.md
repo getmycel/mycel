@@ -6,6 +6,13 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Template sweep and plan (2026-12-04)
+
+- **What:** every Typst Universe template (937) was run through the engine and the web app. The prioritised plan is in `docs/template-compat-plan.md`, and the DEVLOG entry has the numbers and tools.
+- **Done 2026-12-04:** A1 (settle loops go on while they make progress; 28 templates render) and A2 (`ownsLayout`: no default template around self-templated pages; the `mycel-plain` fix). See the DEVLOG.
+- **Next:** A3 with B1 and B2 (the ordered preamble, the document setup card, no crops for setup blocks), then A5 (starter files), then B3 and B4 (page cards, column-aware crops).
+- **Measure** each change by re-running the sweep, which resumes. The commands are at the top of the plan.
+
 ### OpenCloud app (2026-12-03, Mycel bundled; tested against a stand-in, not yet in a real OpenCloud)
 
 - **What:** open and edit `.typ` and `.mycel` files from OpenCloud in Mycel. `integrations/opencloud` is an OpenCloud
