@@ -38,6 +38,9 @@ code {
 
 .top, main, footer { max-width: 72rem; margin: 0 auto; padding-inline: 1rem; }
 .top { display: flex; align-items: center; justify-content: space-between; padding-block: 1rem; }
+.top-links { display: flex; align-items: center; gap: 1.2rem; }
+.top-links > a:not(.button) { color: var(--text); text-decoration: none; font-weight: 600; }
+.top-links > a:not(.button):hover { color: var(--accent); }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; font-size: 1.25rem; color: var(--text); text-decoration: none; }
 
 .button {
@@ -81,6 +84,14 @@ h2 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.01em; margin: 0 0 1
 figure { margin: 0; }
 figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 0.6rem; }
 .phone { max-width: 18rem; margin-inline: auto; }
+
+.download { padding-block: 2rem 3rem; scroll-margin-top: 1rem; }
+.download > .note { margin: 0 0 1.5rem; max-width: 46rem; }
+.download > .note:last-child { margin: 1.5rem 0 0; }
+.platforms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.platforms li { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
+.platforms h3 { margin: 0; }
+.platforms p { font-size: 0.95rem; }
 
 .status { padding-block: 2rem 3rem; max-width: 46rem; }
 .status p { color: var(--muted); font-size: 1.05rem; }

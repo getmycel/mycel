@@ -26,7 +26,10 @@
   <body>
     <header class="top">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32" /> Mycel</a>
-      <a class="button small" href="https://app.getmycel.dev/">Open the app</a>
+      <nav class="top-links">
+        <a href="https://github.com/getmycel/mycel">GitHub</a>
+        <a class="button small" href="https://app.getmycel.dev/">Open the app</a>
+      </nav>
     </header>
 
     <main>
@@ -40,7 +43,7 @@
         </p>
         <div class="actions">
           <a class="button" href="https://app.getmycel.dev/">Open Mycel in your browser</a>
-          <span class="note">Runs entirely in your browser, offline too. Desktop apps for Linux, macOS and Windows are coming.</span>
+          <span class="note">Runs entirely in your browser, offline too. Or <a href="#download">download the app</a> for Linux, macOS, Windows or Android.</span>
         </div>
         <picture class="shot hero-shot">
           <source srcset="/images/split-dark.webp" media="(prefers-color-scheme: dark)" />
@@ -95,6 +98,39 @@
           <img src="/images/mobile.webp" alt="Mycel's phone layout showing a typeset page" width="600" height="1299" loading="lazy" />
           <figcaption>On phones too.</figcaption>
         </figure>
+      </section>
+
+      <!-- Release links: the file names carry the version. On a new release, change
+           every 0.1.0 below (and the tag in the URLs) to match its assets. -->
+      <section class="download" id="download" aria-labelledby="download-title">
+        <h2 id="download-title">Download</h2>
+        <p class="note">
+          Version 0.1.0, an early preview. The desktop apps update themselves when a new version is out.
+          They aren't code-signed yet, so macOS and Windows warn the first time you open them.
+        </p>
+        <ul class="grid platforms">
+          <li>
+            <h3>Linux</h3>
+            <a class="button" href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_amd64.AppImage">AppImage</a>
+            <p>Or as a package: <a href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_amd64.deb">.deb</a> (Debian, Ubuntu) · <a href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel-0.1.0-1.x86_64.rpm">.rpm</a> (Fedora, openSUSE). x86-64.</p>
+          </li>
+          <li>
+            <h3>macOS</h3>
+            <a class="button" href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_aarch64.dmg">Apple silicon</a>
+            <p>For Intel Macs: <a href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_x64.dmg">Intel .dmg</a>.</p>
+          </li>
+          <li>
+            <h3>Windows</h3>
+            <a class="button" href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_x64-setup.exe">Installer</a>
+            <p>Or as an <a href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_x64_en-US.msi">.msi</a> package. x64.</p>
+          </li>
+          <li>
+            <h3>Android</h3>
+            <a class="button" href="https://github.com/getmycel/mycel/releases/download/v0.1.0/Mycel_0.1.0_android-arm64.apk">APK</a>
+            <p>For 64-bit ARM phones. Install it from the file; it isn't in a store yet.</p>
+          </li>
+        </ul>
+        <p class="note">All files and release notes: <a href="https://github.com/getmycel/mycel/releases">GitHub releases</a>.</p>
       </section>
 
       <section class="status">
