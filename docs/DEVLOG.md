@@ -3,6 +3,18 @@
 Dated, append-only notes: what was tried, measured and learned in each session. Newest first.
 `PROGRESS.md` holds the current status and next steps; `PLAN.md` holds the design.
 
+## 2026-12-04
+
+### Desktop updater, app side
+
+- **Key:** `cargo tauri signer generate --ci -p <random> -w ~/.tauri/mycel.key` (password in `~/.tauri/mycel.key.password`, all 0600, outside the repo). The CLI accepts no key without a password.
+- **Read in the plugin source (`tauri-plugin-updater` 2.14.1, `src/updater.rs`):** the manifest lookup is `{os}-{arch}-{bundle_type}` (`:46`, `:558`). Linux installs as AppImage, deb (`dpkg -i`) or rpm (`rpm -U`) by the running bundle type (`:1214`), through pkexec/sudo for the packages. The Windows `install` runs the installer and `std::process::exit(0)`s (`:1009`). With no bundle type it falls back to replacing an AppImage, so `update.rs` refuses unbundled builds. `Update` is `Clone`; `download` and `install` are separate, which lets the UI ask about unsaved changes between them.
+- **`requireSignedVersion`:** the manifest isn't signed, so without it a crafted one could pair a new version with an old signed build (a downgrade). `tauri build` with CLI 2.12.4 signs with `version:` in the trusted comment (`tauri-cli` `src/bundle.rs:312`, `helpers/updater_signature.rs:169`). `cargo tauri signer sign` by hand doesn't unless given `--app-version` (checked on a dummy file). Nothing is released yet, so it's on from the start.
+- **Why `createUpdaterArtifacts` isn't in `tauri.conf.json`:** with a pubkey configured and no `TAURI_SIGNING_PRIVATE_KEY`, `tauri build` stops with an error (`bundle.rs`, read, not run), which would break local and CI builds. It goes in the release workflow once the secret exists.
+- **Release workflow + GitHub Releases** (user's choice of host): see PROGRESS 13 › Updater. `scripts/updater-manifest.ts` was checked on fake bundle files (all seven keys right; refuses a tag that isn't the conf version and a bundle without `.sig`). The workflow hasn't run.
+- **Going public, prepared** (user: issues only for now, no outside code until CLA vs DCO is decided; Claude triage and `@claude` like Kastio): `CONTRIBUTING.md`, `SECURITY.md` (private advisories), issue forms, `triage.yml` + `.github/triage/` (Kastio's, Mycel's labels and docs; labels created on GitHub), `claude.yml`, `outside-prs.yml` (`pull_request_target`, never checks out the PR; closes PRs from non-collaborators). History scan before going public: no keys, tokens or `.env`/keystore files in 236 commits; old docs name `/home/snoozy/…` paths. Branch protection isn't available on a private repo without GitHub Pro, so it's set after the switch.
+- **UI:** the close guard's unsaved-changes question moved into `useDesktop.confirmUnsaved(action)` and serves both Close and Restart. Checks: clippy `-D warnings` (workspace), `vue-tsc`, web tests 74. Not run: an actual update (needs two signed bundles and a served `latest.json`).
+
 ## 2026-12-03
 
 ### OpenCloud editor: documents sidebar and New in the ⋯ menu

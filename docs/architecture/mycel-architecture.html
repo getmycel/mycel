@@ -108,7 +108,7 @@ pre.cmd .c { color: var(--muted); }
 
 <main>
 <header class="intro">
-  <p class="eyebrow">Mycel · state of 2026-12-03</p>
+  <p class="eyebrow">Mycel · state of 2026-12-04</p>
   <h1>How Mycel fits together</h1>
   <p class="lede">A guide for extending the editor yourself. It follows one document from the editor to the preview and back. Then it gives recipes for the changes you're most likely to make.</p>
   <p>Mycel has two halves. The <strong>editor</strong> works on blocks (ProseMirror/Tiptap JSON), which are synced and stored as Yjs documents. The <strong>engine</strong> works on Typst source. One Rust crate converts between them both ways, and that crate runs everywhere: compiled to WebAssembly in the browser and on mobile, and natively in the desktop app.</p>
@@ -135,7 +135,7 @@ flowchart TB
     World["crates/typst-world<br/>mycel-world: World, Engine,<br/>@mycel/sdk, inspect, templates, regions"]
     Doc["crates/doc-model<br/>blocks ⇄ .typ"]
   end
-  Tauri["apps/desktop-mobile/src-tauri<br/>engine.rs · store.rs · files.rs · menu.rs<br/>watch.rs · recent.rs · export.rs"]
+  Tauri["apps/desktop-mobile/src-tauri<br/>engine.rs · store.rs · files.rs · menu.rs<br/>watch.rs · recent.rs · update.rs · export.rs"]
   App --> Editor
   App --> Store
   App --> Panes
@@ -159,7 +159,7 @@ flowchart TB
     <div class="layer"><span class="name">packages/editor</span><span class="what">The Tiptap schema that mirrors the Rust model node for node, plus editing behaviour: source views for math and raw Typst (the render stays above while editing and follows the edit live; the source is coloured by Typst's own highlighter through the engine's <code>highlight</code> call, drawn under a transparent textarea by <code>SourceHighlight</code>), function blocks (a rendered call without a body edits as Typst source by turning into a raw Typst block; calls with a body use the arguments form), the <code>#</code>/<code>/</code> block menu, the <code>@</code> reference menu and the <code>[[</code> page-link menu (all on <code>trigger-menu.ts</code> or the slash menu), typed calls becoming blocks (<code>typst-code.ts</code>), Typst paste, and everything the editor shows from the compile: diagnostics, block renders, reference text, heading looks.</span></div>
     <div class="layer"><span class="name">packages/store</span><span class="what">The workspace: one index Yjs document (the page tree) and one Yjs document per page, behind a <code>DocStorage</code> interface. A page's text files (chapters, <code>.bib</code>) are sources in its document: <code>Y.Text</code>, or a <code>Y.XmlFragment</code> of blocks once a <code>.typ</code> chapter has been opened in the block editor. Binary files are assets, stored under their SHA-256 hash. The index also holds which pages link to which (for "Linked from") and the workspace's library: uploaded template packages and fonts. A page whose <code>file</code> is set is the working copy of a file on disk (desktop): it is left out of the tree, recent and starred, and listed under Local files or its local folder instead (see <a href="#multifile">Multi-file documents</a>), where Close drops the working copy and never touches the file.</span></div>
     <div class="layer"><span class="name">apps/web</span><span class="what">The app itself. <code>App.vue</code> is the shell: the workspace, sidebar, library, dialogs, header and the split layout. It hands its pieces (header, notice bars, sidebar, the panes) to one of two layouts: <code>layouts/DesktopLayout.vue</code> (sidebar beside the workspace, split view) or <code>layouts/MobileLayout.vue</code> (one bar with title, star, edit ⇄ preview and page actions; the page tree and workspace menu in a drawer). The layout is chosen once per load by device (<code>useLayoutKind</code>: a touch screen narrower than 50rem, or <code>?layout=</code>), never on resize, because switching remounts the panes and their engines. It renders one or two <code>components/pane/PageView.vue</code>, each with its own editor, preview, view mode, page files and engine. The shared shell talks to the focused pane through <code>components/pane/context.ts</code>. The composables each own one concern (<code>useLibrary</code> for My templates and fonts, <code>useEngineClient</code> for compile results, <code>useOpenPages</code> for the documents both panes share), and <code>components/</code> holds the UI, including the front matter fields above a templated page.</span></div>
-    <div class="layer"><span class="name">apps/desktop-mobile</span><span class="what">The Tauri 2 shell. On desktop it runs the engine natively. On every platform it provides SQLite storage. On desktop only, it adds linked <code>.typ</code> files (watched for outside changes in <code>watch.rs</code>), native dialogs, the menu bar and Open Recent (<code>recent.rs</code>).</span></div>
+    <div class="layer"><span class="name">apps/desktop-mobile</span><span class="what">The Tauri 2 shell. On desktop it runs the engine natively. On every platform it provides SQLite storage. On desktop only, it adds linked <code>.typ</code> files (watched for outside changes in <code>watch.rs</code>), native dialogs, the menu bar and Open Recent (<code>recent.rs</code>), and app updates (<code>update.rs</code>, <code>tauri-plugin-updater</code>; endpoint and public key in <code>tauri.conf.json</code> <code>plugins.updater</code>). The UI (<code>useAppUpdate</code> + <code>UpdateNotice.vue</code>) checks quietly 10 s after start and on Help › Check for Updates…, then runs <code>update_check</code> → <code>update_download</code> → the unsaved-changes question (<code>useDesktop.confirmUnsaved</code>, the same one as closing) → <code>update_install</code>, which installs and restarts (on Windows the installer closes the app). Only bundled builds update: without a bundle type (<code>cargo tauri dev</code>, a bare release binary) <code>update_check</code> refuses.</span></div>
     <div class="layer"><span class="name">integrations/opencloud</span><span class="what">An OpenCloud web app (Vue 3, the OpenCloud extension SDK, built with Bun) that opens <code>.typ</code> files from OpenCloud in Mycel's <code>/embed</code> page, which it ships in its own folder. It is outside the Bun workspace because it builds against OpenCloud's own packages. See <a href="#embed">Embedding</a>.</span></div>
   </div>
 </section>
@@ -367,7 +367,7 @@ flowchart TB
   UI --> ST{"storage.ts<br/>localStores()"}
   ST -- "browser" --> IDB[("IndexedDB<br/>y-indexeddb + mycel-assets")]
   ST -- "Tauri (desktop + mobile)" --> SQL[("SQLite via store_* commands<br/>native-store.ts")]
-  UI -. "desktop only" .-> DK["useDesktop → desktop.ts<br/>file_*, link_*, link_watch,<br/>project_*, folder_*<br/>menu, notify, linked-file-changed events"]
+  UI -. "desktop only" .-> DK["useDesktop → desktop.ts<br/>file_*, link_*, link_watch,<br/>project_*, folder_*, update_*<br/>menu, notify, linked-file-changed events"]
   UI -. "Chromium only" .-> FS["useWebFolderFiles → webFolders.ts<br/>File System Access handles<br/>(IndexedDB mycel-folders)"]
 </pre>
   </div>
