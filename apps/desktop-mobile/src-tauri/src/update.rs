@@ -35,9 +35,28 @@ pub enum UpdateError {
     /// [`update_download`] or [`update_install`] ran without a found or downloaded update.
     #[error("there is no update to install; check for updates first")]
     NothingPending,
-    /// The plugin failed: network, manifest, signature or installer.
-    #[error(transparent)]
-    Updater(#[from] tauri_plugin_updater::Error),
+    /// The plugin failed: network, manifest, signature or installer. The message
+    /// carries the whole `source()` chain, since the top-level error (for example
+    /// "error sending request") hides the cause: TLS, proxy or DNS.
+    #[error("{0}")]
+    Updater(String),
+}
+
+impl From<tauri_plugin_updater::Error> for UpdateError {
+    fn from(error: tauri_plugin_updater::Error) -> Self {
+        let mut message = error.to_string();
+        let mut source = std::error::Error::source(&error);
+        while let Some(cause) = source {
+            let text = cause.to_string();
+            // Wrappers often repeat their cause's text; skip the repeats.
+            if !message.ends_with(&text) {
+                message.push_str(": ");
+                message.push_str(&text);
+            }
+            source = cause.source();
+        }
+        Self::Updater(message)
+    }
 }
 
 impl Serialize for UpdateError {
