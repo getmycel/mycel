@@ -25,6 +25,8 @@ mod store;
 #[cfg(desktop)]
 pub mod thumbnail;
 #[cfg(desktop)]
+mod update;
+#[cfg(desktop)]
 mod watch;
 
 use std::sync::Arc;
@@ -76,6 +78,9 @@ pub fn run() {
         .manage(files::FilesState::default())
         .manage(watch::LinkWatch::default())
         .manage(recent::RecentState::default())
+        // Endpoint and public key: `plugins.updater` in tauri.conf.json.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::UpdateState::default())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()));
     // The save picker and writing to the URI it returns (`export.rs`).
@@ -196,6 +201,9 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         project::folder_open,
         project::folder_write_new,
         watch::link_watch,
+        update::update_check,
+        update::update_download,
+        update::update_install,
     ]
 }
 

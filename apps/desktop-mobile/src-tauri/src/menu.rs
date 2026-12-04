@@ -88,6 +88,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let help = SubmenuBuilder::new(app, "Help")
         .item(&item("shortcuts", "Keyboard Shortcuts", None)?)
         .separator()
+        .item(&item("check-updates", "Check for Updates…", None)?)
         .about(None)
         .build()?;
 
