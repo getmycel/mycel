@@ -921,3 +921,9 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   No template lost its header, and none newly differs. In the app (8 templates, from ilm to abiding-ifacconf), all settle with no diagnostics and show the template line, the Setup box and the fields.
 - **Sweep memory:** the full sweep grows past 4 GB in one process, and with the dev server and Chromium running it set off the OOM killer (it took the dev server too). Run it in chunks, each in its own scope: `systemd-run --user --scope -p MemoryMax=4G … --limit 60` in a loop. It resumes from the JSONL.
 - **Smoke passes again.** Importing a `.mycel` in the browser goes through `expandZips` (zip import), which kept `.mycel/thumbnail.png` as a page file ("Imported … with 6 files"). It now drops Mycel's own folder like the manifest, with a test.
+
+### Starter files (A5), 2026-12-04
+
+- **Sibling starters:** `template_starter_for` (`typst-world/src/template.rs`) left out every other starter's main file, even ones the chosen starter `#include`s (vienna-tech's `sections.typ` applies the template too, so `starters()` counts it as a starter). Now a starter file is left out only when no kept file names it, followed transitively: tlacuache's `main.typ` → `capitulo1.typ` → `seccion1.typ`.
+- **Starters that name their own file** (min-manual `read("manual.typ")`, thyme `path("site.typ")`): the entrypoint becomes the page's main file, so that name didn't exist. When the source names its own file in quotes, the page gets a copy of it under that name. It's a snapshot: edits to the page don't reach it. A live alias would need new page state and still break in exports, where the main file is `main.typ`.
+- **Measured** in the app on the 7 templates (kzn-ma, mtt-thesis, tlacuache-thesis-fc-unam, tudelft-thesis-novanext, vienna-tech, min-manual, thyme): "file not found" diagnostics 7 → 0. Two tests were added in `typst-world/tests/template.rs`, plus one for the self-copy.

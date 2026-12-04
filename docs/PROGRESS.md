@@ -9,8 +9,8 @@ changed, what's next, and gotchas found.
 ### Template sweep and plan (2026-12-04)
 
 - **What:** every Typst Universe template (937) was run through the engine and the web app. The prioritised plan is in `docs/template-compat-plan.md`, and the DEVLOG entry has the numbers and tools.
-- **Done 2026-12-04:** A1 (settle loops go on while they make progress; 28 templates render) and A2 (`ownsLayout`: no default template around self-templated pages; the `mycel-plain` fix). See the DEVLOG. A3 with B1 and B2 (template preamble: header 40% → 77%; the Setup box; no crops for setup blocks) and the `.mycel` import thumbnail fix: see the DEVLOG.
-- **Next:** A5 (starter files), then B3 and B4 (page cards, column-aware crops), then A7 (comments merged into the next raw block) and A4 (aliased imports, closures).
+- **Done 2026-12-04:** A1 (settle loops go on while they make progress; 28 templates render) and A2 (`ownsLayout`: no default template around self-templated pages; the `mycel-plain` fix). See the DEVLOG. A3 with B1 and B2 (template preamble: header 40% → 77%; the Setup box; no crops for setup blocks) and the `.mycel` import thumbnail fix: see the DEVLOG. A5 (starter files: 7 file-not-found starters clean).
+- **Next:** B3 and B4 (page cards, column-aware crops), then A7 (comments merged into the next raw block), A6 (fonts) and A4 (aliased imports, closures).
 - **Measure** each change by re-running the sweep, which resumes. The commands are at the top of the plan.
 
 ### OpenCloud app (2026-12-03, Mycel bundled; tested against a stand-in, not yet in a real OpenCloud)
