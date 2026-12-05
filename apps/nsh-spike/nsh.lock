@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "mycel-native",
+      "version": "0.1.0",
+      "path": "ext/mycel-native",
+      "module": "mycel-native"
+    },
+    {
+      "name": "nsh-vue",
+      "version": "0.1.2",
+      "source": "git+https://github.com/Snoozyman/nsh-vue",
+      "commit": "2b1a4b038892cee2991bd3e13adf774a216878a4",
+      "dir": "github.com/Snoozyman/nsh-vue/0.1.2",
+      "exports": {
+        "nsh-vue": "runtime/index.ts"
+      }
+    }
+  ]
+}

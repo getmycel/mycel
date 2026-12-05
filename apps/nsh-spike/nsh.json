@@ -1,0 +1,20 @@
+{
+  "name": "Mycel",
+  "id": "dev.getmycel.mycelnsh",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-vue": {
+      "github": "Snoozyman/nsh-vue",
+      "version": "^0.1.2"
+    },
+    "mycel-native": {
+      "path": "ext/mycel-native"
+    }
+  },
+  "resolve": {
+    "alias": {
+      "vue": "nsh-vue"
+    }
+  }
+}

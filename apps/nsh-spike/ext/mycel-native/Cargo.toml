@@ -1,0 +1,25 @@
+[package]
+name = "mycel-native"
+description = "Mycel's Rust for the NSH app: the Typst engine and the block model, as an nshm the app's TSX imports."
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Its own workspace: Mycel's root workspace builds the Tauri app, and this
+# crate is built by nsh.
+[workspace]
+
+[dependencies]
+nsh-core = "0.8.1"
+mycel-world = { path = "../../../../crates/typst-world", features = ["system-fonts"] }
+mycel-doc-model = { path = "../../../../crates/doc-model" }
+serde_json = "1"
+log = "0.4"
+base64 = "0.22"
+typst-syntax = "0.15.1"
+typst-render = "0.15.1"
+typst-layout = "0.15.1"
+typst-utils = "0.15.1"
+notify-debouncer-mini = "0.8"
+tokio = { version = "1", features = ["sync"] }

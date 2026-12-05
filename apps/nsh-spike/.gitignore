@@ -1,0 +1,8 @@
+.nsh/
+target/
+# Compiled from the .vue files by nsh-vue.
+/Workspace.tsx
+/Preview.tsx
+/src/editor/Editor.tsx
+/src/editor/SourceAtom.tsx
+/src/files/FileBar.tsx
