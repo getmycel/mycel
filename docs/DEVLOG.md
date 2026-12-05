@@ -978,6 +978,12 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **BibTeX (`packages/editor/src/bibtex.ts`):** `formatBibtex` writes one field per line in braces (unpaired braces dropped, month names as numbers: Crossref's bare `month=May` isn't a value Typst knows). Pasted entries are rewritten the same way with clashing keys suffixed (`freeKey`: b, c…). `bibtexEntries` (in `references.ts`) is the reader `parseBibtex` now uses.
 - **Checked:** editor tests (+9, `test/bibtex.test.ts`), web tests, vue-tsc, smoke (new step: cancel restores `@lamp`, pasted BibTeX is cited and the bibliography lists "2 of 2 sources cited"); `typst compile` of form-style entries prints them (month `{5}` as May). **Not checked:** the DOI lookup and the new `#bibliography` block in the app.
 
+### Block sources edit in place; empty blocks delete, 2026-12-05
+
+- **Asked for:** editing a math block shouldn't look like a new block under its render; Backspace or Delete in an empty block should remove it.
+- **`source-view.ts`:** opening a block's source hides its render (the field takes its place); the hidden render still follows live updates, so closing shows the latest. Backspace/Delete in an empty field removes the node (`remove`): the caret goes to `Selection.near` before (Backspace) or after (Delete); a removed last block leaves an empty paragraph; inline nodes leave the caret where they were. Next to another atom (a math block before), Backspace selects it, as ProseMirror does.
+- **Checked:** smoke step (render hidden while editing, `/math` then Backspace removes the block).
+
 ### `sdk/` and `plugins/` at the top level; plugins at runtime, 2026-12-05
 
 - **Folders:** `crates/typst-world/sdk` → `sdk/`, `crates/typst-world/plugins` → `plugins/`, each with MIT/Apache license files and a README (the SDK's functions; the plugin manifest format and how plugins load). `sdk.rs` still embeds the SDK (`include_str!("../../../sdk/…")`): it's the API plugins call and must match the engine.
