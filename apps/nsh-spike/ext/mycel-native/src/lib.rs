@@ -13,8 +13,12 @@ mod bundle;
 mod editor_doc;
 mod files;
 mod pages;
+#[cfg(test)]
+mod parity;
 mod preview;
 mod settle;
+mod store;
+mod ydoc;
 
 use mycel_world::{Engine, Severity};
 use nsh_core::prelude::*;

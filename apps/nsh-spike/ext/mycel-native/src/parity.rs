@@ -1,0 +1,97 @@
+//! Checks against the web app's own Yjs code, on a real workspace: run with
+//! `MYCEL_PARITY_DB=<copy of a mycel.sqlite> MYCEL_PARITY_OUT=<folder>
+//! cargo test parity -- --ignored`, then `bun parity.ts <folder>` with the
+//! same database (`apps/nsh-spike/parity.ts`), which reads what this wrote
+//! with `yjs` and `@tiptap/y-tiptap`.
+//!
+//! For each page this writes its blocks as Rust reads them, whether writing
+//! them back unchanged changes nothing, and a one-letter edit as an update
+//! with the blocks it should make.
+
+use serde_json::{Value, json};
+use yrs::{ReadTxn as _, Transact as _};
+
+use crate::store::Store;
+use crate::ydoc;
+
+/// The first text node in `node`, depth first.
+fn first_text(node: &mut Value) -> Option<&mut Value> {
+    if node["type"] == "text" {
+        return Some(node);
+    }
+    // `get_mut`: indexing a missing key mutably would add it as null.
+    node.get_mut("content")?
+        .as_array_mut()?
+        .iter_mut()
+        .find_map(first_text)
+}
+
+#[test]
+#[ignore = "needs a workspace database: MYCEL_PARITY_DB"]
+fn parity_with_the_web_app() {
+    let (Ok(db), Ok(out)) = (
+        std::env::var("MYCEL_PARITY_DB"),
+        std::env::var("MYCEL_PARITY_OUT"),
+    ) else {
+        panic!("set MYCEL_PARITY_DB and MYCEL_PARITY_OUT");
+    };
+    let out = std::path::PathBuf::from(out);
+    std::fs::create_dir_all(&out).unwrap();
+    let store = Store::open(std::path::Path::new(&db), None).unwrap();
+    let mut report = Vec::new();
+    for name in store.names().unwrap() {
+        if !name.starts_with("mycel-page-") {
+            continue;
+        }
+        let doc = store.load(&name).unwrap();
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        let blocks = ydoc::fragment_to_json(&fragment, &doc.transact());
+        std::fs::write(out.join(format!("{name}.rust.json")), blocks.to_string()).unwrap();
+
+        let before = doc.transact().state_vector();
+        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &blocks);
+        let unchanged = doc.transact().state_vector() == before;
+
+        let mut edited = blocks.clone();
+        let edit = first_text(&mut edited).map(|text| {
+            let now = text["text"].as_str().unwrap_or("").to_owned();
+            text["text"] = json!(format!("{now}✎"));
+        });
+        if edit.is_some() {
+            ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &edited);
+            let update = doc.transact().encode_state_as_update_v1(&before);
+            std::fs::write(out.join(format!("{name}.update.bin")), &update).unwrap();
+            std::fs::write(
+                out.join(format!("{name}.expected.json")),
+                edited.to_string(),
+            )
+            .unwrap();
+            report
+                .push(json!({ "name": name, "unchanged": unchanged, "updateBytes": update.len() }));
+        } else {
+            report.push(json!({ "name": name, "unchanged": unchanged, "updateBytes": null }));
+        }
+    }
+    let code = json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [
+        { "type": "text", "text": "x", "marks": [{ "type": "code" }] },
+    ]}]});
+    let doc = ydoc::new_doc();
+    let fragment = doc.get_or_insert_xml_fragment("default");
+    ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &code);
+    std::fs::write(
+        out.join("code-mark.bin"),
+        doc.transact()
+            .encode_state_as_update_v1(&yrs::StateVector::default()),
+    )
+    .unwrap();
+    std::fs::write(
+        out.join("report.json"),
+        serde_json::to_string_pretty(&report).unwrap(),
+    )
+    .unwrap();
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    assert!(
+        report.iter().all(|r| r["unchanged"] == true),
+        "a page changed when written back as read"
+    );
+}
