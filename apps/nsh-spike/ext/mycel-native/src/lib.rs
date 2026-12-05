@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+mod bundle;
 mod editor_doc;
 mod files;
 mod pages;

@@ -48,22 +48,10 @@ pub(crate) fn draw(
         let id = (key.clone(), width);
         let uri = match before.get(&id).or_else(|| now.get(&id)) {
             Some(uri) => uri.clone(),
-            None => {
-                // Pixels per point for this page's paper: pages of other sizes
-                // show as wide, as the preview's column lays them out.
-                let points = page.frame.width().to_pt().max(1.0);
-                let opts = typst_render::RenderOptions {
-                    pixel_per_pt: typst_utils::Scalar::new(f64::from(width) / points),
-                    ..Default::default()
-                };
-                let png = typst_render::render(page, &opts)
-                    .encode_png()
-                    .map_err(|e| format!("a page couldn't be drawn: {e}"))?;
-                format!(
-                    "data:image/png;base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(png)
-                )
-            }
+            None => format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(png(page, width)?)
+            ),
         };
         now.insert(id, uri.clone());
         pages.push(uri);
@@ -71,6 +59,19 @@ pub(crate) fn draw(
     // Only the document's pages stay: an old page's image is never asked again.
     all.insert(engine_id, now);
     Ok(pages)
+}
+
+/// `page` as a PNG `width` pixels wide, whatever its paper's size: pages of
+/// other sizes show as wide, as the preview's column lays them out.
+pub(crate) fn png(page: &typst_layout::Page, width: u32) -> Result<Vec<u8>, String> {
+    let points = page.frame.width().to_pt().max(1.0);
+    let opts = typst_render::RenderOptions {
+        pixel_per_pt: typst_utils::Scalar::new(f64::from(width) / points),
+        ..Default::default()
+    };
+    typst_render::render(page, &opts)
+        .encode_png()
+        .map_err(|e| format!("a page couldn't be drawn: {e}"))
 }
 
 #[cfg(test)]

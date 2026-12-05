@@ -52,14 +52,17 @@ if (desktop) {
 /** The notice's kind, `undefined` without one. */
 const kind = computed(() => notice.value?.kind)
 
+/** The opened file's name (`notes.mycel`): a .mycel file's title is its own. */
+const fileName = computed(() => path.value?.split("/").pop() ?? title.value)
+
 /** What the notice says. */
 const message = computed(() => {
   const n = notice.value
   switch (n?.kind) {
     case "changed":
-      return `${title.value}.typ was changed by another program${n.saving ? ", so it wasn't saved" : ""}.`
+      return `${fileName.value} was changed by another program${n.saving ? ", so it wasn't saved" : ""}.`
     case "missing":
-      return `${title.value}.typ was deleted or moved. Saving writes it again.`
+      return `${fileName.value} was deleted or moved. Saving writes it again.`
     case "error":
       return n.message
     default:

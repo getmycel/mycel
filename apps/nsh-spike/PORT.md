@@ -48,6 +48,14 @@ Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue de
       `nsh test App.tsx --attach`: open from the recent list, an included file and a PNG in the preview, save, a
       rename-over reload, the conflict notice and Keep mine overwriting.
 - [x] Images are block atoms (`MycelImage`, as the web app's; StarterKit's image is inline only), shown by their path.
+- [x] `.mycel` files (`ext/mycel-native/src/bundle.rs`, the web app's `exportBundle` / `unpackBundle`, so each app
+      opens the other's): a zip of `main.typ`, the page's files, the packages it uses under
+      `packages/<ns>/<name>/<ver>/`, `mycel.json` and `.mycel/thumbnail.png` (page 1, 512 px, stored). Opening one keeps
+      its files in memory and gives them to the engine; saving packs them again with the last compile's packages and a
+      fresh thumbnail. Save As picks the format by the name's extension (a new page defaults to `.mycel`); a `.typ`
+      saved as `.mycel` takes its referenced files along, a `.mycel` saved as `.typ` leaves its files beside it
+      (never replacing one). Checked in GTK: a `.mycel` from the recent list with a bundled image, edited and saved;
+      a page importing `@preview/oxifmt:0.2.1` saved with the package bundled.
 
 ## Next
 
@@ -61,6 +69,8 @@ Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue de
 - [ ] Files: `Files.load` runs on open and save only, so a reference typed into the page shows once saved;
       opening a file given on the command line.
 - [ ] Images in the editor show their path, not the picture.
+- [ ] `.mycel`: entries are dated 1980 (the zip crate's default without its `time` feature); a file manager
+      thumbnailer for `.mycel`; adding a file (an image) to an open `.mycel` page.
 
 ## nsh-vue changes this needed
 

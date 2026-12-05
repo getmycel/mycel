@@ -1,7 +1,12 @@
-//! `.typ` files on disk: opening one, the files it refers to, saving it back,
-//! the recent list and watching for changes from other programs. The Tauri
-//! app's `files.rs`, `recent.rs` and `watch.rs`, without its page store: here
-//! a document is the file it was opened from.
+//! Documents on disk, as `.typ` or `.mycel` files: opening one, the files it
+//! refers to, saving it back, the recent list and watching for changes from
+//! other programs. The Tauri app's `files.rs`, `recent.rs` and `watch.rs`,
+//! without its page store: here a document is the file it was opened from.
+//!
+//! A `.typ` file's files are the ones in its folder it refers to; a
+//! `.mycel` file carries its own (`bundle`), kept in memory while it is
+//! open and written back with every save, with the packages the page uses
+//! and a thumbnail of its first page.
 //!
 //! The UI never names a path of its own. Paths come from a native dialog or
 //! the recent list, and Rust remembers them: an opened file may be saved and
@@ -12,12 +17,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
 use nsh_core::prelude::*;
 use typst_syntax::{SyntaxKind, SyntaxNode, ast};
+
+use crate::bundle::{self, File};
 
 /// Files bigger than this aren't taken along with a document.
 const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
@@ -46,22 +53,106 @@ fn loaded() -> &'static Mutex<HashMap<u32, HashSet<String>>> {
     LOADED.get_or_init(Default::default)
 }
 
+/// What an opened `.mycel` file carries besides its page.
+#[derive(Clone)]
+struct Carried {
+    /// The title its manifest gives, written back on save.
+    title: String,
+    /// Its files, bundled packages included; shared, as they can be large.
+    files: Arc<Vec<File>>,
+}
+
+/// The opened `.mycel` files' contents, by absolute path.
+fn carried() -> &'static Mutex<HashMap<String, Carried>> {
+    static CARRIED: OnceLock<Mutex<HashMap<String, Carried>>> = OnceLock::new();
+    CARRIED.get_or_init(Default::default)
+}
+
+/// Whether `path` names a `.mycel` file (else a `.typ` one).
+fn is_mycel(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mycel"))
+}
+
+/// The page's files the folder of `.typ` file `path` holds that `source`
+/// refers to, read now.
+fn disk_files(path: &Path, source: &str) -> Vec<File> {
+    let Some(root) = path.parent() else {
+        return Vec::new();
+    };
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    referenced_files(root, &name, source)
+        .into_iter()
+        // Read as the list was made: a file may have gone since.
+        .filter_map(|rel| {
+            let bytes = std::fs::read(inside(root, &rel)?).ok()?;
+            Some((rel, bytes))
+        })
+        .collect()
+}
+
+/// The files of the document opened at `path`: what a `.mycel` file
+/// carries, or what a `.typ` file's folder holds that `source` refers to.
+fn files_of(path: &str, source: &str) -> Arc<Vec<File>> {
+    match lock(carried()).get(path) {
+        Some(carried) => Arc::clone(&carried.files),
+        None => Arc::new(disk_files(Path::new(path), source)),
+    }
+}
+
+/// Page `source` titled `title`, with `files`, as a `.mycel` file: the
+/// packages engine `engine_id`'s last compile used go along, and its first
+/// page as the thumbnail.
+fn pack(engine_id: u32, title: &str, source: &str, files: &[File]) -> Result<Vec<u8>, String> {
+    let engine = crate::engine(engine_id);
+    let engine = lock(&engine);
+    let packages: Vec<bundle::Package> = engine
+        .used_packages()
+        .iter()
+        .map(|spec| bundle::Package {
+            spec: spec.clone(),
+            // None: not downloaded but bundled already, among `files`.
+            files: engine
+                .world
+                .package_paths(spec)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|path| {
+                    let bytes = engine.world.package_bytes(spec, &path)?.to_vec();
+                    Some((path.trim_start_matches('/').to_owned(), bytes))
+                })
+                .collect(),
+        })
+        .collect();
+    // The thumbnail is a convenience: a page that won't draw leaves it out.
+    let thumbnail = engine
+        .document()
+        .and_then(|document| document.pages().first())
+        .and_then(|page| crate::pages::png(page, bundle::THUMBNAIL_WIDTH).ok());
+    bundle::pack(title, source, files, &packages, thumbnail.as_deref())
+}
+
 /// Held while an opened file is written and its known bytes updated (and
 /// while it is compared), so Mycel's own saves never look like outside
 /// changes.
 static WRITES: Mutex<()> = Mutex::new(());
 
-/// An opened `.typ` file.
+/// An opened document.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Opened {
     /// Its absolute path: what the other calls take.
     pub path: String,
-    /// The file name without `.typ`, for the title.
+    /// Its title: a `.mycel` file's own, else the file name without its
+    /// extension.
     pub title: String,
-    /// Its text.
+    /// The page's text.
     pub source: String,
-    /// The files in its folder it refers to (`image("photo.png")`,
-    /// `#include "ch1.typ"`), relative to the folder.
+    /// The page's files (`image("photo.png")`, `#include "ch1.typ"`): the
+    /// ones a `.mycel` file carries, or the ones in a `.typ` file's folder
+    /// it refers to; relative to that folder. Bundled packages aren't listed.
     pub files: Vec<String>,
 }
 
@@ -74,19 +165,20 @@ pub struct Recent {
     pub label: String,
 }
 
-/// `.typ` files: opening, saving, the recent list and outside changes.
+/// `.typ` and `.mycel` files: opening, saving, the recent list and outside
+/// changes.
 #[module]
 pub struct Files;
 
 #[module]
 impl Files {
-    /// Asks for a `.typ` file with the system's dialog and opens it; `null`
-    /// when the user cancels.
+    /// Asks for a `.typ` or `.mycel` file with the system's dialog and opens
+    /// it; `null` when the user cancels.
     pub async fn open_dialog(sys: System) -> Result<Option<Opened>, String> {
         locate_recent(&sys);
         let picked = pick_paths(
             OpenDialog::files()
-                .filter(FileFilter::new("Typst", ["typ"]))
+                .filter(FileFilter::new("Mycel and Typst", ["mycel", "typ"]))
                 .button_label("Open"),
         )
         .await
@@ -127,31 +219,82 @@ impl Files {
 
     /// Saves `source` to opened file `path`: `"saved"`, or `"changed"` when
     /// the file changed on disk since Mycel last read or wrote it, and
-    /// nothing was written (`force` overwrites it).
-    pub async fn save(path: String, source: String, force: bool) -> Result<String, String> {
-        blocking(move || save(&path, source.as_bytes(), force))
-            .await
-            .map_err(|e| e.to_string())?
+    /// nothing was written (`force` overwrites it). A `.mycel` file is
+    /// written with its files, the packages engine `engine_id`'s last
+    /// compile used and a thumbnail of its first page.
+    pub async fn save(
+        path: String,
+        source: String,
+        force: bool,
+        engine_id: u32,
+    ) -> Result<String, String> {
+        known(&path)?;
+        blocking(move || {
+            let data = match lock(carried()).get(&path).cloned() {
+                Some(carried) => pack(engine_id, &carried.title, &source, &carried.files)?,
+                None => source.into_bytes(),
+            };
+            save(&path, &data, force)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
-    /// Asks where to save `source` with the system's dialog, saves it there
-    /// and opens that file; `null` when the user cancels.
+    /// Asks where to save `source`, titled `title`, with the system's
+    /// dialog, saves it there and opens that file; `null` when the user
+    /// cancels. The name picked decides the format: a `.mycel` file takes
+    /// the page's files along (those of opened file `from`, when there is
+    /// one) and the packages engine `engine_id` used; a `.typ` file saved
+    /// from a `.mycel` one gets its files next to it, where there are none
+    /// of those names yet.
     pub async fn save_as(
         source: String,
-        name: String,
+        title: String,
+        from: Option<String>,
+        engine_id: u32,
         sys: System,
     ) -> Result<Option<Opened>, String> {
         locate_recent(&sys);
+        if let Some(from) = &from {
+            known(from)?;
+        }
+        // A new document becomes a .mycel file, like the web app's pages.
+        let extension = match &from {
+            Some(from) if !is_mycel(Path::new(from)) => "typ",
+            _ => "mycel",
+        };
         let picked = pick_save_path(
             SaveDialog::new()
+                .filter(FileFilter::new("Mycel", ["mycel"]))
                 .filter(FileFilter::new("Typst", ["typ"]))
-                .file_name(format!("{}.typ", name.trim_end_matches(".typ"))),
+                .file_name(format!("{}.{extension}", title_stem(&title))),
         )
         .await
         .map_err(|e| e.to_string())?;
-        let Some(path) = picked else { return Ok(None) };
-        write_atomically(&path, source.as_bytes())?;
-        open(&path).map(Some)
+        let Some(mut path) = picked else {
+            return Ok(None);
+        };
+        if path.extension().is_none() {
+            path.set_extension(extension);
+        }
+        blocking(move || {
+            let files = match &from {
+                Some(from) => files_of(from, &source),
+                None => Arc::default(),
+            };
+            if is_mycel(&path) {
+                write_atomically(&path, &pack(engine_id, &title, &source, &files)?)?;
+            } else {
+                write_atomically(&path, source.as_bytes())?;
+                if from.as_deref().is_some_and(|f| is_mycel(Path::new(f))) {
+                    unpack_beside(&path, &files);
+                }
+            }
+            open(&path)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Some)
     }
 
     /// How opened file `path` compares with what Mycel last read or wrote:
@@ -170,35 +313,23 @@ impl Files {
         open(Path::new(&path))
     }
 
-    /// Gives engine `engine_id` the files in opened file `path`'s folder that
-    /// `source` (its text in the editor) refers to, each at `/` + its path
-    /// in the folder, as Typst resolves them from the page (`/doc.typ`).
-    /// What the engine was given before and `source` no longer refers to
-    /// goes. Returns the files given.
+    /// Gives engine `engine_id` the page's files of opened file `path`, each
+    /// at `/` + its path, as Typst resolves them from the page (`/doc.typ`):
+    /// all a `.mycel` file carries (its packages under `/packages/`, where
+    /// the engine looks first), or the files in a `.typ` file's folder that
+    /// `source` (its text in the editor) refers to. What the engine was
+    /// given before and isn't now goes. Returns the files given.
     pub async fn load(engine_id: u32, path: String, source: String) -> Result<Vec<String>, String> {
         known(&path)?;
         let engine = crate::engine(engine_id);
         blocking(move || {
-            let file = Path::new(&path);
-            let root = file.parent().ok_or("a file without a folder")?;
-            let name = file
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let files = referenced_files(root, &name, &source);
+            let files = files_of(&path, &source);
             let mut given = Vec::new();
             let mut engine = lock(&engine);
-            for rel in &files {
-                // Read as the list was made: a file may have gone since.
-                let Some(full) = inside(root, rel) else {
-                    continue;
-                };
-                let Ok(bytes) = std::fs::read(&full) else {
-                    continue;
-                };
+            for (rel, bytes) in files.iter() {
                 engine
                     .world
-                    .set_file(&format!("/{rel}"), bytes)
+                    .set_file(&format!("/{rel}"), bytes.clone())
                     .map_err(|e| e.to_string())?;
                 given.push(rel.clone());
             }
@@ -285,24 +416,43 @@ impl Files {
     }
 }
 
-/// Reads the `.typ` at `path`, remembers it as opened and puts it first in
-/// the recent list.
+/// Reads the `.typ` or `.mycel` file at `path`, remembers it as opened and
+/// puts it first in the recent list.
 fn open(path: &Path) -> Result<Opened, String> {
     let path = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let source = String::from_utf8(bytes.clone())
-        .map_err(|_| format!("{} is not a UTF-8 text file", path.display()))?;
-    let title = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let root = path.parent().unwrap_or(Path::new("/"));
-    let files = referenced_files(root, &name, &source);
     let key = path.display().to_string();
+    let (title, source, files) = if is_mycel(&path) {
+        let bundle = bundle::unpack(&key, &bytes)?;
+        let files = bundle
+            .files
+            .iter()
+            .map(|(rel, _)| rel.clone())
+            .filter(|rel| !rel.starts_with(&format!("{}/", mycel_world::BUNDLED_PACKAGES)))
+            .collect();
+        lock(carried()).insert(
+            key.clone(),
+            Carried {
+                title: bundle.title.clone(),
+                files: Arc::new(bundle.files),
+            },
+        );
+        (bundle.title, bundle.source, files)
+    } else {
+        let source = String::from_utf8(bytes.clone())
+            .map_err(|_| format!("{} is not a UTF-8 text file", path.display()))?;
+        let title = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let root = path.parent().unwrap_or(Path::new("/"));
+        let files = referenced_files(root, &name, &source);
+        (title, source, files)
+    };
     lock(opened()).insert(key.clone(), Some(bytes));
     remember(&key);
     Ok(Opened {
@@ -311,6 +461,51 @@ fn open(path: &Path) -> Result<Opened, String> {
         source,
         files,
     })
+}
+
+/// `title` as a file name's stem: without a `.typ` or `.mycel` it already
+/// ends with, and without characters no file name may hold.
+fn title_stem(title: &str) -> String {
+    let stem = title.trim_end_matches(".typ").trim_end_matches(".mycel");
+    let clean: String = stem
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '\0') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    match clean.trim() {
+        "" => "Untitled".to_owned(),
+        clean => clean.to_owned(),
+    }
+}
+
+/// Writes a `.mycel` file's page files next to `.typ` file `path`, so it
+/// still finds them; a file already there is never replaced, and bundled
+/// packages stay out (Typst downloads them).
+fn unpack_beside(path: &Path, files: &[File]) {
+    let Some(root) = path.parent() else { return };
+    let packages = format!("{}/", mycel_world::BUNDLED_PACKAGES);
+    for (rel, bytes) in files.iter().filter(|(rel, _)| !rel.starts_with(&packages)) {
+        let Some(target) = inside(root, rel) else {
+            continue;
+        };
+        if target.exists() {
+            continue;
+        }
+        if let Some(dir) = target.parent()
+            && let Err(e) = std::fs::create_dir_all(dir)
+        {
+            log::warn!("{}: {e}", dir.display());
+            continue;
+        }
+        if let Err(e) = write_atomically(&target, bytes) {
+            log::warn!("{e}");
+        }
+    }
 }
 
 /// What Mycel last read or wrote at opened file `path`.
@@ -615,6 +810,60 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "= Theirs");
         assert_eq!(save(&opened.path, b"= Mine", true).unwrap(), "saved");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "= Mine");
+    }
+
+    #[test]
+    fn a_mycel_file_opens_with_its_files_and_saves_them_back() {
+        let dir = folder("mycel");
+        let file = dir.join("notes.mycel");
+        let carried = [("pic.svg".to_owned(), b"<svg/>".to_vec())];
+        std::fs::write(
+            &file,
+            bundle::pack("My notes", "= One", &carried, &[], None).unwrap(),
+        )
+        .unwrap();
+        let opened = open(&file).unwrap();
+        assert_eq!(
+            (opened.title.as_str(), opened.source.as_str()),
+            ("My notes", "= One")
+        );
+        assert_eq!(opened.files, ["pic.svg"]);
+        assert_eq!(*files_of(&opened.path, ""), carried);
+        // Engine 99: nothing compiled, so no packages and no thumbnail.
+        let data = pack(99, "My notes", "= Two", &files_of(&opened.path, "")).unwrap();
+        assert_eq!(save(&opened.path, &data, false).unwrap(), "saved");
+        let again = bundle::unpack("notes.mycel", &std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(
+            (again.source.as_str(), again.files),
+            ("= Two", carried.to_vec())
+        );
+    }
+
+    #[test]
+    fn a_mycel_file_saved_as_typ_leaves_its_files_beside_it() {
+        let dir = folder("beside");
+        std::fs::write(dir.join("pic.svg"), "mine").unwrap();
+        let files = [
+            ("pic.svg".to_owned(), b"theirs".to_vec()),
+            ("ch/one.typ".to_owned(), b"= One".to_vec()),
+            ("packages/preview/x/1.0.0/lib.typ".to_owned(), Vec::new()),
+        ];
+        unpack_beside(&dir.join("doc.typ"), &files);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("pic.svg")).unwrap(),
+            "mine"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("ch/one.typ")).unwrap(),
+            "= One"
+        );
+        assert!(!dir.join("packages").exists());
+    }
+
+    #[test]
+    fn titles_become_file_names() {
+        assert_eq!(title_stem("a/b: c.typ"), "a-b- c");
+        assert_eq!(title_stem("  "), "Untitled");
     }
 
     #[test]

@@ -77,7 +77,7 @@ export function useDocument() {
     attempt(async () => {
       if (path.value === null) return saveAs()
       const text = source.value
-      if ((await Files.save(path.value, text, force)) === "changed") {
+      if ((await Files.save(path.value, text, force, ENGINE)) === "changed") {
         notice.value = { kind: "changed", saving: true }
         return
       }
@@ -89,7 +89,7 @@ export function useDocument() {
 
   const saveAs = () =>
     attempt(async () => {
-      const opened = await Files.saveAs(source.value, title.value)
+      const opened = await Files.saveAs(source.value, title.value, path.value, ENGINE)
       if (opened) await show(opened)
     })
 
