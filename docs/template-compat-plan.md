@@ -111,7 +111,7 @@ What each unrecognised starter needs, as a cumulative estimate:
 
 ### A4. Later header forms (M each)
 
-- **Aliased and bare imports (+54):** store the import source and the callee path verbatim.
+- **Aliased and bare imports (+54):** done 2026-12-05 (headers 715 → 750; `Template.module`).
 - **Closures (+37):** only when the body parameter is passed once.
 - **`documentclass` family (+23, modern-cug-thesis, modern-scut-thesis):** the options form edits the `documentclass(..)` arguments.
 
