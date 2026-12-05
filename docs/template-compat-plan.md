@@ -143,7 +143,7 @@ What each unrecognised starter needs, as a cumulative estimate:
 - **Unverified:** whether the banner fires when a later family in a fallback list resolved. If so, "still missing" overstates the harm.
 - **Metric:** banner count 391 → under 150.
 
-### A7. Comments in the importer (S, 494 templates)
+### A7. Comments in the importer (S, 494 templates) — done 2026-12-05
 
 - **Problem:** a comment directly above a statement merges into one raw block (`import.rs:213-226`). `rawDisplay` then sees neither a pure comment nor a pure import (`packages/editor/src/raw-kind.ts:73-78`) and shows code.
 - **Examples:** abntly (a 20-line banner plus `#import` as code), almost-tud-letter, fancy-uc3m-thesis.
