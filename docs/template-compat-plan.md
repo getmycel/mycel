@@ -112,7 +112,7 @@ What each unrecognised starter needs, as a cumulative estimate:
 ### A4. Later header forms (M each)
 
 - **Aliased and bare imports (+54):** done 2026-12-05 (headers 715 → 750; `Template.module`).
-- **Closures (+37):** only when the body parameter is passed once.
+- **Closures (+37):** done 2026-12-05 (headers 750 → 785; `Template.closure`). Left out: 4 starters with a setup call before the show (`counter(..).update`, `register-glossary`, campanile's `signature(..)` page), meppp's parenthesized import `#import ("@preview/meppp:0.2.3"): *`, and the closures over local functions (academicv, imprecv) or `documentclass` results (tntt, simple-handout).
 - **`documentclass` family (+23, modern-cug-thesis, modern-scut-thesis):** the options form edits the `documentclass(..)` arguments.
 
 ### A5. Starter files (S, 7 of the 15 diagnostics, 48 multi-starter packages exposed)
