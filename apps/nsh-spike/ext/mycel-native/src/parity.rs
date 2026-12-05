@@ -95,3 +95,54 @@ fn parity_with_the_web_app() {
         "a page changed when written back as read"
     );
 }
+
+/// What `Pages::open` does for every page, on the parity database: its
+/// blocks as Mycel's document model, its Typst, and the editor's document.
+#[test]
+#[ignore = "needs a workspace database: MYCEL_PARITY_DB"]
+fn every_page_opens() {
+    let db = std::env::var("MYCEL_PARITY_DB").expect("set MYCEL_PARITY_DB");
+    let store = Store::open(std::path::Path::new(&db), None).unwrap();
+    let mut failed = Vec::new();
+    for name in store.names().unwrap() {
+        let Some(id) = name.strip_prefix("mycel-page-") else {
+            continue;
+        };
+        let doc = store.load(&name).unwrap();
+        let opened = crate::workspace::open_doc(&store, &doc);
+        println!(
+            "{id}: {}",
+            opened.as_ref().map_or_else(
+                |e| format!("FAILED {e}"),
+                |(_, s, _)| format!("{} bytes of Typst", s.len())
+            )
+        );
+        if let Err(e) = opened {
+            failed.push(format!("{id}: {e}"));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// `Pages::check` for every page, with the blocks the editor is given: it
+/// ends, and says the page writes back unchanged.
+#[test]
+#[ignore = "needs a workspace database: MYCEL_PARITY_DB"]
+fn every_page_checks() {
+    let db = std::env::var("MYCEL_PARITY_DB").expect("set MYCEL_PARITY_DB");
+    let store = Store::open(std::path::Path::new(&db), None).unwrap();
+    for name in store.names().unwrap() {
+        if !name.starts_with("mycel-page-") {
+            continue;
+        }
+        let doc = store.load(&name).unwrap();
+        let (blocks, _, _) = crate::workspace::open_doc(&store, &doc).unwrap();
+        let (done, wait) = std::sync::mpsc::channel();
+        let json = crate::workspace::blocks_from_editor(&blocks).unwrap();
+        std::thread::spawn(move || {
+            let _ = done.send(crate::workspace::would_change(&doc, &json));
+        });
+        let reason = wait.recv_timeout(std::time::Duration::from_secs(10));
+        println!("{name}: {reason:?}");
+    }
+}

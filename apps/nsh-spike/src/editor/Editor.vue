@@ -1,22 +1,30 @@
 <script setup lang="ts">
-// A document in Mycel's block editor: Typst in, Typst out. `source` is read
-// once, when the editor is made; every edit reports the document's Typst.
+// A document in Mycel's block editor, as the editor's document JSON.
+// `content` is read once, when the editor is made; `ready` reports the
+// document as the editor shows it then (its schema may have filled in
+// defaults), and every edit reports the document.
 import { RichEditor, createRichEditor } from "nsh/base"
-import { Typst } from "mycel-native"
+import { watch } from "vue"
 import { mycelExtensions } from "./schema"
 
-const props = defineProps<{ source: string }>()
-const emit = defineEmits<{ change: [source: string] }>()
+const props = withDefaults(defineProps<{ content: string; editable?: boolean }>(), { editable: true })
+const emit = defineEmits<{ change: [blocks: string]; ready: [blocks: string] }>()
 
 const editor = createRichEditor({
   extensions: mycelExtensions(),
-  content: Typst.toBlocks(props.source),
+  content: props.content,
   format: "json",
+  editable: props.editable,
 })
 
-editor.on("revision", () => {
-  emit("change", Typst.toTypst(JSON.stringify(editor.getJSON())))
-})
+const blocks = () => JSON.stringify(editor.getJSON())
+editor.on("revision", () => emit("change", blocks()))
+// After setup, once whoever made this listens.
+queueMicrotask(() => emit("ready", blocks()))
+watch(
+  () => props.editable,
+  (editable) => editor.setEditable(editable ?? true),
+)
 
 const classes = {
   content: "px-10 py-8",

@@ -56,6 +56,18 @@ Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue de
       saved as `.mycel` takes its referenced files along, a `.mycel` saved as `.typ` leaves its files beside it
       (never replacing one). Checked in GTK: a `.mycel` from the recent list with a bundled image, edited and saved;
       a page importing `@preview/oxifmt:0.2.1` saved with the package bundled.
+- [x] The workspace's pages, as the web and desktop apps keep them (`packages/store`'s Yjs documents): `ydoc.rs` reads
+      a page's fragment as y-tiptap does and writes the editor's document back as `updateYFragment` does (marks as
+      attributes, `code` as an overlapping mark with y-tiptap's hashed name); `store.rs` keeps the Tauri app's SQLite
+      layout (updates, compaction after 64, assets); `workspace.rs` opens `mycel.sqlite` in this app's data folder,
+      seeded once as a copy of the desktop app's (never written to). The sidebar (`src/pages/`) lists the tree's
+      pages and folders; a page opens read-only and takes edits only once Rust checked that the editor's document
+      writes back as no change (`Pages.check`), so nothing the editor can't show is written away. Edits become Yjs
+      updates 300 ms after typing stops, and the index's title and `updatedAt` follow (title from the first heading
+      while it is automatic). Opens run one at a time, the last pressed winning. Checked: `parity/parity.ts` reads
+      what Rust wrote with `yjs` and `@tiptap/y-tiptap` (16 of 16 on a copy of a real workspace: same blocks, no
+      update for an unchanged page, edits read back as made); in GTK, every page opens writable, an edit is read back
+      by yjs with the tree's title following, and quick presses end on the last page.
 
 ## Next
 
@@ -64,8 +76,10 @@ Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue de
 - [ ] `functionBlock` with a body: no header with its name and arguments, as NSH node views render atoms only.
 - [ ] Atoms: Escape leaves the input showing while the node stays selected; math rendered in the editor
       (`render_snippet`); a Rust `parseCall` instead of JSON in TS.
-- [ ] Files: the store (`store.rs`, SQLite), projects (`project.rs`), PDF export (`export.rs`).
-- [ ] The workspace: page tree sidebar, panes, menus (`menu.rs`), templates gallery, toolbar and `/` and `#` menus.
+- [ ] Files: projects (`project.rs`), PDF export (`export.rs`).
+- [ ] The workspace: creating, renaming, moving and deleting pages; a page's library packages (`@local/...`) and
+      fonts, so the thesis compiles; a template's own title for the automatic title; panes, menus (`menu.rs`),
+      templates gallery, toolbar and `/` and `#` menus; another app's edits to the same database while open.
 - [ ] Files: `Files.load` runs on open and save only, so a reference typed into the page shows once saved;
       opening a file given on the command line.
 - [ ] Images in the editor show their path, not the picture.

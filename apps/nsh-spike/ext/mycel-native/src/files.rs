@@ -103,6 +103,36 @@ fn files_of(path: &str, source: &str) -> Arc<Vec<File>> {
     }
 }
 
+/// Gives engine `engine_id` (`engine`) `files`, each at `/` + its path, as
+/// Typst resolves them from the page (`/doc.typ`); what it was given before
+/// and isn't now goes. Returns the paths given.
+pub(crate) fn give(
+    engine_id: u32,
+    engine: &crate::Shared,
+    files: &[File],
+) -> Result<Vec<String>, String> {
+    let mut engine = lock(engine);
+    let mut given = Vec::new();
+    for (rel, bytes) in files {
+        engine
+            .world
+            .set_file(&format!("/{rel}"), bytes.clone())
+            .map_err(|e| e.to_string())?;
+        given.push(rel.clone());
+    }
+    let now: HashSet<String> = given.iter().cloned().collect();
+    let before = lock(loaded())
+        .insert(engine_id, now.clone())
+        .unwrap_or_default();
+    for gone in before.difference(&now) {
+        engine
+            .world
+            .remove_file(&format!("/{gone}"))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(given)
+}
+
 /// Page `source` titled `title`, with `files`, as a `.mycel` file: the
 /// packages engine `engine_id`'s last compile used go along, and its first
 /// page as the thumbnail.
@@ -322,31 +352,9 @@ impl Files {
     pub async fn load(engine_id: u32, path: String, source: String) -> Result<Vec<String>, String> {
         known(&path)?;
         let engine = crate::engine(engine_id);
-        blocking(move || {
-            let files = files_of(&path, &source);
-            let mut given = Vec::new();
-            let mut engine = lock(&engine);
-            for (rel, bytes) in files.iter() {
-                engine
-                    .world
-                    .set_file(&format!("/{rel}"), bytes.clone())
-                    .map_err(|e| e.to_string())?;
-                given.push(rel.clone());
-            }
-            let mut loaded = lock(loaded());
-            let before = loaded
-                .insert(engine_id, given.iter().cloned().collect())
-                .unwrap_or_default();
-            for gone in before.difference(&given.iter().cloned().collect()) {
-                engine
-                    .world
-                    .remove_file(&format!("/{gone}"))
-                    .map_err(|e| e.to_string())?;
-            }
-            Ok(given)
-        })
-        .await
-        .map_err(|e| e.to_string())?
+        blocking(move || give(engine_id, &engine, &files_of(&path, &source)))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     /// Calls `listener` with `"changed"` or `"missing"` whenever opened file

@@ -6,3 +6,4 @@ target/
 /src/editor/Editor.tsx
 /src/editor/SourceAtom.tsx
 /src/files/FileBar.tsx
+/src/pages/PageTree.tsx

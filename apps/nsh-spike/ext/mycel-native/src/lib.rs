@@ -18,6 +18,7 @@ mod parity;
 mod preview;
 mod settle;
 mod store;
+mod workspace;
 mod ydoc;
 
 use mycel_world::{Engine, Severity};
@@ -28,7 +29,8 @@ fn native(registry: &mut Registry) {
     registry
         .module::<Typst>()
         .module::<Samples>()
-        .module::<files::Files>();
+        .module::<files::Files>()
+        .module::<workspace::Pages>();
 }
 
 /// The fonts installed on this machine, scanned once per run.
