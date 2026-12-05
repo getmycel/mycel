@@ -3,6 +3,7 @@
   "id": "dev.getmycel.mycelnsh",
   "version": "0.1.0",
   "build": 1,
+  "theme": "theme.json",
   "dependencies": {
     "nsh-vue": {
       "github": "Snoozyman/nsh-vue",
