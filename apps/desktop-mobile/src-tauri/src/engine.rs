@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use mycel_doc_model::{Node, Serialized};
 use mycel_world::{
-    CompileOutput, Engine, HtmlOutput, SnippetPage, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
+    CompileOutput, EditorRegions, Engine, HtmlOutput, SnippetPage, Jump, PackageFunctions, PagePoint, PageRect, PluginManifest, RangeText,
     ResourceResponse, TemplateStarter,
 };
 use tauri::ipc::{Request, Response};
@@ -275,6 +275,17 @@ pub async fn engine_regions(
     pad: f64,
 ) -> CommandResult<Vec<Vec<PageRect>>> {
     with_engine(&state, engine, move |e| Ok(e.regions(&path, &ranges, pad))).await
+}
+
+#[tauri::command]
+pub async fn engine_editor_regions(
+    state: State<'_, EngineState>,
+    engine: u32,
+    path: String,
+    ranges: Vec<(usize, usize)>,
+    pad: f64,
+) -> CommandResult<EditorRegions> {
+    with_engine(&state, engine, move |e| Ok(e.editor_regions(&path, &ranges, pad))).await
 }
 
 #[tauri::command]
