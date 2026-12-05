@@ -193,12 +193,15 @@ impl Store {
 
     /// The names of the stored documents.
     #[cfg(test)]
+    #[expect(
+        clippy::let_and_return,
+        reason = "the statement must go before the connection guard"
+    )]
     pub(crate) fn names(&self) -> Result<Vec<String>, String> {
         let conn = self.conn();
         let mut stmt = conn
             .prepare("SELECT DISTINCT name FROM doc_updates ORDER BY name")
             .map_err(|e| e.to_string())?;
-        #[expect(clippy::let_and_return, reason = "the statement must go before the connection guard")]
         let names = stmt
             .query_map([], |row| row.get(0))
             .map_err(|e| e.to_string())?
