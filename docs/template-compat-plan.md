@@ -126,7 +126,7 @@ What each unrecognised starter needs, as a cumulative estimate:
 - **modern-ucas-thesis:** the label loss is a round-trip difference (A10).
 - **Metric:** "file not found" diagnostics 7 → 0.
 
-### A6. Fonts (alias map S, store additions M, CJK larger)
+### A6. Fonts (alias map S, store additions M, CJK larger) — steps 1–2 done 2026-12-05 (banners 391 → 222); CJK open
 
 - **Evidence:** 391 of 842 settled starters show the missing-fonts banner. About 145 compiling starters ask for a CJK family.
 - **Alias map for proprietary families:**
