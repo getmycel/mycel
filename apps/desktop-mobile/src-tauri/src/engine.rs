@@ -125,6 +125,16 @@ pub async fn engine_set_file(
 }
 
 #[tauri::command]
+pub async fn engine_alias_family(
+    state: State<'_, EngineState>,
+    engine: u32,
+    alias: String,
+    target: String,
+) -> CommandResult<usize> {
+    with_engine(&state, engine, move |e| Ok(e.world.alias_family(&alias, &target))).await
+}
+
+#[tauri::command]
 pub async fn engine_remove_file(
     state: State<'_, EngineState>,
     engine: u32,
