@@ -142,7 +142,7 @@ Milestone 0 (spikes):
 - `mycel-world`:
 
   - In-memory `World` with a project, packages (`.tar.gz` or individual files), embedded fonts, and `today`.
-  - The virtual `@mycel/sdk:0.1.0` package (`crates/typst-world/sdk/lib.typ`) provides `request`, `request-bytes`, `current-page`, `current-user` and `when-ready`.
+  - The virtual `@mycel/sdk:0.1.0` package (`sdk/lib.typ`) provides `request`, `request-bytes`, `current-page`, `current-user` and `when-ready`.
   - Missing resources and packages become `Request`s; the host resolves them and recompiles.
   - `Engine` turns a compile into SVG pages and diagnostics (file and byte range), and exports PDF.
 
@@ -553,7 +553,7 @@ Editor and desktop polish (decided 2026-12-01: before Milestone 2's server), in 
 Pulled forward from Milestone 5 (asked for, 2026-12-02):
 
 - [x] **Client plugin system.** A plugin is a Typst package with `[tool.mycel]` in `typst.toml` (`permissions = { http = [hosts] }`, `[[tool.mycel.commands]]` with `name`, `label`, `description`, `call`, `args = [{ name, type, positional, placeholder }]`).
-  - **Engine:** `crates/typst-world/src/plugin.rs`: `Engine::plugin_manifest(spec)` (package missing → `Request`, like `template_starter`; `PluginError::NotAPlugin`; hosts must be bare names) and `builtin_plugins()`. Built-in plugins are embedded (`crates/typst-world/plugins/<name>/`) and loaded into every `MycelWorld` as ordinary packages, so they work offline on every platform. WASM `pluginManifest`/`builtinPlugins`, Tauri `engine_plugin_manifest`/`engine_builtin_plugins`, `EngineCore`/`MycelEngine.pluginManifest` (fetches then retries).
+  - **Engine:** `crates/typst-world/src/plugin.rs`: `Engine::plugin_manifest(spec)` (package missing → `Request`, like `template_starter`; `PluginError::NotAPlugin`; hosts must be bare names) . Mycel's own plugins (`plugins/<name>/`) were embedded in the engine until 2026-12-05; now they're fetched at runtime from the app's plugin catalog (see DEVLOG "Plugins at runtime"). WASM `pluginManifest`, Tauri `engine_plugin_manifest`, `EngineCore`/`MycelEngine.pluginManifest` (fetches then retries).
   - **Built-in `@mycel/github-card:0.1.0`:** `#repo-card("owner/name", width: 100%)`, the old inline sample card, now granted `api.github.com`. Both samples use it.
   - **Fetch allowlist:** `withHostAllowlist(fetcher, allowed, onBlocked)` in `@mycel/engine` refuses `request()`s to hosts not allowed (error response `"<host> isn't allowed in this workspace"`) and reports each host once. `engine-host.ts`: `HostAllowlist` (built-in plugins' hosts, read by `prepareEngine`, plus a `permissions` message) and `appFetcher` (the one fetcher both the worker and the native host use). Typst can't tell which package made a request, so a granted host is open to every document in the workspace.
   - **Store:** `Workspace.plugins()/installPlugin/removePlugin` (spec → hosts and commands, kept so nothing is fetched at startup), `allowedHosts()/allowHost/forgetHost`, `observePermissions`.

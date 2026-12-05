@@ -416,12 +416,6 @@ pub async fn engine_plugin_manifest(
     with_engine(&state, engine, move |e| e.plugin_manifest(&spec).map_err(to_string)).await
 }
 
-/// The plugins built into the engine (always installed).
-#[tauri::command]
-pub async fn engine_builtin_plugins() -> CommandResult<Vec<String>> {
-    Ok(mycel_world::builtin_plugins())
-}
-
 /// `source` as highlighted HTML for the editor's source fields.
 #[tauri::command]
 pub async fn engine_highlight(source: String, math: bool) -> CommandResult<String> {
