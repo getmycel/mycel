@@ -45,6 +45,10 @@ pub enum FileError {
     BadPath(String),
     #[error("this page isn't linked to a file")]
     NotLinked,
+    #[error("not a file name: {0}")]
+    BadName(String),
+    #[error("{0} already exists")]
+    Taken(String),
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -697,6 +701,64 @@ fn split_bundle_body(body: &[u8]) -> CommandResult<(Vec<u8>, String)> {
     Ok((body[end..].to_vec(), source))
 }
 
+/// Rename page `page_id`'s file to `name` in the same folder, keeping its
+/// extension, and move the link with it. Returns the new path.
+///
+/// # Errors
+/// [`FileError::NotLinked`] for a page without a file, [`FileError::BadName`]
+/// for a name with a path separator or another extension,
+/// [`FileError::Taken`] when a file of that name exists (nothing is
+/// replaced), and I/O or store errors.
+pub fn rename_linked(
+    store: &crate::store::Store,
+    page_id: &str,
+    name: &str,
+) -> Result<PathBuf, FileError> {
+    // Not while a save writes the file.
+    let _writing = lock(&LINK_WRITES);
+    let link = store.link(page_id)?.ok_or(FileError::NotLinked)?;
+    let from = PathBuf::from(&link.path);
+    let bad = || FileError::BadName(name.to_owned());
+    let named = Path::new(name);
+    // One plain name: no folders, not `.` or `..` (those have no `file_name`).
+    let plain = !name.contains(['/', '\\']) && named.file_name() == Some(std::ffi::OsStr::new(name));
+    let same_kind = named.extension().map(std::ffi::OsStr::to_ascii_lowercase)
+        == from.extension().map(std::ffi::OsStr::to_ascii_lowercase);
+    if !plain || !same_kind || named.file_stem().is_none_or(std::ffi::OsStr::is_empty) {
+        return Err(bad());
+    }
+    let to = from.with_file_name(name);
+    if to == from {
+        return Ok(to);
+    }
+    // `rename` replaces an existing file; refuse instead. On a case-insensitive
+    // disk a change of case finds the file itself, which is allowed.
+    if to.exists() && to.canonicalize().ok() != from.canonicalize().ok() {
+        return Err(FileError::Taken(name.to_owned()));
+    }
+    std::fs::rename(&from, &to).map_err(io(&from))?;
+    store.move_link(page_id, &to.display().to_string())?;
+    Ok(to)
+}
+
+/// Rename page `page_id`'s file to `name` (same folder and extension) and
+/// keep it linked. Returns the new path.
+#[tauri::command]
+pub async fn link_rename<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    page_id: String,
+    name: String,
+) -> CommandResult<String> {
+    let store = Arc::clone(&store.0);
+    blocking(move || {
+        let path = rename_linked(&store, &page_id, &name)?;
+        crate::recent::record(&app, &path);
+        Ok(path.display().to_string())
+    })
+    .await
+}
+
 /// Forget page `page_id`'s link (it becomes a workspace page); the file stays.
 #[tauri::command]
 pub async fn link_remove(store: State<'_, StoreState>, page_id: String) -> CommandResult<()> {
@@ -910,6 +972,57 @@ mod tests {
         let saved = store.link("p").unwrap().map(|l| l.saved);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!((on_disk.as_str(), saved.as_deref()), ("mine", Some("mine")));
+    }
+
+    /// A store with page `p` linked to `name` in a fresh folder holding `text`.
+    fn linked(folder_name: &str, name: &str, text: &str) -> (PathBuf, Store) {
+        let dir = folder(folder_name);
+        std::fs::write(dir.join(name), text).unwrap();
+        let store = Store::in_memory().unwrap();
+        let link = Link {
+            path: dir.join(name).display().to_string(),
+            disk: Some(text.as_bytes().to_vec()),
+            saved: text.to_owned(),
+        };
+        store.set_link("p", &link).unwrap();
+        (dir, store)
+    }
+
+    #[test]
+    fn rename_linked_should_move_the_file_and_its_link() {
+        let (dir, store) = linked("rename", "old.mycel", "zip");
+        let to = rename_linked(&store, "p", "New name.mycel").unwrap();
+        let link = store.link("p").unwrap().unwrap();
+        let state = (
+            to == dir.join("New name.mycel"),
+            link.path == to.display().to_string(),
+            std::fs::read_to_string(&to).ok(),
+            dir.join("old.mycel").exists(),
+            link.disk,
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(state, (true, true, Some("zip".to_owned()), false, Some(b"zip".to_vec())));
+    }
+
+    #[test]
+    fn rename_linked_should_not_replace_an_existing_file() {
+        let (dir, store) = linked("rename-taken", "a.typ", "mine");
+        std::fs::write(dir.join("b.typ"), "theirs").unwrap();
+        let result = rename_linked(&store, "p", "b.typ");
+        let kept = std::fs::read_to_string(dir.join("b.typ")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(matches!(result, Err(FileError::Taken(_))) && kept == "theirs");
+    }
+
+    #[test]
+    fn rename_linked_should_refuse_folders_and_other_extensions() {
+        let (dir, store) = linked("rename-bad", "a.typ", "mine");
+        let refused = ["b.mycel", "sub/b.typ", "../b.typ", ".typ", ".."]
+            .iter()
+            .all(|name| matches!(rename_linked(&store, "p", name), Err(FileError::BadName(_))));
+        let untouched = dir.join("a.typ").exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(refused && untouched);
     }
 
     #[test]
