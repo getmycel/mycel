@@ -1082,3 +1082,9 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Block handle:** `useBlockHandle` places a ⋮⋮ button beside the top-level block with the cursor on `(any-pointer: coarse)` screens while the document has focus (top in the zoomed column's own pixels: rect difference over the zoom); it opens the menu below itself. The pane gets more start padding there.
 - **Format bubble:** on `(pointer: coarse)` it no longer shows by itself. Format… gained Colour… and Link… (they open the bubble's colour list and link editor, `FormatBubbleKey` provided by `PageView`), and the main menu offers Edit link… and Remove link with the caret on a link. Menus opened by touch use full-height rows.
 - **Checked:** desktop preview (Format… → Bold, Colour…, Link… land on the selection, also after the selection is cleared); the user confirmed it works on the phone (release APK, WebView 158).
+
+### Right-click on Starred, Recent and folder documents, 2026-12-06
+
+- **Starred and Recent rows** open one shared menu (`Sidebar.vue`, `shortcutMenu`): Open, Open to the side (pages), Add to / Remove from starred. Right-click only: the same pages are in the tree, which has the full "⋯" menu.
+- **Folder documents** (`FolderProjects.vue`): Open, and on desktop Show in folder (`LocalFolders.reveal` → `Desktop.revealPath`, which `showInFolder` now uses too).
+- **Checked in an incognito preview:** Recent → Add to starred shows the Starred section; its row → Remove from starred hides it. Folder documents were type-checked only (they need a picked folder).
