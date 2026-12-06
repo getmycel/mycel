@@ -554,7 +554,12 @@ pub async fn file_open_dialog<R: Runtime>(
         let dialog = if for_import {
             let mut extensions = vec![BUNDLE_EXTENSION, "typ"];
             extensions.extend(CONVERT_EXTENSIONS);
-            dialog.add_filter("Mycel, Typst, Word or Markdown document", &extensions)
+            // All of them first, then one type each, picked in the dialog.
+            dialog
+                .add_filter("Mycel, Typst, Word or Markdown document", &extensions)
+                .add_filter("Typst or Mycel document", &["typ", BUNDLE_EXTENSION])
+                .add_filter("Word document", &["docx"])
+                .add_filter("Markdown", &["md", "markdown"])
         } else {
             dialog.add_filter("Mycel or Typst document", &[BUNDLE_EXTENSION, "typ"])
         };

@@ -34,7 +34,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item("open", "Open…", Some("CmdOrCtrl+O"))?)
         .item(&open_recent)
-        .item(&item("import", "Import Typst File…", None)?)
+        .item(&item("import", "Import…", None)?)
         .separator()
         // The workspace's templates, fonts and plugins (the web app's "Mycel ▾" menu).
         .item(&item("library", "Library…", None)?)
