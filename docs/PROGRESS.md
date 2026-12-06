@@ -14,7 +14,7 @@ changed, what's next, and gotchas found.
 
 ### Local workspaces (2026-12-06)
 
-- **Done:** a device holds several workspaces (`WorkspaceRegistry`, Yjs doc `mycel-workspaces`; ids, names, document-name prefixes). The first keeps the old document names (prefix `""`), so nothing migrates. The sidebar switcher lists, creates and switches them (reload) and opens Workspace settings, which holds the name and the editor look: "Like the template" or "Mycel's own look". Per-workspace localStorage keys go through `workspaceKey()`. Assets are shared; collection keeps other workspaces' keys. Details in the DEVLOG.
+- **Done:** a device holds several workspaces (`WorkspaceRegistry`, Yjs doc `mycel-workspaces`; ids, names, document-name prefixes). The first keeps the old document names (prefix `""`), so nothing migrates. The sidebar switcher lists, creates and switches them (reload); the cog at the bottom of the sidebar, beside the "Mycel" app menu (moved there from the header 2026-12-06), opens Workspace settings, which holds the name and the editor look: "Like the template" or "Mycel's own look". Per-workspace localStorage keys go through `workspaceKey()`. Assets are shared; collection keeps other workspaces' keys. Details in the DEVLOG.
 - **Next:** deleting a workspace; the desktop native menu; when the server arrives (Milestone 2), the registry entry's id becomes the server `workspace_id`.
 
 ### Template sweep and plan (2026-12-04)

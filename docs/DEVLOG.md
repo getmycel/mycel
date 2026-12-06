@@ -1094,3 +1094,10 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Bug (desktop app):** the menu stayed open only while the right button was held. Linux (WebKitGTK, Chromium) and macOS send `contextmenu` on the press; the release then ends a click that began outside the new popover, and `popover="auto"` light-dismisses it.
 - **Fix:** `whenReleased` (`utils/menuPoint.ts`) opens the menu after the `pointerup` (or `pointercancel`) when the event came with the right button down; keyboard opens and release-time events open at once. Every context menu goes through it.
 - **Checked:** a real right-click in the preview (Chromium on Linux) now leaves the sidebar and editor menus open; before, the same click showed nothing. The earlier preview checks dispatched a lone `contextmenu`, so they missed this.
+
+### The "Mycel" menu and a settings cog at the bottom of the sidebar, 2026-12-06
+
+- **Change:** the "Mycel ▾" app menu (Library, Keyboard shortcuts, About) moved from the header to a new `SidebarFooter.vue`, replacing the version line. Beside it, a cog (`Icon` "settings") opens Workspace settings; that item left the workspace switcher. The version is now the Mycel button's tooltip and part of "About Mycel".
+- **Desktop:** the header used to hide this menu there because the native menu bar has the same items; the footer shows it everywhere except the embed (no workspace actions, no cog).
+- **Layout:** the footer is `sticky -bottom-3` with negative margins, so it sits flush with the sidebar's bottom edge under the nav's padding and stays visible when the tree scrolls.
+- **Checked:** in the preview the menu opens upward with its three items, the cog opens Workspace settings, and type-check is clean. `e2e/smoke.ts` now finds the brand at `.sidebar-footer .brand`.
