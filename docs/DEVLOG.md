@@ -1054,3 +1054,13 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Checked in the app:** charged-ieee at a 704 px column lays out at 440 pt and every block fills 702 px with text the editor's size; at a 1000 px window (472 px column) it relays out at 290 pt.
 - **Margins come from drawn ink**, so they can be off by about 1.5 pt (a hyphen hanging past the margin); the text width set is exact either way.
 - **Engine size:** 26,029,099 bytes.
+
+### Local workspaces and workspace settings, 2026-12-06
+
+- **Asked for:** workspace ids, creating local workspaces, and a Workspace settings dialog to hold the editor-look option (the template's text in the editor, or Mycel's own).
+- **Store:** `WorkspaceRegistry` (`packages/store/src/workspaces.ts`) is a Yjs document `mycel-workspaces` in the same `DocStorage`, listing `{ id, name, prefix, createdAt }`. Opening an empty registry adds the first workspace, "Personal", with prefix `""`: its documents keep their old names (`mycel-index`, `mycel-page-<id>`), so existing data needs no migration. New workspaces get prefix `mycel-ws-<id>-`. `Workspace.open(storage, now, prefix)`; the index gains a `settings` map (`settings()`, `setSetting`, `observeSettings`; `editorLook` defaults to `"template"`). 5 new tests.
+- **App:** the chosen workspace is kept in localStorage `mycel:workspace` (`workspace-choice.ts`); switching closes every pane's documents and reloads. `workspaceKey()` scopes the keys that name pages (last page, expanded folders, split layout, folder links) for prefixed workspaces. The sidebar switcher lists every workspace (current one ticked), "New workspace…" and "Workspace settings…" (`WorkspaceDialog.vue`). A new workspace starts with one Untitled page, not the samples. The embed and benchmarks keep one in-memory workspace and no registry.
+- **Mycel's own look:** with `editorLook: "mycel"`, `PageView` uses the default template's editor style for templated pages and strips heading styles and body size from the template's looks; heading numbers stay. Rendered blocks (math, tables, crops) still show the template's output.
+- **Assets** are one content-addressed store for all workspaces, so collecting unused assets adds the keys every other workspace uses (`otherWorkspacesAssets`).
+- **Checked in an incognito preview:** a fresh device gets "Personal"; "Work" is created and opened with one page; switching back shows the samples; the IEEE page turns from TeX Gyre Termes to Inter in Mycel's own look.
+- **Not done:** deleting a workspace, the desktop native menu entries (the sidebar switcher works on desktop), sync of the registry (Milestone 2).
