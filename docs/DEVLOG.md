@@ -1088,3 +1088,9 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Starred and Recent rows** open one shared menu (`Sidebar.vue`, `shortcutMenu`): Open, Open to the side (pages), Add to / Remove from starred. Right-click only: the same pages are in the tree, which has the full "⋯" menu.
 - **Folder documents** (`FolderProjects.vue`): Open, and on desktop Show in folder (`LocalFolders.reveal` → `Desktop.revealPath`, which `showInFolder` now uses too).
 - **Checked in an incognito preview:** Recent → Add to starred shows the Starred section; its row → Remove from starred hides it. Folder documents were type-checked only (they need a picked folder).
+
+### Context menus closed on the right-button release, 2026-12-06
+
+- **Bug (desktop app):** the menu stayed open only while the right button was held. Linux (WebKitGTK, Chromium) and macOS send `contextmenu` on the press; the release then ends a click that began outside the new popover, and `popover="auto"` light-dismisses it.
+- **Fix:** `whenReleased` (`utils/menuPoint.ts`) opens the menu after the `pointerup` (or `pointercancel`) when the event came with the right button down; keyboard opens and release-time events open at once. Every context menu goes through it.
+- **Checked:** a real right-click in the preview (Chromium on Linux) now leaves the sidebar and editor menus open; before, the same click showed nothing. The earlier preview checks dispatched a lone `contextmenu`, so they missed this.
