@@ -272,6 +272,8 @@ Measurements and session notes live in `docs/DEVLOG.md`.
 
 ### Gotchas
 
+- The Linux AppImage ships WebKitGTK 2.50 (Ubuntu 22.04's), older than a dev machine's. In 2.50 a transition on a popover with `position-try-fallbacks` spins the web process at 100% CPU. Test UI changes to menus and popovers on it (DEVLOG, 2026-12-06).
+
 - In Typst markup, a method chain inside `#let` does **not** continue onto the next line. Wrap it in `{}`.
 - `*`/`_` only toggle strong/emph at word boundaries (lexer `in_word`). Mid-word marks need `#strong[..]`.
 - Balanced `[`/`]` in markup are text; an unbalanced `]` is an error.
