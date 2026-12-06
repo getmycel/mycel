@@ -9,7 +9,8 @@ changed, what's next, and gotchas found.
 ### Context menus (2026-12-06)
 
 - **Done:** right-click on a sidebar page or Local files row opens its "⋯" menu at the pointer (`ActionMenu.openAt`). Right-click in the document opens `EditorContextMenu`: clipboard, Format…, Insert block below…, Turn into…, Duplicate and Delete block (`packages/editor/src/block-actions.ts`). Shift+right-click keeps the browser's menu. Details in the DEVLOG.
-- **Next:** the same for folder projects and starred/recent rows; a block handle (⋮⋮) that opens the editor menu for touch users.
+- **Touch (same day):** Android's selection bar gets "Format…" and "Block…" (`MainActivity.kt`), a ⋮⋮ block handle on touch screens, and the format bubble is replaced by the menu there (Colour…, Link…, Edit/Remove link). Works on the phone.
+- **Next:** right-click for folder projects and starred/recent rows.
 
 ### Local workspaces (2026-12-06)
 
