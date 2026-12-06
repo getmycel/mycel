@@ -6,6 +6,11 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Context menus (2026-12-06)
+
+- **Done:** right-click on a sidebar page or Local files row opens its "⋯" menu at the pointer (`ActionMenu.openAt`). Right-click in the document opens `EditorContextMenu`: clipboard, Format…, Insert block below…, Turn into…, Duplicate and Delete block (`packages/editor/src/block-actions.ts`). Shift+right-click keeps the browser's menu. Details in the DEVLOG.
+- **Next:** the same for folder projects and starred/recent rows; a block handle (⋮⋮) that opens the editor menu for touch users.
+
 ### Local workspaces (2026-12-06)
 
 - **Done:** a device holds several workspaces (`WorkspaceRegistry`, Yjs doc `mycel-workspaces`; ids, names, document-name prefixes). The first keeps the old document names (prefix `""`), so nothing migrates. The sidebar switcher lists, creates and switches them (reload) and opens Workspace settings, which holds the name and the editor look: "Like the template" or "Mycel's own look". Per-workspace localStorage keys go through `workspaceKey()`. Assets are shared; collection keeps other workspaces' keys. Details in the DEVLOG.
