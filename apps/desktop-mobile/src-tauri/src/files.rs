@@ -69,6 +69,15 @@ pub fn is_bundle(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(BUNDLE_EXTENSION))
 }
 
+/// Extensions of documents the UI converts to Typst on import (`.docx`,
+/// Markdown). They are only imported as copies, never linked.
+pub const CONVERT_EXTENSIONS: [&str; 3] = ["docx", "md", "markdown"];
+
+/// Whether `path` is a document the UI converts (see [`CONVERT_EXTENSIONS`]).
+pub fn is_convertible(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| CONVERT_EXTENSIONS.iter().any(|c| ext.eq_ignore_ascii_case(c)))
+}
+
 /// A `.typ` or `.mycel` file that was opened, for the UI to import (or to
 /// find the page already linked to it).
 #[derive(Debug, Clone, serde::Serialize)]
@@ -85,6 +94,9 @@ pub struct Opened {
     /// A `.mycel` file: `source` and `files` are empty and the UI unpacks
     /// its bytes (`file_opened_bytes`).
     pub bundle: bool,
+    /// A `.docx` or Markdown file: `source` and `files` are empty and the UI
+    /// converts its bytes (`file_opened_bytes`).
+    pub convert: bool,
 }
 
 /// Files opened in this session: absolute path → the bytes read then.
@@ -109,10 +121,11 @@ impl FilesState {
         let path = std::fs::canonicalize(path).map_err(io(path))?;
         let bytes = std::fs::read(&path).map_err(io(&path))?;
         let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        if is_bundle(&path) {
+        let (bundle, convert) = (is_bundle(&path), is_convertible(&path));
+        if bundle || convert {
             let key = path.display().to_string();
             lock(&self.opened).insert(key.clone(), bytes);
-            return Ok(Opened { path: key, title, source: String::new(), files: Vec::new(), bundle: true });
+            return Ok(Opened { path: key, title, source: String::new(), files: Vec::new(), bundle, convert });
         }
         let source = String::from_utf8(bytes.clone())
             .map_err(|_| FileError::NotText(path.display().to_string()))?;
@@ -130,6 +143,7 @@ impl FilesState {
             source,
             files,
             bundle: false,
+            convert: false,
         })
     }
 
@@ -528,25 +542,35 @@ where
 
 /// Pick a `.typ` file to open; `None` when cancelled. The file goes on the
 /// Open Recent list unless `for_import` (a copy is made, nothing is linked).
+/// An import also offers `.docx` and Markdown, which the UI converts.
 #[tauri::command]
 pub async fn file_open_dialog<R: Runtime>(
     app: AppHandle<R>,
     for_import: Option<bool>,
 ) -> CommandResult<Option<Opened>> {
+    let for_import = for_import == Some(true);
     blocking(move || {
-        let Some(picked) = app
-            .dialog()
-            .file()
-            .add_filter("Mycel or Typst document", &[BUNDLE_EXTENSION, "typ"])
-            .blocking_pick_file()
-        else {
+        let dialog = app.dialog().file();
+        let dialog = if for_import {
+            let mut extensions = vec![BUNDLE_EXTENSION, "typ"];
+            extensions.extend(CONVERT_EXTENSIONS);
+            // All of them first, then one type each, picked in the dialog.
+            dialog
+                .add_filter("Mycel, Typst, Word or Markdown document", &extensions)
+                .add_filter("Typst or Mycel document", &["typ", BUNDLE_EXTENSION])
+                .add_filter("Word document", &["docx"])
+                .add_filter("Markdown", &["md", "markdown"])
+        } else {
+            dialog.add_filter("Mycel or Typst document", &[BUNDLE_EXTENSION, "typ"])
+        };
+        let Some(picked) = dialog.blocking_pick_file() else {
             return Ok(None);
         };
         let path = picked
             .into_path()
             .map_err(|e| FileError::BadPath(e.to_string()))?;
         let opened = app.state::<FilesState>().open(&path)?;
-        if for_import != Some(true) {
+        if !for_import {
             crate::recent::record(&app, Path::new(&opened.path));
         }
         Ok(Some(opened))
@@ -1202,6 +1226,18 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(opened.bundle && opened.source.is_empty() && opened.title == "doc");
         assert_eq!(bytes, b"PK\x03\x04zip");
+    }
+
+    #[test]
+    fn open_should_hand_a_docx_over_as_bytes_to_convert() {
+        let dir = folder("open-docx");
+        std::fs::write(dir.join("Report.DOCX"), b"PK\x03\x04docx").unwrap();
+        let files = FilesState::default();
+        let opened = files.open(&dir.join("Report.DOCX")).unwrap();
+        let bytes = files.opened_bytes(&opened.path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(opened.convert && !opened.bundle && opened.source.is_empty() && opened.title == "Report");
+        assert_eq!(bytes, b"PK\x03\x04docx");
     }
 
     #[test]
