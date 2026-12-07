@@ -29,3 +29,13 @@
   stops and are mapped through edits until then.
 - A grammar (Lezer, or the WASM `codemirror-lang-typst`) would highlight synchronously but would be a
   second parser to keep up with Typst; not needed so far.
+
+## The block editor's fields (part 2)
+- The math and raw Typst fields use the same CodeMirror pieces (highlighting, colours), one small
+  editor per open field. `packages/editor` stays free of CodeMirror: the host passes a field factory
+  through `SourceFieldHost`, and without one the field is a plain textarea.
+- This replaced the earlier highlighting, a transparent textarea over a highlighted copy, which had
+  to keep two boxes' fonts, padding and scrolling in step.
+- CodeMirror's injected styles are not in a cascade layer, and its base theme sets
+  `display: flex !important` on the editor, so the fields' layout (inline fields as `inline-flex`)
+  is set in a CodeMirror theme, not in the app's layered CSS.

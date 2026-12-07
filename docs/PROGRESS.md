@@ -6,10 +6,11 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### Source editor (2026-12-07, branch `feat/source-editor`, not committed)
+### Source editor (2026-12-07, branch `feat/source-editor`; part 1 committed, part 2 not)
 
 - **Done (part 1, whole-page mode):** a pane shows its block document as Typst in CodeMirror 6 (header `</>` button, Ctrl+Alt+S), next to the live preview. The text compiles as typed; after a pause it is parsed into blocks (only the changed top-level blocks and doc attrs, rebased over edits made elsewhere). Engine-parser highlighting, error underlines, preview click → caret. Blocks are compared without ids or default attrs (`comparableBlocks`), so a sync replaces only the edited block; doc attrs the source doesn't hold (the default template's options) are kept; a sync can't land on another page after a switch. Decision record: `docs/options/source-editor.md`. See DEVLOG.
-- **Next:** part 2, the block editor's raw Typst and math fields on the same editor. Also: caret → preview (Ctrl+Alt+P) in source mode, autocomplete (`typst_ide::autocomplete`), remembering the mode per pane, a smoke step, and checking it by hand on desktop (WebKitGTK) and Android.
+- **Done (part 2, not committed):** the block editor's math and raw Typst fields are small CodeMirror editors with the same engine highlighting. The host supplies the field (`SourceFieldHost` in `packages/editor`, the web app's `codeMirrorFields` in `apps/web/src/source/field.ts`); without one it is a plain textarea. The textarea-over-highlighted-copy overlay is gone. Not checked on Android or in the desktop app (WebKitGTK); keeping the textarea on touch screens until then is a one-line switch.
+- **Next:** checking part 2 on the phone and desktop. Also: caret → preview (Ctrl+Alt+P) in source mode, autocomplete (`typst_ide::autocomplete`), remembering the mode per pane, a smoke step, and checking it by hand on desktop (WebKitGTK) and Android.
 
 ### Context menus (2026-12-06)
 
@@ -273,6 +274,10 @@ Milestone 0 (spikes):
 - The web app pins TypeScript `~6.0.3` (Dependabot ignores major bumps there): `vue-tsc@3.3.14` deep-imports `typescript/lib/tsc`, which TypeScript 7 no longer exports. The other packages stay on `^7.0.2`.
 
 - Tailwind's cascade layers lose to ProseMirror's unlayered `.ProseMirror-hideselection *` rule. The caret/selection override for focused node-view fields must stay outside `@layer`, or the source editor's caret is transparent.
+
+- CodeMirror's injected styles are unlayered too, and its base theme says `display: flex !important` on `.cm-editor`. Layout for a CodeMirror field goes in its `EditorView.theme`, and its root's classes through `EditorView.editorAttributes` (CodeMirror rewrites the `class` attribute, so `classList.add` is lost).
+
+- `bun run smoke` doesn't pass on `main` (seen 2026-12-07, same on `feat/source-editor`): the link-bubble step after Ctrl+K (line ~670) fails most runs, a timing race; and "Both panes edit one Y.Doc" (line ~1670) times out every run. The `[[` page-link step failed once. On `feat/source-editor` the "Format text" bubble step failed 3 of 11 runs (see the DEVLOG, part 2). The Import menu's `files` item became `typst` (fixed in smoke.ts on the branch).
 
 Measurements and session notes live in `docs/DEVLOG.md`.
 
