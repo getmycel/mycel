@@ -1161,3 +1161,12 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **0.2.1:** that fix.
 - **0.2.2: Linux bundles built on Ubuntu 24.04.** 22.04's WebKitGTK 2.50.4 also ignored CSS `zoom` in element rects (`getBoundingClientRect` of a 500px element at zoom 1.5 gave 500), so clicks in a zoomed editor put the caret up to 58 characters off. 24.04 bundles 2.52.6, which gives 750 and hits every character (the same harness, on the extracted test AppImage from a hand-run Release). The cost: glibc 2.39, so Ubuntu 24.04+, Debian 13+, Fedora 40+. The new build logs "GStreamer element appsink not found" (no GStreamer plugins are bundled; Mycel plays no media).
 - **CI fonts:** `font-store.ts` fetched 117 files one at a time with no timeout; a stalled CTAN mirror held a CI run for 32 minutes and a release job for 20+. Now 30-second attempts, 8 at a time (~7 seconds from empty), and the store is cached in CI.
+
+### Workspaces and files on disk set apart in the switcher, 2026-12-07
+
+- **Asked for:** a clearer separation of workspaces from local files and folders in the sidebar switcher.
+- **Switcher (`SpaceSwitcher.vue`):** two named groups. "Workspaces" ("Kept by Mycel, saved as you type") holds the workspaces and New workspace…; "On this device" ("Files on disk, saved with Ctrl+S") holds Open files, each folder (its path on a second line) and Add folder…. The current item is checked in either group; before, files and folders never showed a check.
+- **Icons and colour:** a stacked-layers `workspace` icon for workspaces (the page icon read as a single page), `file` for Open files, `folder` for folders. Files and folders use a new `--disk` colour (blue, `text-disk`) instead of the accent, on the trigger, their menu items and the sidebar headings ("Open files", "Documents").
+- **Rename:** the "Local files" space is now "Open files", with a hint line under its heading ("Each saves to its own file with Ctrl+S"). Workspaces are local too until the server arrives, so "Local" didn't name the difference.
+- **`ActionMenu` items** gained `icon`, `detail` (second line), `group` (heading and hint above the item) and `tone`. `Icon.vue` exports `IconName`.
+- **Checked:** web typecheck, `bun test` in `apps/web` (97), and in the preview (dark): the menu with only a workspace, and with a stand-in folder in `mycel:local-folders` (path line, blue check, Remove item). Not checked: the full smoke, light mode by eye, and the desktop app by hand.
