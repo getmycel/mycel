@@ -1170,3 +1170,10 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Rename:** the "Local files" space is now "Open files", with a hint line under its heading ("Each saves to its own file with Ctrl+S"). Workspaces are local too until the server arrives, so "Local" didn't name the difference.
 - **`ActionMenu` items** gained `icon`, `detail` (second line), `group` (heading and hint above the item) and `tone`. `Icon.vue` exports `IconName`.
 - **Checked:** web typecheck, `bun test` in `apps/web` (97), and in the preview (dark): the menu with only a workspace, and with a stand-in folder in `mycel:local-folders` (path line, blue check, Remove item). Not checked: the full smoke, light mode by eye, and the desktop app by hand.
+
+### Hideable menu bar on desktop, 2026-12-07
+
+- **Asked for:** less chrome above the document on desktop (window title bar, menu bar and the app header stacked, about 100 px). The header stays: it holds the breadcrumbs, the file badge, the compile status and the view switch. The menu bar can go.
+- **How:** View › Hide Menu Bar (Ctrl+M) hides it and remembers that (store meta `menu-bar-hidden`, applied at start in `setup`). Alt alone shows it for one use; choosing an item, a click in the page or Alt again hides it. Ctrl+M or the Mycel menu's "Show menu bar" brings it back for good. Linux and Windows only: macOS's menu bar is the system's. Rust: `menu.rs` `bar` (`menu_bar_show`, `menu_bar_peek`, `menu_bar_end_peek`); web: `composables/useMenuBar.ts`, `useDesktop.menuItem`.
+- **Catch:** GTK fires a menu's accelerators only while its bar is drawn (`gtk_widget_real_can_activate_accel` wants the widget drawable; muda hides the `GtkMenuBar` itself). So while the bar is hidden, `useMenuBar` runs Ctrl+N, O, S, Shift+S, W, Q from the page. A key the menu took never reaches the page, so nothing runs twice.
+- **Checked:** clippy, web typecheck, `bun test` (97), a release build. Not checked by hand yet: hiding, the remembered state after a restart, Alt peek and the shortcut keys while hidden in the running app.

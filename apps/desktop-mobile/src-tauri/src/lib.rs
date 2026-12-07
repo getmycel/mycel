@@ -78,6 +78,7 @@ pub fn run() {
         .manage(files::FilesState::default())
         .manage(watch::LinkWatch::default())
         .manage(recent::RecentState::default())
+        .manage(menu::bar::MenuBarState::default())
         // Endpoint and public key: `plugins.updater` in tauri.conf.json.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::UpdateState::default())
@@ -112,6 +113,11 @@ pub fn run() {
                 });
                 // Before the files from the command line, which join the list.
                 recent::load(app.handle());
+                // A menu bar hidden last time stays hidden (Linux and Windows).
+                #[cfg(not(target_os = "macos"))]
+                if let Some(window) = app.get_webview_window("main") {
+                    menu::bar::restore(&window, &app.state::<store::StoreState>());
+                }
                 let args: Vec<String> = std::env::args().collect();
                 let cwd = std::env::current_dir()?;
                 let paths = files::typ_arguments(&args, &cwd);
@@ -207,6 +213,9 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         update::update_check,
         update::update_download,
         update::update_install,
+        menu::bar::menu_bar_show,
+        menu::bar::menu_bar_peek,
+        menu::bar::menu_bar_end_peek,
     ]
 }
 
