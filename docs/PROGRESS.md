@@ -6,6 +6,11 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Core plugins (2026-12-07, not committed yet)
+
+- **Done:** `plugins/` uses Typst's `<name>/<version>/` layout; the catalog packs every version and lists the newest. New `@mycel/callouts:0.1.0` (note, tip, important, warning, caution; no fetches) and `@mycel/github-card:0.2.0` (adds `issue-card("owner/repo#N")` for issues and PRs). Samples use github-card 0.2.0; 0.1.0 stays served. See DEVLOG.
+- **Open:** a link preview card was asked for but can't work yet: `request()` uses the browser's `fetch`, and arbitrary sites don't send CORS headers. Options: a CORS-enabled metadata API (third party), desktop-only fetching through Rust, or the server broker (Milestone 5). Waiting on a decision.
+
 ### Context menus (2026-12-06)
 
 - **Done:** right-click on a sidebar page or Local files row opens its "⋯" menu at the pointer (`ActionMenu.openAt`). Right-click in the document opens `EditorContextMenu`: clipboard, Format…, Insert block below…, Turn into…, Duplicate and Delete block (`packages/editor/src/block-actions.ts`). Shift+right-click keeps the browser's menu. Details in the DEVLOG.
