@@ -170,7 +170,8 @@ flowchart TB
 
 <section id="keystroke">
   <h2>A keystroke, end to end</h2>
-  <p>This is the path you'll touch most. The editor never sends Typst source to the engine. It sends blocks, and the engine host serializes them. That is why the host can map compile errors and preview clicks back to blocks.</p>
+  <p>This is the path you'll touch most. The block editor never sends Typst source to the engine. It sends blocks, and the engine host serializes them. That is why the host can map compile errors and preview clicks back to blocks.</p>
+  <p><strong>Source mode</strong> is the exception. A pane can show its block document (main.typ or a chapter) as Typst text in a CodeMirror editor (the header's <code>&lt;/&gt;</code> button, Ctrl+Alt+S; <code>useSourceMode</code>, <code>SourceEditor.vue</code>, <code>apps/web/src/source/</code>). While it is open the text is the truth. A <code>render</code> carries it as <code>source</code>, and the host compiles it as typed, with no block spans, so diagnostics and preview clicks point into the text. After a 500 ms pause the text is parsed (<code>parse</code>) and <code>applyBlocks</code> replaces only the top-level blocks that changed since the last sync, plus the doc attributes (the template), in one transaction. The text is never rewritten from the blocks: serializing normalizes spacing, so <code>serialize(parse(text))</code> isn't the typed text. An edit made elsewhere (another pane, a template option) comes in as the one stretch of the serialized document it changed. Highlighting comes from the engine's own parser (<code>highlightTypst</code>'s <code>typ-…</code> spans turned into ranges).</p>
   <div class="diagram">
 <pre class="mermaid">
 sequenceDiagram

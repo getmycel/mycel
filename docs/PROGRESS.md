@@ -6,6 +6,11 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Source editor (2026-12-07, branch `feat/source-editor`, not committed)
+
+- **Done (part 1, whole-page mode):** a pane shows its block document as Typst in CodeMirror 6 (header `</>` button, Ctrl+Alt+S), next to the live preview. The text compiles as typed; after a pause it is parsed into blocks (only the changed top-level blocks and doc attrs, rebased over edits made elsewhere). Engine-parser highlighting, error underlines, preview click → caret. Blocks are compared without ids or default attrs (`comparableBlocks`), so a sync replaces only the edited block; doc attrs the source doesn't hold (the default template's options) are kept; a sync can't land on another page after a switch. Decision record: `docs/options/source-editor.md`. See DEVLOG.
+- **Next:** part 2, the block editor's raw Typst and math fields on the same editor. Also: caret → preview (Ctrl+Alt+P) in source mode, autocomplete (`typst_ide::autocomplete`), remembering the mode per pane, a smoke step, and checking it by hand on desktop (WebKitGTK) and Android.
+
 ### Context menus (2026-12-06)
 
 - **Done:** right-click on a sidebar page or Local files row opens its "⋯" menu at the pointer (`ActionMenu.openAt`). Right-click in the document opens `EditorContextMenu`: clipboard, Format…, Insert block below…, Turn into…, Duplicate and Delete block (`packages/editor/src/block-actions.ts`). Shift+right-click keeps the browser's menu. Details in the DEVLOG.
