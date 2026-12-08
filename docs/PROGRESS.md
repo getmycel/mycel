@@ -6,6 +6,31 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Table blocks (2026-12-08, branch `t3/block-editing-missing-features` off `main`, in a pull request)
+
+- **Asked for:** editing tables (and later other rendered calls) in Blocks mode instead of as Typst source.
+- **Done:**
+  - **Model:** a `table` block in `mycel-doc-model`, with `tableRow`, `tableCell` and `tableHeader`. Cells hold paragraphs. Attributes: `columns` is a count or the track sizes; `args` holds the other named arguments, verbatim; cells carry `colspan`/`rowspan`.
+  - **Importer:** `import/table.rs` takes a `#table(..)` only when the serialized block gives the same table. Everything else stays a function block.
+  - **Serializer:** writes one row per line, a span for every row, cell and cell paragraph, and pads short rows.
+  - **Word and Markdown:** imported tables become table blocks through the same importer.
+  - **Editor:** `packages/editor/src/table.ts` is Tiptap's table nodes with no column resizing. It adds the Table slash item. Its row and column commands keep `columns` in step.
+  - **Opening old tables:** clicking a rendered `#table(..)` (a function block, or raw Typst from older imports) opens it as a table block when the importer can hold it, and as source otherwise.
+  - **Menus:** the right-click menu has "Table…" (rows, columns, Header row, Delete table), and the block menu is off inside cells.
+  - **Checks:** Rust round-trip tests (including render-identical ones with header, colspan and rowspan) and editor tests pass.
+  - **In cells:** the `---` and `$$ ` input rules do nothing there (`outsideTableCells`); before this, `---` in a cell split the table in two. The empty-line hint is off in cells too.
+  - **Smoke step:** "tables work". It covers the slash insert, Tab between cells, markers staying text, the source, and Table… → Insert column right. It passes in headless Chromium, and every later step passes up to the known pane-sync failure.
+  - **Sizes:** the engine WASM is 26,043,027 bytes, 171 KB under the Cloudflare limit; this wasn't measured against a `main` build. The convert WASM is 1,043,051 bytes (414 KB gzipped), up from 854 KB because it now links the importer and Typst's parser.
+- **Not checked yet:**
+  - **By hand:** in the desktop app, and on the phone.
+  - **Cell drag-selection under the editor zoom:** prosemirror-tables does it by pointer coordinates (see the zoom learning).
+  - **OpenCloud e2e:** one check fails, ".mycel: the files list shows the bundled package as one row" (an empty rail). It looks like the document-rail change from `main`, but it wasn't run on a clean `main`.
+- **Next:**
+  - Figures: `#figure(table(..), caption: ..)` (Word's captioned tables, charged-ieee) still open as source. A figure block with an editable caption around a table or image would reuse `import/table.rs`.
+  - `grid(..)` (the same shape as `table`).
+  - Callouts.
+  - Cell alignment and `table.hline()`.
+
 ### Theming (2026-12-08, branch `t3/start-theming` off `main`, not committed)
 
 - **Done:** a theme system and a Settings dialog (Ctrl/⌘+,, the Mycel menu, the palette, desktop Edit menu).

@@ -1241,6 +1241,26 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Tests changed:** the smoke steps for contents and files now use `.document-rail`, `.files-list`, `.rail-tab-files`, `.rail-fold` and `.editor-strip`/`.preview-strip .zoom-bar`. `csp.ts` uses `.source-switch`. The OpenCloud `bundled.ts` opens the Files tab before reading the rows.
 - **Two panes:** at 1600px with a second pane, each 224px rail left its editor about 280px. Under 520px of editor side (a `ResizeObserver` in `PageView`), the rail now shows folded without touching `mycel:files-rail`; opening it there holds until the side widens again. A single pane in split at 1400px keeps its rail (the editor side is about 572px). Checked in a screenshot, and the smoke test (pane-sync step skipped) still passes.
 
+### Table blocks, 2026-12-08 (`t3/block-editing-missing-features`)
+
+- **Asked for:** tables (and similar calls) should be editable in Blocks mode, not only as Typst source.
+- **Rule for import:** a `#table(..)` becomes a `table` block only when serializing the block gives the same table. That means:
+  - `columns:` is a count or a literal array;
+  - cells are `[..]` or `table.cell(colspan:, rowspan:)[..]` holding paragraphs;
+  - the cells fill whole rows;
+  - any `table.header(..)` comes first, with cells only.
+  - Comments, spreads, `table.hline()`, `x:`/`y:` and trailing `[..]` cells all keep it a function block.
+- **Placement:** rows are found by simulating Typst's auto-placement, with rowspans covering the columns below them. A gap Typst would leave means a function block. ProseMirror's tables leave out cells under a rowspan the same way Typst skips them, so the two models line up.
+- **Serializer:** the column count comes from the rows. Listed track sizes are padded with `auto` or cut to fit, and rows short of the grid get `[]`. Paragraphs in one cell are split by a blank line; a `\` would be a line break and wouldn't round-trip.
+- **Converter:** `crates/convert` still writes the `#table(..)` text, then runs it through `from_typst`, so Word and Markdown tables follow the same rule. A cell holding a list keeps the table raw. Figure wrapping reads either form through `table_source`.
+- **Editor:** `table.ts` extends `@tiptap/extension-table` 3.35.2:
+  - cells hold `paragraph+`;
+  - `columns`/`args` are kept as `data-` JSON, so copy and paste keep them;
+  - column resizing is off (Typst sizes columns);
+  - the column commands rewrite `columns`.
+- **Old tables:** pages keep their stored blocks, so a click on a rendered table function block, or on raw Typst starting with `#table(`, runs the source through `TypstCode`'s `parse` and swaps in the table when it imports as one.
+- **Template gate:** ilm fails, and it fails the same with the table import switched off, so that failure isn't caused by this change. charged-ieee passes.
+
 ## 2026-12-08: Theming, Catppuccin first (`t3/start-theming`)
 
 - **Asked for:** a full theme system with a Settings dialog, Catppuccin's four flavours first (its style guide for the roles).
