@@ -6,6 +6,23 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Theming (2026-12-08, branch `t3/start-theming` off `main`, not committed)
+
+- **Done:** a theme system and a Settings dialog (Ctrl/⌘+,, the Mycel menu, the palette, desktop Edit menu).
+  - Every theme is a JSON file in the repo's `themes/` (`themes/<name>.json`, or `themes/<family>/<name>.json` for a family; format in `themes/theme.schema.json`, notes in `themes/README.md`). `src/themes.ts` bundles them with `import.meta.glob`, `src/theme-files.ts` checks them, and the dev server watches the folder (`watchThemes` in `vite.config.ts`). `useTheme` applies the chosen one as properties on `<html>` before mount and keeps it in `mycel:theme`.
+  - Themes: Mycel Light and Dark (unchanged, the default), and Catppuccin Latte, Frappé, Macchiato and Mocha with Mauve as the accent.
+  - Choices: one fixed theme, or "Match system" with a theme picked for light and one for dark.
+  - Rendered blocks invert by the theme's `--render-filter`, not by the OS.
+  - "Dim preview pages in dark themes" (a Settings slider, Off to 50% in 5% steps, off by default; `previewDim` in `mycel:theme`, and the first on/off `dimPreview` reads as 15%): a black `::after` layer on each preview page (`--preview-dim`), not a `filter`, so the big page SVGs aren't re-rasterized on scroll. Clicks pass through; exports are untouched.
+  - Latte's pastels are darkened in OKLCH to 4.5:1 (originals in `themes.ts` comments); the other flavours are the exact palette.
+- **Checks:** `test/themes.test.ts` (contrast for every theme, `style.css` defaults match Mycel's themes, stored choices); `bun run test`, the web build, `csp.ts`, `embed.ts`, clippy on `mycel-app`. A new smoke step (Mycel ▾ → Settings…, Mocha, Typst source in its colours, Ctrl+,, back to Match system) passes; the run stops at the known pane-sync step. Every theme screenshotted with the OS set to the opposite scheme. Not run: the OpenCloud app's types, build and e2e (CI runs them). Not tried on desktop (WebKitGTK, the Edit menu item) or Android.
+- **Known:** Mycel Light's inline-code colour (`#c4554d`) is 4.05:1 on the canvas, below 4.5. Left as a named exception in the test; changing it changes the default look.
+- **Next:**
+  - A Catppuccin accent choice (its ports offer all 14 colours; on-accent contrast fails for some in Latte).
+  - The desktop window chrome and Android bars still follow the OS (Tauri `Window::set_theme`).
+  - `/embed` stays on Mycel's themes following the system. A host-chosen theme needs an embed message.
+  - Catppuccin's caret (Rosewater) and selection (Overlay 2 at 25%) aren't used: there are no caret or selection tokens yet.
+
 ### UX review, larger moves (2026-12-08, branch `feat/ux-review` off `main`, not committed)
 
 - **Done:** all six larger items from Fable's review. Details and measurements in the DEVLOG.
