@@ -1222,3 +1222,21 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - The one-line comment style and the files-rail changes were checked only by type checks and the smoke test, not in screenshots.
   - Nothing was tried on desktop or Android.
 
+
+### UX review, larger moves (`feat/ux-review`, second branch of that name)
+
+- **Spec:** the six items came from Fable's review (§1 items 1, 3, 5 and 6, and §3). It asked for:
+  - a rail with Contents (the default) and Files tabs, with an unused badge, 224px wide, folding to 36px;
+  - a 28px zoom strip per side, with `Blocks | Typst` in the editor's;
+  - a 2px `--border` rule 12px left of `.has-render`, with a hover tag;
+  - a Follow toggle that sends the top visible block through `cursor` on scroll idle;
+  - the commands as a palette.
+- **Follow and CSS zoom:** the first version found the top block with `posAtCoords`. With the editor zoomed it answered path `[0]` almost everywhere.
+  - Inside the document column (`zoom` on `.document`), `getBoundingClientRect` and `posAtCoords` don't match where things are drawn.
+  - It now walks the editor's top-level blocks and measures them with `offsetTop` up to the column, scaled by the column's computed zoom.
+  - Checked with the editor at 250% and the preview at 200%: editor scrollTop 1182/1782/2682 put the preview at 0/222/312. The low values are right: that much zoomed front matter (title, abstract) sits above block 0.
+- **Loops:** `reveal` (preview click, contents entry, error link) marks the editor's scroll as the app's own (`quietUntil`) until the smooth scroll ends, plus 700 ms. Otherwise a preview click would scroll the editor and the preview would then follow away from the click. Only the newest `align.seq` answer is applied.
+- **Order of setup in `PageView`:** `usePreviewJump` now reads `sourceShown` and `shown` through a watch that runs at once, so it is created after them. Before the move, the app failed to mount ("Cannot access 'sourceShown' before initialization").
+- **Phones:** the editor zoom stays hidden there (`style.css`, phones pinch). The strips are 44px tall because of the touch-target size.
+- **Tests changed:** the smoke steps for contents and files now use `.document-rail`, `.files-list`, `.rail-tab-files`, `.rail-fold` and `.editor-strip`/`.preview-strip .zoom-bar`. `csp.ts` uses `.source-switch`. The OpenCloud `bundled.ts` opens the Files tab before reading the rows.
+- **Two panes:** at 1600px with a second pane, each 224px rail left its editor about 280px. Under 520px of editor side (a `ResizeObserver` in `PageView`), the rail now shows folded without touching `mycel:files-rail`; opening it there holds until the side widens again. A single pane in split at 1400px keeps its rail (the editor side is about 572px). Checked in a screenshot, and the smoke test (pane-sync step skipped) still passes.
