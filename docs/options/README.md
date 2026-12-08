@@ -10,4 +10,5 @@ Technology options that were investigated, with the outcome. Check here before r
 | Electron / Capacitor | Shells | Fallback only: switch the desktop shell to Electron if spike (d) shows WebKitGTK is too slow. | `../PLAN.md` |
 | Loro | CRDT | Fallback if moving pages in the tree is painful with Yjs. | `../PLAN.md` |
 | Tailnet P2P / E2EE relay / mesh | Collaboration & sync | Exploring (2026-12-05). Lean: one peer-symmetric protocol of signed per-author entries (our own envelope; WebSocket first, iroh later), shipped first as an always-on hub on the tailnet. E2EE "sealed" workspaces and a store-and-forward mesh come later on the same protocol. Six prerequisite fixes before any sync. | [collaboration-sync.md](collaboration-sync.md) |
+| CodeMirror 6 | Source editor | Adopted (2026-12-07) for the whole-page Typst source mode, highlighted by the engine's own parser. Next: the block editor's raw Typst and math fields. | [source-editor.md](source-editor.md) |
 | SQLite | Database | Not chosen. Postgres was picked, ready for a future move to SaaS. | `../PLAN.md` |
