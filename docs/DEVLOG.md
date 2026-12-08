@@ -3,6 +3,22 @@
 Dated, append-only notes: what was tried, measured and learned in each session. Newest first.
 `PROGRESS.md` holds the current status and next steps; `PLAN.md` holds the design.
 
+## 2026-12-08
+
+### UX review quick wins (`feat/ux-review`)
+
+- **Review:** Fable reviewed a desktop screenshot plus the code. Its top finding: a failed compile still said "Compiled in N ms" (`useEngineClient.ts` `handleRendered`), while the preview silently kept the last good pages. The list of quick wins and larger moves is in PROGRESS.
+- **Selection race (found through the smoke test):**
+  - **Symptom:** after the empty-line hint landed, the "Format text" bubble step failed 4 of 6 runs. With the hint off it passed 3 of 3.
+  - **Trace:** a MutationObserver plus `selectionchange` showed `H2@style` mutations 9 ms after Shift+Home, then the selection collapsing.
+  - **Cause:** a compile's heading looks were dispatched before ProseMirror had read the new DOM selection. prosemirror-view 1.44.0 reads it only in `onSelectionChange` (`dist/index.js:2838`). `updateStateInner` → `domSel.sync` (`:5764`) then writes the old selection back.
+  - **Why the hint mattered:** it only shifted timing. The race was already behind the link-bubble flake on main.
+  - **Fix:** `dispatchMeta` calls `view.domObserver.flush()` first (`:5373`, the same call its own handler makes; not in the typings). After the fix, the smoke test without the pane-sync step passed all 47 steps in 4 of 4 runs.
+- **Empty-line hint:** the first version was CSS on the last empty paragraph. Tiptap always keeps an empty paragraph at the end, so the hint showed there with the caret elsewhere. It's now a decoration on the paragraph holding the caret.
+- **Not checked by eye:**
+  - The one-line comment style and the files-rail changes were checked only by type checks and the smoke test, not in screenshots.
+  - Nothing was tried on desktop or Android.
+
 ## 2026-12-04
 
 ### Desktop updater, app side

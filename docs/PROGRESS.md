@@ -6,10 +6,31 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### UX review, quick wins (2026-12-08, branch `feat/ux-review` off `feat/source-editor`, not committed)
+
+- **Done:**
+  - A failed compile no longer reads as "Compiled in N ms". The header shows a red "N errors" chip; a click goes to the first error's block (or says its message). "Compiling…" appears once a compile takes 300 ms. The preview pins its errors at the top with "Showing the last version that compiled".
+  - A one-line `//` comment is a small muted aside; longer comments stay a tinted note (`rawDisplay` kind `note`).
+  - Citation chips have no side padding (no gap before punctuation).
+  - The files rail's "Document" heading is for screen readers only, and dimming applies to rows, not headings.
+  - The selected view mode is a quiet fill, not the accent.
+  - The second-pane button is "Open to the side", with its own icon.
+  - Recent shows only past 8 pages.
+  - A zoom remembered from a wider layout fits a narrower preview.
+  - The empty line holding the caret hints "Type / for blocks, # for Typst functions" (`EmptyLineHint`).
+- **Fixed along the way:** compile results (heading looks, renders, diagnostics, references, page links) dispatched between a key that moved the selection and ProseMirror's `selectionchange` wrote the old selection back, so a Shift+Home could be lost. They now read the pending selection first (`dispatchMeta` in `packages/editor/src/view-meta.ts`). That was the format-bubble and link-bubble smoke flake.
+- **Next, from the same review (Fable, 2026-12-08):**
+  - One document rail with Contents and Files tabs.
+  - A zoom strip per pane.
+  - A labelled `Blocks | Typst` switch.
+  - A permanent cue on rendered Typst regions.
+  - The preview following editor scroll.
+  - A command palette.
+
 ### Source editor (2026-12-07, branch `feat/source-editor`; part 1 committed, part 2 not)
 
 - **Done (part 1, whole-page mode):** a pane shows its block document as Typst in CodeMirror 6 (header `</>` button, Ctrl+Alt+S), next to the live preview. The text compiles as typed; after a pause it is parsed into blocks (only the changed top-level blocks and doc attrs, rebased over edits made elsewhere). Engine-parser highlighting, error underlines, preview click → caret. Blocks are compared without ids or default attrs (`comparableBlocks`), so a sync replaces only the edited block; doc attrs the source doesn't hold (the default template's options) are kept; a sync can't land on another page after a switch. Decision record: `docs/options/source-editor.md`. See DEVLOG.
-- **Done (part 2, not committed):** the block editor's math and raw Typst fields are small CodeMirror editors with the same engine highlighting. The host supplies the field (`SourceFieldHost` in `packages/editor`, the web app's `codeMirrorFields` in `apps/web/src/source/field.ts`); without one it is a plain textarea. The textarea-over-highlighted-copy overlay is gone. Not checked on Android or in the desktop app (WebKitGTK); keeping the textarea on touch screens until then is a one-line switch.
+- **Done (part 2, not committed):** the block editor's math and raw Typst fields are small CodeMirror editors with the same engine highlighting. The host supplies the field (`SourceFieldHost` in `packages/editor`, the web app's `codeMirrorFields` in `apps/web/src/source/field.ts`); without one it is a plain textarea. The textarea-over-highlighted-copy overlay is gone. Works in the desktop app (WebKitGTK, checked by hand 2026-12-08). Not checked on Android; keeping the textarea on touch screens is a one-line switch.
 - **Next:** checking part 2 on the phone and desktop. Also: caret → preview (Ctrl+Alt+P) in source mode, autocomplete (`typst_ide::autocomplete`), remembering the mode per pane, a smoke step, and checking it by hand on desktop (WebKitGTK) and Android.
 
 ### Context menus (2026-12-06)
@@ -277,7 +298,7 @@ Milestone 0 (spikes):
 
 - CodeMirror's injected styles are unlayered too, and its base theme says `display: flex !important` on `.cm-editor`. Layout for a CodeMirror field goes in its `EditorView.theme`, and its root's classes through `EditorView.editorAttributes` (CodeMirror rewrites the `class` attribute, so `classList.add` is lost).
 
-- `bun run smoke` doesn't pass on `main` (seen 2026-12-07, same on `feat/source-editor`): the link-bubble step after Ctrl+K (line ~670) fails most runs, a timing race; and "Both panes edit one Y.Doc" (line ~1670) times out every run. The `[[` page-link step failed once. On `feat/source-editor` the "Format text" bubble step failed 3 of 11 runs (see the DEVLOG, part 2). The Import menu's `files` item became `typst` (fixed in smoke.ts on the branch).
+- `bun run smoke` doesn't pass on `main` (seen 2026-12-07): "Both panes edit one Y.Doc" (line ~1670) times out every run, still so on `feat/ux-review`. The link-bubble and "Format text" bubble failures were a selection race, fixed on `feat/ux-review` (`dispatchMeta`). The `[[` page-link step failed once. On `feat/source-editor` the "Format text" bubble step failed 3 of 11 runs (see the DEVLOG, part 2). The Import menu's `files` item became `typst` (fixed in smoke.ts on the branch).
 
 Measurements and session notes live in `docs/DEVLOG.md`.
 
