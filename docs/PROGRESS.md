@@ -6,6 +6,28 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### UX review, quick wins (2026-12-08, branch `feat/ux-review` off `feat/source-editor`, committed, not merged)
+
+- **Done:**
+  - A failed compile no longer reads as "Compiled in N ms". The header shows a red "N errors" chip; a click goes to the first error's block (or says its message). "Compiling…" appears once a compile takes 300 ms. The preview pins its errors at the top with "Showing the last version that compiled".
+  - A one-line `//` comment is a small muted aside; longer comments stay a tinted note (`rawDisplay` kind `note`).
+  - Citation chips have no side padding (no gap before punctuation).
+  - The files rail's "Document" heading is for screen readers only, and dimming applies to rows, not headings.
+  - The selected view mode is a quiet fill, not the accent.
+  - The second-pane button is "Open to the side", with its own icon.
+  - Recent shows only past 8 pages.
+  - A zoom remembered from a wider layout fits a narrower preview.
+  - The empty line holding the caret hints "Type / for blocks, # for Typst functions" (`EmptyLineHint`).
+- **Fixed along the way:** compile results (heading looks, renders, diagnostics, references, page links) dispatched between a key that moved the selection and ProseMirror's `selectionchange` wrote the old selection back, so a Shift+Home could be lost. They now read the pending selection first (`dispatchMeta` in `packages/editor/src/view-meta.ts`). That was the format-bubble and link-bubble smoke flake.
+- **Next, from the same review (Fable, 2026-12-08):**
+  - One document rail with Contents and Files tabs.
+  - A zoom strip per pane.
+  - A labelled `Blocks | Typst` switch.
+  - A permanent cue on rendered Typst regions.
+  - The preview following editor scroll.
+  - A command palette.
+- **Smoke test:** with the selection fix, the link-bubble and "Format text" bubble steps (listed under Known issues) stopped failing: 47 of 47 steps in 4 of 4 runs with the pane-sync step skipped. "Both panes edit one Y.Doc" still times out every run.
+
 ### Source editor (2026-12-07, branch `feat/source-editor`; parts 1 and 2 committed, not merged)
 
 - **Done (part 1, whole-page mode):** a pane shows its block document as Typst in CodeMirror 6 (header `</>` button, Ctrl+Alt+S), next to the live preview. The text compiles as typed; after a pause it is parsed into blocks (only the changed top-level blocks and doc attrs, rebased over edits made elsewhere). Engine-parser highlighting, error underlines, preview click → caret. Blocks are compared without ids or default attrs (`comparableBlocks`), so a sync replaces only the edited block; doc attrs the source doesn't hold (the default template's options) are kept; a sync can't land on another page after a switch. Decision record: `docs/options/source-editor.md`. See DEVLOG.
