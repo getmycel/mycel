@@ -166,7 +166,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // Linux and Windows the webview handles the keys itself.
     #[cfg(target_os = "macos")]
     let edit = edit.separator().cut().copy().paste().select_all();
-    let edit = edit.build()?;
+    // Linux and Windows apps keep Settings at the end of Edit; the app has no
+    // macOS application menu of its own to put it in.
+    let edit = edit
+        .separator()
+        .item(&item("settings", "Settings…", None)?)
+        .build()?;
 
     let view = SubmenuBuilder::new(app, "View")
         .item(&item("view-edit", "Editor Only", None)?)
