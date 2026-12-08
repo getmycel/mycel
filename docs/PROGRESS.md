@@ -11,6 +11,34 @@ changed, what's next, and gotchas found.
 - **Done:** `plugins/` uses Typst's `<name>/<version>/` layout; the catalog packs every version and lists the newest. New `@mycel/callouts:0.1.0` (note, tip, important, warning, caution; no fetches) and `@mycel/github-card:0.2.0` (adds `issue-card("owner/repo#N")` for issues and PRs). Samples use github-card 0.2.0; 0.1.0 stays served. See DEVLOG.
 - **Open:** a link preview card was asked for but can't work yet: `request()` uses the browser's `fetch`, and arbitrary sites don't send CORS headers. Options: a CORS-enabled metadata API (third party), desktop-only fetching through Rust, or the server broker (Milestone 5). Waiting on a decision.
 
+### UX review, quick wins (2026-12-08, branch `feat/ux-review` off `feat/source-editor`, committed, not merged)
+
+- **Done:**
+  - A failed compile no longer reads as "Compiled in N ms". The header shows a red "N errors" chip; a click goes to the first error's block (or says its message). "Compiling…" appears once a compile takes 300 ms. The preview pins its errors at the top with "Showing the last version that compiled".
+  - A one-line `//` comment is a small muted aside; longer comments stay a tinted note (`rawDisplay` kind `note`).
+  - Citation chips have no side padding (no gap before punctuation).
+  - The files rail's "Document" heading is for screen readers only, and dimming applies to rows, not headings.
+  - The selected view mode is a quiet fill, not the accent.
+  - The second-pane button is "Open to the side", with its own icon.
+  - Recent shows only past 8 pages.
+  - A zoom remembered from a wider layout fits a narrower preview.
+  - The empty line holding the caret hints "Type / for blocks, # for Typst functions" (`EmptyLineHint`).
+- **Fixed along the way:** compile results (heading looks, renders, diagnostics, references, page links) dispatched between a key that moved the selection and ProseMirror's `selectionchange` wrote the old selection back, so a Shift+Home could be lost. They now read the pending selection first (`dispatchMeta` in `packages/editor/src/view-meta.ts`). That was the format-bubble and link-bubble smoke flake.
+- **Next, from the same review (Fable, 2026-12-08):**
+  - One document rail with Contents and Files tabs.
+  - A zoom strip per pane.
+  - A labelled `Blocks | Typst` switch.
+  - A permanent cue on rendered Typst regions.
+  - The preview following editor scroll.
+  - A command palette.
+- **Smoke test:** with the selection fix, the link-bubble and "Format text" bubble steps (listed under Known issues) stopped failing: 47 of 47 steps in 4 of 4 runs with the pane-sync step skipped. "Both panes edit one Y.Doc" still times out every run.
+
+### Source editor (2026-12-07, branch `feat/source-editor`; parts 1 and 2 committed, not merged)
+
+- **Done (part 1, whole-page mode):** a pane shows its block document as Typst in CodeMirror 6 (header `</>` button, Ctrl+Alt+S), next to the live preview. The text compiles as typed; after a pause it is parsed into blocks (only the changed top-level blocks and doc attrs, rebased over edits made elsewhere). Engine-parser highlighting, error underlines, preview click → caret. Blocks are compared without ids or default attrs (`comparableBlocks`), so a sync replaces only the edited block; doc attrs the source doesn't hold (the default template's options) are kept; a sync can't land on another page after a switch. Decision record: `docs/options/source-editor.md`. See DEVLOG.
+- **Done (part 2):** the block editor's math and raw Typst fields are small CodeMirror editors with the same engine highlighting. The host supplies the field (`SourceFieldHost` in `packages/editor`, the web app's `codeMirrorFields` in `apps/web/src/source/field.ts`); without one it is a plain textarea. The textarea-over-highlighted-copy overlay is gone. Works in the desktop app (WebKitGTK, checked by hand 2026-12-08). Not checked on Android; keeping the textarea on touch screens is a one-line switch.
+- **Next:** checking part 2 on the phone. Also: caret → preview (Ctrl+Alt+P) in source mode, autocomplete (`typst_ide::autocomplete`), remembering the mode per pane, and a smoke step.
+
 ### Context menus (2026-12-06)
 
 - **Done:** right-click on a sidebar page or Local files row opens its "⋯" menu at the pointer (`ActionMenu.openAt`). Right-click in the document opens `EditorContextMenu`: clipboard, Format…, Insert block below…, Turn into…, Duplicate and Delete block (`packages/editor/src/block-actions.ts`). Shift+right-click keeps the browser's menu. Details in the DEVLOG.
@@ -273,6 +301,10 @@ Milestone 0 (spikes):
 - The web app pins TypeScript `~6.0.3` (Dependabot ignores major bumps there): `vue-tsc@3.3.14` deep-imports `typescript/lib/tsc`, which TypeScript 7 no longer exports. The other packages stay on `^7.0.2`.
 
 - Tailwind's cascade layers lose to ProseMirror's unlayered `.ProseMirror-hideselection *` rule. The caret/selection override for focused node-view fields must stay outside `@layer`, or the source editor's caret is transparent.
+
+- CodeMirror's injected styles are unlayered too, and its base theme says `display: flex !important` on `.cm-editor`. Layout for a CodeMirror field goes in its `EditorView.theme`, and its root's classes through `EditorView.editorAttributes` (CodeMirror rewrites the `class` attribute, so `classList.add` is lost).
+
+- `bun run smoke` doesn't pass on `main` (seen 2026-12-07, same on `feat/source-editor`): the link-bubble step after Ctrl+K (line ~670) fails most runs, a timing race; and "Both panes edit one Y.Doc" (line ~1670) times out every run. The `[[` page-link step failed once. On `feat/source-editor` the "Format text" bubble step failed 3 of 11 runs (see the DEVLOG, part 2). The Import menu's `files` item became `typst` (fixed in smoke.ts on the branch).
 
 Measurements and session notes live in `docs/DEVLOG.md`.
 
