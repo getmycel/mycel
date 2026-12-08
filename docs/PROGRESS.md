@@ -6,7 +6,27 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### UX review, quick wins (2026-12-08, branch `feat/ux-review` off `feat/source-editor`, committed, not merged)
+### UX review, larger moves (2026-12-08, branch `feat/ux-review` off `main`, not committed)
+
+- **Done:** all six larger items from Fable's review. Details and measurements in the DEVLOG.
+  - **Document rail** (`pane/DocumentRail.vue`) with a Contents tab (the default) and a Files tab. The Files tab carries an "N unused" badge. A tab shows only when it has something, so a page with no files and fewer than two headings has no rail. The rail folds to a 36px strip of tab buttons. The old fold (`mycel:files-rail`) and width are kept. Someone who had hidden the contents (`mycel:contents` "0") starts on Files. When the editor side is under 520px wide (two panes), the rail shows folded without changing the saved fold; opening it there lasts until the side widens again.
+  - **Strips:** each side of a pane has a strip on top.
+    - The editor's holds the labelled `Blocks | Typst` switch (`pane/SourceSwitch.vue`), which replaces the header's `</>`, and the editor zoom.
+    - The preview's holds Follow and the preview zoom.
+    - The floating zoom bars are gone.
+  - **Typst cue:** a 2px rule 12px before every rendered block, and on hover a "Typst · click to edit" tag above it. CSS only. Inline math has no cue.
+  - **Follow:** with Follow on (the default, `mycel:preview-follow`), a pause in the editor's scrolling lines the preview up with the block at the editor's top.
+    - `cursor` and `cursorJumped` carry an echoed `align: {offset, seq}`; only the newest answer counts.
+    - A preview click revealing its block doesn't make the preview follow back.
+  - **Command palette** (Ctrl/⌘+P, `dialogs/CommandPalette.vue`): the `PALETTE` list in `commands.ts`, now with view modes, source mode, new page, the sidebar and split. Once something is typed it lists pages too.
+- **Checks:**
+  - Smoke with the pane-sync step skipped: all steps pass, including new steps for the cue, the switch, Follow and the palette.
+  - Also passing: `bun run test`, the web build, `csp.ts`, `embed.ts`, and the OpenCloud types, build and e2e.
+  - Follow was checked by a script: the preview tracks the editor, stays put with Follow off and after a preview click.
+  - Not tried on desktop (WebKitGTK) or Android.
+- **Next:** the mode per pane in the editor strip (the review's "per-pane memory"). The source editor could follow too (it has no blocks to probe). On phones the strips are 44px tall (touch targets), so they could be compacted there.
+
+### UX review, quick wins (2026-12-08, merged in PR #5)
 
 - **Done:**
   - A failed compile no longer reads as "Compiled in N ms". The header shows a red "N errors" chip; a click goes to the first error's block (or says its message). "Compiling…" appears once a compile takes 300 ms. The preview pins its errors at the top with "Showing the last version that compiled".
@@ -19,13 +39,7 @@ changed, what's next, and gotchas found.
   - A zoom remembered from a wider layout fits a narrower preview.
   - The empty line holding the caret hints "Type / for blocks, # for Typst functions" (`EmptyLineHint`).
 - **Fixed along the way:** compile results (heading looks, renders, diagnostics, references, page links) dispatched between a key that moved the selection and ProseMirror's `selectionchange` wrote the old selection back, so a Shift+Home could be lost. They now read the pending selection first (`dispatchMeta` in `packages/editor/src/view-meta.ts`). That was the format-bubble and link-bubble smoke flake.
-- **Next, from the same review (Fable, 2026-12-08):**
-  - One document rail with Contents and Files tabs.
-  - A zoom strip per pane.
-  - A labelled `Blocks | Typst` switch.
-  - A permanent cue on rendered Typst regions.
-  - The preview following editor scroll.
-  - A command palette.
+- **Next:** the review's larger moves, now done on `feat/ux-review` (section above).
 - **Smoke test:** with the selection fix, the link-bubble and "Format text" bubble steps (listed under Known issues) stopped failing: 47 of 47 steps in 4 of 4 runs with the pane-sync step skipped. "Both panes edit one Y.Doc" still times out every run.
 
 ### Source editor (2026-12-07, branch `feat/source-editor`; parts 1 and 2 committed, not merged)
