@@ -6,6 +6,11 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Core plugins (2026-12-07, branch `plugins`, merged for v0.3.0)
+
+- **Done:** `plugins/` uses Typst's `<name>/<version>/` layout; the catalog packs every version and lists the newest. New `@mycel/callouts:0.1.0` (note, tip, important, warning, caution; no fetches) and `@mycel/github-card:0.2.0` (adds `issue-card("owner/repo#N")` for issues and PRs). Samples use github-card 0.2.0; 0.1.0 stays served. See DEVLOG.
+- **Open:** a link preview card was asked for but can't work yet: `request()` uses the browser's `fetch`, and arbitrary sites don't send CORS headers. Options: a CORS-enabled metadata API (third party), desktop-only fetching through Rust, or the server broker (Milestone 5). Waiting on a decision.
+
 ### Table blocks (2026-12-08, branch `t3/block-editing-missing-features` off `main`, in a pull request)
 
 - **Asked for:** editing tables (and later other rendered calls) in Blocks mode instead of as Typst source.
