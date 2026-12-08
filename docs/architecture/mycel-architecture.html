@@ -564,6 +564,15 @@ flowchart LR
       </ol>
     </article>
     <article class="recipe">
+      <h3>A colour theme</h3>
+      <p class="why">For example Nord, or another Catppuccin accent. Themes are chosen in Settings (Ctrl/⌘+,) and kept per device.</p>
+      <ol>
+        <li>A JSON file in the repo's <code>themes/</code>: <code>themes/&lt;name&gt;.json</code>, or <code>themes/&lt;family&gt;/&lt;name&gt;.json</code> to list it under that family. Its <code>scheme</code> and every colour in <code>themes/theme.schema.json</code> (canvas, panels, text, accent, status colours, Typst syntax). The id is the path (<code>catppuccin-latte</code>); dark themes invert rendered blocks by themselves.</li>
+        <li><code>bun test test/themes.test.ts</code>: every file must parse, and every text colour needs 4.5:1 on <code>bg</code> and <code>surface</code>. Darken a pastel in OKLCH rather than dropping the test (see <code>themes/README.md</code> on Latte).</li>
+        <li>Nothing else: <code>src/themes.ts</code> bundles the folder with <code>import.meta.glob</code> (the dev server watches it), <code>useTheme</code> sets the colours on <code>&lt;html&gt;</code>, and all CSS reads <code>var(--bg)</code> and the rest (Tailwind's <code>bg-canvas</code>, <code>text-ink</code>, …). A new colour goes in <code>THEME_COLORS</code> (<code>src/theme-files.ts</code>), the schema, every file, and <code>style.css</code>'s defaults (Mycel's light and dark, used before the script runs and in <code>/embed</code>).</li>
+      </ol>
+    </article>
+    <article class="recipe">
       <h3>A desktop-only feature</h3>
       <p class="why">For example a tray icon. <code>watch.rs</code> (linked-file watching) and <code>recent.rs</code> (Open Recent) are worked examples.</p>
       <ol>
