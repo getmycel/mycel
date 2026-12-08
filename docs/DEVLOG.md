@@ -1231,3 +1231,54 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   - The one-line comment style and the files-rail changes were checked only by type checks and the smoke test, not in screenshots.
   - Nothing was tried on desktop or Android.
 
+
+### UX review, larger moves (`feat/ux-review`, second branch of that name)
+
+- **Spec:** the six items came from Fable's review (§1 items 1, 3, 5 and 6, and §3). It asked for:
+  - a rail with Contents (the default) and Files tabs, with an unused badge, 224px wide, folding to 36px;
+  - a 28px zoom strip per side, with `Blocks | Typst` in the editor's;
+  - a 2px `--border` rule 12px left of `.has-render`, with a hover tag;
+  - a Follow toggle that sends the top visible block through `cursor` on scroll idle;
+  - the commands as a palette.
+- **Follow and CSS zoom:** the first version found the top block with `posAtCoords`. With the editor zoomed it answered path `[0]` almost everywhere.
+  - Inside the document column (`zoom` on `.document`), `getBoundingClientRect` and `posAtCoords` don't match where things are drawn.
+  - It now walks the editor's top-level blocks and measures them with `offsetTop` up to the column, scaled by the column's computed zoom.
+  - Checked with the editor at 250% and the preview at 200%: editor scrollTop 1182/1782/2682 put the preview at 0/222/312. The low values are right: that much zoomed front matter (title, abstract) sits above block 0.
+- **Loops:** `reveal` (preview click, contents entry, error link) marks the editor's scroll as the app's own (`quietUntil`) until the smooth scroll ends, plus 700 ms. Otherwise a preview click would scroll the editor and the preview would then follow away from the click. Only the newest `align.seq` answer is applied.
+- **Order of setup in `PageView`:** `usePreviewJump` now reads `sourceShown` and `shown` through a watch that runs at once, so it is created after them. Before the move, the app failed to mount ("Cannot access 'sourceShown' before initialization").
+- **Phones:** the editor zoom stays hidden there (`style.css`, phones pinch). The strips are 44px tall because of the touch-target size.
+- **Tests changed:** the smoke steps for contents and files now use `.document-rail`, `.files-list`, `.rail-tab-files`, `.rail-fold` and `.editor-strip`/`.preview-strip .zoom-bar`. `csp.ts` uses `.source-switch`. The OpenCloud `bundled.ts` opens the Files tab before reading the rows.
+- **Two panes:** at 1600px with a second pane, each 224px rail left its editor about 280px. Under 520px of editor side (a `ResizeObserver` in `PageView`), the rail now shows folded without touching `mycel:files-rail`; opening it there holds until the side widens again. A single pane in split at 1400px keeps its rail (the editor side is about 572px). Checked in a screenshot, and the smoke test (pane-sync step skipped) still passes.
+
+### Table blocks, 2026-12-08 (`t3/block-editing-missing-features`)
+
+- **Asked for:** tables (and similar calls) should be editable in Blocks mode, not only as Typst source.
+- **Rule for import:** a `#table(..)` becomes a `table` block only when serializing the block gives the same table. That means:
+  - `columns:` is a count or a literal array;
+  - cells are `[..]` or `table.cell(colspan:, rowspan:)[..]` holding paragraphs;
+  - the cells fill whole rows;
+  - any `table.header(..)` comes first, with cells only.
+  - Comments, spreads, `table.hline()`, `x:`/`y:` and trailing `[..]` cells all keep it a function block.
+- **Placement:** rows are found by simulating Typst's auto-placement, with rowspans covering the columns below them. A gap Typst would leave means a function block. ProseMirror's tables leave out cells under a rowspan the same way Typst skips them, so the two models line up.
+- **Serializer:** the column count comes from the rows. Listed track sizes are padded with `auto` or cut to fit, and rows short of the grid get `[]`. Paragraphs in one cell are split by a blank line; a `\` would be a line break and wouldn't round-trip.
+- **Converter:** `crates/convert` still writes the `#table(..)` text, then runs it through `from_typst`, so Word and Markdown tables follow the same rule. A cell holding a list keeps the table raw. Figure wrapping reads either form through `table_source`.
+- **Editor:** `table.ts` extends `@tiptap/extension-table` 3.35.2:
+  - cells hold `paragraph+`;
+  - `columns`/`args` are kept as `data-` JSON, so copy and paste keep them;
+  - column resizing is off (Typst sizes columns);
+  - the column commands rewrite `columns`.
+- **Old tables:** pages keep their stored blocks, so a click on a rendered table function block, or on raw Typst starting with `#table(`, runs the source through `TypstCode`'s `parse` and swaps in the table when it imports as one.
+- **Template gate:** ilm fails, and it fails the same with the table import switched off, so that failure isn't caused by this change. charged-ieee passes.
+
+## 2026-12-08: Theming, Catppuccin first (`t3/start-theming`)
+
+- **Asked for:** a full theme system with a Settings dialog, Catppuccin's four flavours first (its style guide for the roles).
+- **Shape:** a theme is a full token set in `themes.ts`, applied by `useTheme` as inline custom properties on `<html>` (plus `color-scheme` and `data-theme`). Inline properties beat the `:root` rules, so `style.css` keeps its light/dark defaults untouched for the frame before the script and for `/embed`. No inline script is needed for first paint: `startTheme()` runs in `main.ts` before mount, and the desktop CSP (`script-src 'self'`) stays as it is; `csp.ts` passes.
+- **What read the OS directly:** the syntax colours (now theme tokens, overriding the media query) and the rendered-block invert (now `filter: var(--render-filter)`, since `light-dark()` takes only colours).
+- **Catppuccin roles:** Base canvas and on-accent, Mantle panels, Surface 1 borders, Text, Subtext 0 for labels (Subtext 1 in Latte), Mauve accent, Red danger, Yellow warn, Blue for files on disk, Maroon inline code; syntax from its code-editor table (Mauve keywords, Green strings, Peach numbers, Blue functions, Overlay 2 comments, Sky operators, Lavender refs, Maroon variables).
+- **Latte contrast:** on Base, yellow is 2.3:1, peach 2.6, sky 2.5, green 3.0, blue 4.3. Mixing toward Text to reach 4.5 turned yellow into a brown-grey (`#7b6351`). Lowering OKLCH lightness at the same hue and chroma kept them recognisable (yellow `#935a02`, green `#1f7803`, sky `#056e99`). The dark flavours pass as they are (Frappé's lowest is Overlay 2, for comments, at 4.5 on Base).
+- **Checked:** every theme against the opposite OS scheme in headless Chromium: `data-theme`, body background, `color-scheme` and the render filter all follow the theme; no page errors. Screenshots of Mocha over a light OS and of the dialog in Latte and in Match-system mode.
+- **Themes moved to files** (asked for: `themes/theme_name.json` or `themes/theme_name/`). Each theme is now `themes/<name>.json` or, for a family, `themes/<family>/<name>.json` (Catppuccin's four flavours, Mycel's light and dark); the id is the path. `theme-files.ts` parses and checks them without Vite, so the test reads the folder itself with `Bun.Glob`; `themes.ts` bundles them with `import.meta.glob`. `render-filter` left the files: it follows `scheme`. Latte's darkened values and their originals moved from code comments to `themes/README.md`.
+- **The dev server didn't see new theme files:** `themes/` is outside the app, so a file added while `bun run dev` ran stayed out of the glob even after a browser reload (a cache-busted fetch had it). `watchThemes` in `vite.config.ts` adds the folder to the watcher, invalidates `themes.ts` and reloads the page; checked by adding and removing a probe file (in, then out, without a restart).
+- **Dimmed preview pages** (asked for: dim the preview's white background as an option in dark themes). A Settings checkbox, kept with the theme choice (`dimPreview`). `useTheme` sets `--preview-dim` to 0.15 only while the theme is dark; each preview page has an `::after` layer of `rgb(0 0 0 / var(--preview-dim))` with `pointer-events: none`. A layer instead of `filter: brightness()`: a filter on a page-sized SVG can force a re-raster on scroll. Checked in Chromium: under Mocha the layer is `rgba(0,0,0,0.15)` and `elementFromPoint` still lands in the page; under Latte with the option on it is transparent.
+- **The dimming is a slider** (asked for). Off to 50% in 5% steps (`previewDim`, a percent; `MAX_PREVIEW_DIM`). 50% stops where black text on the dimmed paper is still 5.3:1 (the test checks it stays at 4.5 or more). An on/off `dimPreview: true` stored by the first version reads as 15%. Checked in Chromium: the old setting showed 15%, three Right arrows made it 30% (layer `rgba(0,0,0,0.3)`, stored 30), Home turned it Off.
