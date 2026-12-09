@@ -28,6 +28,8 @@ import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
 import { useHeadingNumbers } from "./headingNumbers"
+import { COLUMN_GUTTER, clampEditorZoom, columnGutter, editorZoom, sizedText, zoomKeysPlugin } from "./zoom"
+import { wheelFactor } from "../preview/zoom"
 import { addImageFiles, dropPosition, imageFilesOf, imageResolver, type GivenFile } from "./images/imageFiles"
 import { notify } from "../dialogs/toasts"
 import { isNotNative } from "../native/not-native"
@@ -76,13 +78,25 @@ const atomKeys = createAtomKeys()
 /** Mod-K opens the link editor for the selection or the link at the caret. */
 const linkKey = new RichEditorPlugin("mycelLinkKey").captureKeys(["Mod-k"], () => startLinkEdit())
 linkKey.capturing = true
+/** Ctrl/⌘ +, − and 0 zoom the editor (`zoom.ts`). */
+const zoomKeys = zoomKeysPlugin()
+void editorZoom.load()
+/** The window's editor zoom, which this editor's text, column and rendered blocks scale by. */
+const zoom = computed(() => editorZoom.get())
+watch(zoom, (value) => (shared.context.zoom.value = value), { immediate: true })
+
+/** Ctrl/⌘ + wheel zooms; any wheel may have scrolled the editor. */
+function onWheel(event: { delta: { y: number }; deltaMode: "points" | "lines"; modifiers: { control: boolean; platform: boolean } }) {
+  if (event.modifiers.control || event.modifiers.platform) editorZoom.set(clampEditorZoom(Math.round(zoom.value * wheelFactor(event.delta.y, event.deltaMode) * 100) / 100))
+  measureSoon()
+}
 
 const editor = createRichEditor({
   extensions: [
     ...mycelExtensions({ editorId: shared.id }),
     ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
-    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin] }),
+    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin, zoomKeys] }),
   ],
   content: props.content,
   format: "json",
@@ -219,7 +233,7 @@ const laidOut = ref(0)
 /** Headings as the template sets them: their looks, and their numbers drawn in the content layer (`headingNumbers.ts`). */
 const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, (level) =>
   // The heading's typography without its margin: the number sits on its first line.
-  ["font-bold text-foreground", HEADING_SIZES[level] ?? ""].join(" "),
+  ["font-bold text-foreground", headingSize(level)].join(" "),
 )
 
 // ---- Links ----------------------------------------------------------------
@@ -353,28 +367,48 @@ function dropBlock() {
   dragging.value = false
 }
 
-/** The room around the text: `px-10 py-8`, and above and below it the front matter's and the linked-from list's. */
+/** The room around the text: `py-8` and at least `px-10`, more to centre the column; above and below it the front matter's and the linked-from list's. */
 const TEXT_ROOM = 32
 const headerHeight = ref(0)
 const footerHeight = ref(0)
-const contentRoom = computed(() => ({ paddingTop: headerHeight.value + TEXT_ROOM, paddingBottom: footerHeight.value + TEXT_ROOM }))
+/** The editor's width, which the column is centred in. */
+const paneWidth = ref(0)
+/** The room each side of the column (`zoom.ts`). */
+const gutter = computed(() => columnGutter(paneWidth.value, zoom.value))
+const contentRoom = computed(() => ({
+  paddingTop: headerHeight.value + TEXT_ROOM,
+  paddingBottom: footerHeight.value + TEXT_ROOM,
+  paddingLeft: gutter.value,
+  paddingRight: gutter.value,
+}))
+/** The front matter and the linked-from list line up with the column (they hold `px-10` of their own). */
+const besideColumn = computed(() => ({ left: gutter.value - COLUMN_GUTTER, right: gutter.value - COLUMN_GUTTER }))
 
-/** The editor's own heading sizes, by level. */
-const HEADING_SIZES: Record<number, string> = { 1: "text-3xl", 2: "text-2xl", 3: "text-xl" }
+/** The editor's own text sizes at 100%, as `[size, leading]` in points: Tailwind's `text-base leading-relaxed`, `text-sm`, `text-3xl`… */
+const TEXT = { body: [16, 26], code: [14, 20] } as const
+const HEADING_TEXT: Record<number, readonly [number, number]> = { 1: [30, 36], 2: [24, 32], 3: [20, 28] }
+/** A heading level's size classes at the zoom. */
+const headingSize = (level: number): string => {
+  const size = HEADING_TEXT[level]
+  return size ? sizedText(size[0], size[1], zoom.value) : sizedText(TEXT.body[0], TEXT.body[1], zoom.value)
+}
 
-const classes = {
-  content: "px-10 py-8",
+const classes = computed(() => ({
+  content: "py-8",
   nodes: {
     heading: "font-bold text-foreground mt-4",
-    "heading[level=1]": HEADING_SIZES[1],
-    "heading[level=2]": HEADING_SIZES[2],
-    "heading[level=3]": HEADING_SIZES[3],
-    paragraph: "text-base text-foreground leading-relaxed",
+    "heading[level=1]": headingSize(1),
+    "heading[level=2]": headingSize(2),
+    "heading[level=3]": headingSize(3),
+    "heading[level=4]": headingSize(4),
+    "heading[level=5]": headingSize(5),
+    "heading[level=6]": headingSize(6),
+    paragraph: `${sizedText(TEXT.body[0], TEXT.body[1], zoom.value)} text-foreground`,
     bulletList: "pl-6",
     orderedList: "pl-6",
     taskList: "pl-6",
     blockquote: "border-l-4 border-border pl-4 text-muted-foreground",
-    codeBlock: "font-mono text-sm bg-muted p-3 rounded-md",
+    codeBlock: `font-mono ${sizedText(TEXT.code[0], TEXT.code[1], zoom.value)} bg-muted p-3 rounded-md`,
     functionBlock: "border border-border rounded-md p-3",
     tableHeader: "font-semibold",
   },
@@ -391,7 +425,7 @@ const classes = {
   taskCheckmark: "text-primary-foreground",
   selectedCell: "bg-primary/10",
   tableGrip: "bg-muted-foreground/60 rounded-full",
-}
+}))
 </script>
 
 <template>
@@ -399,8 +433,8 @@ const classes = {
     ref="root"
     class="flex-1"
     @contextMenu="openContextMenu"
-    @wheel="measureSoon"
-    @layout="(e) => { box.setViewport(e.bounds.size.height); laidOut++; measureSoon() }"
+    @wheel="(e) => onWheel(e)"
+    @layout="(e) => { box.setViewport(e.bounds.size.height); paneWidth = e.bounds.size.width; laidOut++; measureSoon() }"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
     @fileDrop="(e) => void droppedFiles(e)"
   >
@@ -450,7 +484,7 @@ const classes = {
           <Text testID="heading-number" :class="shown.className" :style="shown.style">{{ shown.number }}</Text>
         </View>
         <!-- The front matter and the linked-from list scroll with the document: in the layer over it, in the room its padding leaves. -->
-        <View class="absolute inset-x-0 top-0" @layout="(e) => (headerHeight = e.bounds.size.height)">
+        <View class="absolute top-0" :style="besideColumn" @layout="(e) => (headerHeight = e.bounds.size.height)">
           <FrontMatter
             v-if="template"
             :template="template!"
@@ -459,7 +493,7 @@ const classes = {
             @openOptions="() => showDialog('options')"
           />
         </View>
-        <View class="absolute inset-x-0 bottom-0" @layout="(e) => (footerHeight = e.bounds.size.height)">
+        <View class="absolute bottom-0" :style="besideColumn" @layout="(e) => (footerHeight = e.bounds.size.height)">
           <Backlinks :pageId="props.pageId ?? null" />
         </View>
         <View

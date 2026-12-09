@@ -148,7 +148,9 @@ const noteClass = computed(() => (note.value?.kind === "import" ? "text-sm text-
 const failing = computed(() => problems.value.some((p) => p.severity === "error"))
 /** The atom's width, which a crop fits into. */
 const room = ref(0)
-const scale = (crop: BlockCrop) => (room.value > 0 ? Math.min(RENDER_PT, room.value / crop.width) : RENDER_PT)
+/** Points to pixels a crop shows at: main's `RENDER_PT` at the editor zoom, narrower when the column is. */
+const renderScale = () => RENDER_PT * (contextOf(props)?.zoom.value ?? 1)
+const scale = (crop: BlockCrop) => (room.value > 0 ? Math.min(renderScale(), room.value / crop.width) : renderScale())
 /** A crop's box, and its page placed so that box shows the crop. */
 const cropBox = (crop: BlockCrop) => ({ width: crop.width * scale(crop), height: crop.height * scale(crop) })
 const pageBox = (crop: BlockCrop) => {
