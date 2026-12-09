@@ -9,7 +9,7 @@ import Icon from "./Icon.vue"
 import type { IconName } from "./icons"
 import { menuRows } from "./menu"
 import { POPUP_MOTION } from "./motion"
-import { FOCUS, ICON_BUTTON_FRAME, MENU_ITEM, MENU_LABEL, MENU_SEPARATOR, MENU_SHORTCUT, POPUP, VARIANT_SURFACE, type Size } from "./styles"
+import { FOCUS, ICON_BUTTON_FRAME, MENU_ITEM, MENU_LABEL, MENU_HEADING, MENU_SEPARATOR, MENU_SHORTCUT, POPUP, VARIANT_SURFACE, type IconTone, type Size } from "./styles"
 import Tooltip from "./Tooltip.vue"
 import type { MenuEntry } from "./types"
 
@@ -20,6 +20,12 @@ const props = withDefaults(
     label: string
     icon?: IconName
     size?: Size
+    /** Layout classes for the trigger (how it shows: always, or only on its row's hover). */
+    triggerClass?: string
+    /** A label beside the icon, with a chevron: the trigger reads as a button naming what it switches (the workspace). */
+    text?: string
+    /** The icon's color: `disk` for what is on this device's disk. */
+    iconTone?: IconTone
     testID?: string
   }>(),
   { icon: "more", size: "md" },
@@ -33,8 +39,9 @@ const icon = computed<IconName>(() => props.icon ?? "more")
 
 const trigger = computed(
   () =>
-    `items-center justify-center ${ICON_BUTTON_FRAME[props.size ?? "md"]} ${VARIANT_SURFACE.ghost} ${FOCUS}` +
-    (open.value ? " bg-foreground/10" : ""),
+    (props.text ? `h-8 flex-row items-center gap-2 rounded-(--radius) px-2 ${VARIANT_SURFACE.ghost} ${FOCUS}` : `items-center justify-center ${ICON_BUTTON_FRAME[props.size ?? "md"]} ${VARIANT_SURFACE.ghost} ${FOCUS}`) +
+    (open.value ? " bg-foreground/10" : "") +
+    (props.triggerClass && !open.value ? ` ${props.triggerClass}` : ""),
 )
 const popup = `${POPUP} ${POPUP_MOTION.base}`
 </script>
@@ -52,11 +59,14 @@ const popup = `${POPUP} ${POPUP_MOTION.base}`
     <template #trigger>
       <View :testID="props.testID" :class="trigger" role="button" :accessibilityLabel="props.label" :accessibilityState="{ expanded: open }">
         <template #tooltip><Tooltip :text="props.label" /></template>
-        <Icon :name="icon" :size="props.size" :tone="open ? 'foreground' : 'muted-foreground'" />
+        <Icon :name="icon" :size="props.size" :tone="props.iconTone ?? (open ? 'foreground' : 'muted-foreground')" />
+        <Text v-if="props.text" class="min-w-0 flex-1 line-clamp-1 text-sm font-semibold text-foreground">{{ props.text }}</Text>
+        <Icon v-if="props.text" name="chevron-down" size="sm" tone="muted-foreground" />
       </View>
     </template>
     <template v-for="row in rows" :key="row.key">
       <MenuSeparator v-if="row.kind === 'separator'" :class="MENU_SEPARATOR" />
+      <Text v-else-if="row.kind === 'heading'" :class="MENU_HEADING">{{ row.label }}</Text>
       <Submenu v-else-if="row.kind === 'submenu'" :disabled="row.disabled" :offset="4">
         <template #trigger>
           <MenuItem :class="`group ${MENU_ITEM}`" :disabled="row.disabled" :closeOnSelect="false" :accessibilityLabel="row.label">
@@ -72,6 +82,7 @@ const popup = `${POPUP} ${POPUP_MOTION.base}`
         </template>
         <template v-for="child in row.children" :key="child.key">
           <MenuSeparator v-if="child.kind === 'separator'" :class="MENU_SEPARATOR" />
+          <Text v-else-if="child.kind === 'heading'" :class="MENU_HEADING">{{ child.label }}</Text>
           <MenuItem
             v-else
             :class="`group ${MENU_ITEM}`"

@@ -6,7 +6,7 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { ref, shallowRef } from "nsh-vue"
-import { Pages, type Page, type PageInfo } from "mycel-native"
+import { Pages, type Page } from "mycel-native"
 
 /** The engine pages compile in: their own, so a file document's files stay in engine 1. */
 export const PAGE_ENGINE = 2
@@ -14,8 +14,13 @@ export const PAGE_ENGINE = 2
 /** Edits are written this long after typing stops (each write is a Yjs update). */
 const WRITE_DELAY = 300
 
-export function usePages() {
-  const list = ref<PageInfo[]>([])
+/** What the window does when a page is written or opened. */
+export interface PagesOptions {
+  /** The page index changed (a page was written: its title and time follow). */
+  changed?(): void
+}
+
+export function usePages(options: PagesOptions = {}) {
   const page = shallowRef<Page | null>(null)
   /** The open page's Typst, for the preview. */
   const source = ref("")
@@ -37,8 +42,6 @@ export function usePages() {
     }
   }
 
-  const refresh = () => attempt(() => (list.value = Pages.list()))
-
   /** Writes the edit waiting, if any. */
   const flush = () => {
     clearTimeout(timer)
@@ -48,7 +51,7 @@ export function usePages() {
     attempt(() => {
       const typst = Pages.edit(edit.id, edit.blocks)
       if (page.value?.id === edit.id) source.value = typst
-      refresh()
+      options.changed?.()
     })
   }
 
@@ -108,8 +111,7 @@ export function usePages() {
     timer = setTimeout(flush, WRITE_DELAY)
   }
 
-  refresh()
-  return { list, page, source, readOnly, generation, error, refresh, open, close, ready, edit, flush }
+  return { page, source, readOnly, generation, error, open, close, ready, edit, flush }
 }
 
 export type PagesState = ReturnType<typeof usePages>

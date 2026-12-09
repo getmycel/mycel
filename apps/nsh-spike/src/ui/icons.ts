@@ -10,6 +10,7 @@ const PATHS = {
   close: "M6 6l12 12M18 6L6 18",
   code: "M9 7l-5 5 5 5M15 7l5 5-5 5",
   contents: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  dot: "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z",
   file: "M7 3h7l5 5v13H7zM14 3v5h5M10 17h6",
   folder: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z",
   more: "M6 12h.01M12 12h.01M18 12h.01",
@@ -17,6 +18,7 @@ const PATHS = {
   page: "M7 3h7l5 5v13H7zM14 3v5h5",
   plus: "M12 5v14M5 12h14",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20",
+  refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
   settings:
     "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M5.3 18.7l2.5-2.5M16.2 7.8l2.5-2.5",
   sidebar: "M4 5h16v14H4zM9.5 5v14",
@@ -31,7 +33,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /** Icons drawn filled (the shape is the state), the others stroked. */
-const FILLED: ReadonlySet<IconName> = new Set(["star-filled"]);
+const FILLED: ReadonlySet<IconName> = new Set(["star-filled", "dot"]);
 /** Dots read as dots only with a heavier stroke. */
 const HEAVY: ReadonlySet<IconName> = new Set(["more", "contents"]);
 
