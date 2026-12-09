@@ -8,7 +8,7 @@ import Button from "../ui/Button.vue"
 import IconButton from "../ui/IconButton.vue"
 import TextField from "../ui/TextField.vue"
 
-const props = defineProps<{ href: string | null; editing: boolean }>()
+const props = defineProps<{ href: string | null; editing: boolean; /** What to show instead of the address (a page link shows its page's title). */ label?: string }>()
 const emit = defineEmits<{ open: []; edit: []; remove: []; save: [href: string]; cancel: [] }>()
 
 const draft = ref("")
@@ -31,7 +31,7 @@ watch(
       <Button testID="link:cancel" label="Cancel" variant="ghost" size="sm" @press="emit('cancel')" />
     </template>
     <template v-else>
-      <Text class="max-w-64 flex-1 px-2 text-xs text-muted-foreground line-clamp-1">{{ props.href }}</Text>
+      <Text class="max-w-64 flex-1 px-2 text-xs text-muted-foreground line-clamp-1">{{ props.label ?? props.href }}</Text>
       <IconButton testID="link:open" icon="external" label="Open link" size="sm" @press="emit('open')" />
       <IconButton testID="link:edit" icon="edit" label="Edit link" shortcut="mod+k" size="sm" @press="emit('edit')" />
       <IconButton testID="link:remove" icon="unlink" label="Remove link" size="sm" @press="emit('remove')" />

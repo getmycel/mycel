@@ -176,14 +176,14 @@ Block menu, reference menu, page links:
 - [~] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block — spike: all in `slash.ts`; Heading 2 and Table tested
 - [x] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
 - [ ] Item: Function call (opens the call form) — `editor/slash.ts: functionItem` — deferred with function blocks
-- [ ] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item"
-- [~] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]` — spike: used functions only, no template functions
-- [ ] Items: plugin commands (import and call as raw Typst) — `editor/slash.ts: pluginCommandItem` — the GitHub card command inserts import and call (smoke: "plugins work")
-- [ ] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work"
-- [ ] "Add a source…" dialog: form (Journal article, Book, Conference paper, Book chapter, Web page, Thesis, Report, Other) or paste BibTeX / DOI lookup; key check — `SourceDialog.vue` — smoke: "adding a source works"
-- [ ] `@key` chip shows the citation or label target; unknown keys marked; click jumps — `editor/references.ts` — smoke: "A label reference names its target"
-- [ ] `[[` page-link menu; Ctrl/Cmd-click opens; missing page marked; link title follows the page — `editor/page-links.ts` — smoke: "page links"
-- [ ] "Linked from N pages" under the document — `PageBacklinks.vue` — listed, clicking opens
+- [~] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item" (B2: built on the page-file facade and tested with injected files; the dialog and the system file dialog haven't been looked at in a window; thumbnails use the Thumbnail card's page shape)
+- [x] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]` — `spike/src/editor/insert/items.ts` (`templateFunctionItem`: imports the function through the `template` attribute, wraps the emptied paragraph for a body, a bodyless call is a `functionCall`); `insert/items.test.ts` runs the item on a document with a template. Offered from the template package's `packageFunctions` once fetched (the list shows on the next keystroke after it arrives)
+- [x] Items: plugin commands (import and call as raw Typst) — `editor/slash.ts: pluginCommandItem` — the GitHub card command inserts import and call (smoke: "plugins work") — `spike/src/editor/insert/items.ts`, `insert/plugins.ts` (built-in plugins; installed ones join once `library.installedPlugins` exists); `items.test.ts` checks the import and call reach the Typst
+- [~] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work" (B2: menu, labels and sources read from the page's .bib files)
+- [~] "Add a source…" dialog: form (Journal article, Book, Conference paper, Book chapter, Web page, Thesis, Report, Other) or paste BibTeX / DOI lookup; key check — `SourceDialog.vue` — smoke: "adding a source works" (B2: dialog, DOI lookup; writes the .bib through the page-file facade)
+- [~] `@key` chip shows the citation or label target; unknown keys marked; click jumps — `editor/references.ts` — smoke: "A label reference names its target" (B2: Ctrl/Cmd-click jumps to a label; the printed number comes with B1's rendered references)
+- [~] `[[` page-link menu; Ctrl/Cmd-click opens; missing page marked; link title follows the page — `editor/page-links.ts` — smoke: "page links" — `spike/src/editor/links/`: the `[[` menu (arrows, Enter/Tab, Escape keeps the text, "New page …" creates and links), the inserted `mycel://page/<id>` link, a missing page muted and struck through by a decoration (the document stays as it is), the link bubble shows the page's title (or "This page no longer exists") and Open goes to the page, Ctrl/Cmd-click opens it (`@mouseUp` on the editor, `controller.ts: clicked`). Tested: the query, search, link ranges, the trigger and the menu opening (`links/*.test.*`); the click and the missing mark are not driven by a test or looked at
+- [~] "Linked from N pages" under the document — `PageBacklinks.vue` — listed, clicking opens (B2: list, title and open built; `workspace.linkedFrom` is still a NotNative stub, so nothing lists yet; sits under the scrolling document, not inside it)
 
 Bubbles and menus:
 - [x] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
@@ -204,13 +204,13 @@ Rendered blocks and look:
 - [ ] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C
 - [ ] Headings look like the template (number, font, size, colour) — `editor/heading-look.ts` — thesis template heading shows "2.1" in its font
 - [ ] Images in the editor resolve to the stored picture; pasted and dropped image files stored with the page — `editor/image.ts: ImageFiles`, `usePageFiles.ts` — smoke: "Paste an image file, then drop one"
-- [ ] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails
+- [~] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails (B2: built on the page-file facade and tested with injected files; the dialog and the system file dialog haven't been looked at in a window; thumbnails use the Thumbnail card's page shape)
 - [ ] Editor tells the engine its column width so rendered blocks fit — `useEditorWidth.ts` — math block wraps like the editor text
 
 Front matter:
-- [ ] Template arguments as fields above the document (title, author, abstract, …); content fields as rich text — `FrontMatter.vue`, `ContentField.vue`, `editor/front-matter.ts` — smoke: "front matter works"
-- [ ] Line naming the template (`charged-ieee 0.1.4`), "Template options" opener — `FrontMatter.vue` — opens the options dialog
-- [ ] Setup lines before, between and after the template call, edited as code — `FrontMatter.vue`, `editor/slash.ts: templateSetup` — saves rewrite the preamble
+- [x] Template arguments as fields above the document (title, author, abstract, …); content fields as rich text — `FrontMatter.vue`, `ContentField.vue`, `editor/front-matter.ts` — smoke: "front matter works" (B2: window test types into a field and reads the argument back; the content field's typing isn't driven, its round trip is tested)
+- [~] Line naming the template (`charged-ieee 0.1.4`), "Template options" opener — `FrontMatter.vue` — opens the options dialog (B2: the opener is pressed in a window; that it opens lane E's dialog needs the full app)
+- [~] Setup lines before, between and after the template call, edited as code — `FrontMatter.vue`, `editor/slash.ts: templateSetup` — saves rewrite the preamble (B2: opens and shows the lines in a code field; an edit of them isn't window-tested)
 
 ## C: preview and panes
 
