@@ -278,3 +278,13 @@ export function cachedPackages(): Promise<CachedPackage[]> {
 export function clearPackageCache(): Promise<void> {
   return notNative("library.clearPackageCache")
 }
+
+/**
+ * Shows the system's folder dialog and adds the Typst package in the folder
+ * (a `typst.toml` and its files) to the library, as `addLibraryPackage` adds
+ * an archive; `null` when the user cancelled. Rejects when the folder isn't a
+ * package, saying why.
+ */
+export function addLibraryFolder(): Promise<LibraryPackage | null> {
+  return notNative("library.addLibraryFolder")
+}

@@ -38,6 +38,7 @@ The preview/editor lane needs jumps, sizes and highlighting; the sidebar lane ne
 | `workspace.deletePage` | `Pages::delete(id: String, sys: System) -> Result<(), String>` (async): the page, its descendants, their Yjs docs (`store_doc_remove`) | `store/index.ts` `Workspace.remove` (614); `tauri/store.rs` `store_doc_remove` |
 | `workspace.onPagesChanged` | `Pages::on(event: String /* "change" */, listener: Callback<()>, sys: System) -> Stop`; fires after any index write (ours or, later, another app's) | `store/index.ts` `Workspace.observe` (389) |
 | `files.saveBytesDialog` | `Files::save_bytes(name: String, data: Vec<u8>, sys: System) -> Result<Option<String>, String>` (async, system save dialog) | `tauri/files.rs` `file_save_bytes` (887) |
+| `files.exportBundle` | `Files::bundle(source: String, title: String, from: Option<String>, engine_id: u32, sys) -> Result<Vec<u8>, String>` (async): the bytes `bundle.rs` writes for Save As `.mycel`, without a file or a link (Export `.mycel` saves them with `saveBytesDialog`) | `web/utils/exportBundle`; `ext/bundle.rs` |
 | `engine.exportPdf` | `Typst::pdf(engine_id: u32) -> Result<Vec<u8>, String>` (async; last successful document) | `tauri/engine.rs` `engine_pdf` (352) |
 
 Also missing behind `Typst.compile` (no facade change): set today's date before each compile (`engine_set_today`),
@@ -70,6 +71,7 @@ and the `page.json` context main sets (`engine_set_context`, `web/engine-host.ts
 | `library.libraryPackages` | `Library::packages(sys) -> Result<Vec<LibraryPackage>, String>` (thumbnail as PNG `data:` URI) | `store/index.ts` `Workspace.packages` (433) |
 | `library.addLibraryPackage` | `Library::add_package(file_name: String, data: Vec<u8>, sys) -> Result<LibraryPackage, String>` (async; zip or tar.gz → tar.gz asset; every engine gets it as `@local/…`) | `web/composables/useLibrary.ts`, `web/utils/packages.ts` `planPackage`/`tarGz`; `tauri/engine.rs` `engine_add_package_archive` |
 | `library.removeLibraryPackage` | `Library::remove_package(spec: String, sys) -> Result<(), String>` | `store/index.ts` `removePackage` (447) |
+| `library.addLibraryFolder` | `Library::add_folder(sys) -> Result<Option<LibraryPackage>, String>` (async): the system folder dialog (`sys`), then packs the folder (needs a `typst.toml`; skips what `planPackage` skips) as `add_package` packs an archive. `None` when cancelled. The UI (`src/library/TemplatesPanel.vue`) has "Upload folder…" because `Picker.pickFiles` can pick files only. | `web/composables/useLibrary.ts` `uploadPackage` (folder entries), `web/utils/packages.ts` `planPackage` |
 | `library.libraryFonts` | `Library::fonts(sys) -> Result<Vec<LibraryFont>, String>` (with its families) | `store/index.ts` `Workspace.fonts` (452) |
 | `library.addLibraryFont` | `Library::add_font(file_name: String, data: Vec<u8>, sys) -> Result<LibraryFont, String>` (async; asset + every engine's `add_font`) | `web/composables/useLibrary.ts`; `tauri/engine.rs` `engine_add_font`, `engine_alias_family` |
 | `library.removeLibraryFont` | `Library::remove_font(key: String, sys) -> Result<(), String>` | `store/index.ts` `removeFont` (466) |
