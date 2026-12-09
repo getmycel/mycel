@@ -855,7 +855,7 @@ impl Pages {
         let workspace = workspace(&sys)?;
         let engine = crate::engine(engine_id);
         blocking(move || {
-            let (doc, blocks, source, files, title) = {
+            let (doc, blocks, source, files, title, link) = {
                 let opened = lock(&workspace);
                 let doc = opened.store.load(&page_doc_name(&id))?;
                 let (blocks, source, files) = open_doc(&opened.store, &doc)?;
@@ -868,11 +868,20 @@ impl Pages {
                     .and_then(meta_json)
                     .map(|meta| info(&meta).title)
                     .unwrap_or_else(|| "Untitled".into());
-                (doc, blocks, source, files, title)
+                let link = links::link(&opened.store, &id)?;
+                (doc, blocks, source, files, title, link)
             };
+            // A page linked to a `.mycel` file compiles with the packages the
+            // file carries, offline; they aren't files of the page.
+            let carried = match &link {
+                Some(link) => crate::files::carried_packages(&link.path)?,
+                None => Vec::new(),
+            };
+            let shown: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
             // Not under the workspace's lock: the engine may be compiling,
             // and the UI thread's calls (`check`, `edit`) take that lock.
-            let files = crate::files::give(engine_id, &engine, &files)?;
+            crate::files::give(engine_id, &engine, &[files, carried].concat())?;
+            let files = shown;
             let mut opened = lock(&workspace);
             // An engine shows one page: the page it showed before lets go of it.
             opened.engines.retain(|_, shown| *shown != engine_id);
@@ -1556,7 +1565,12 @@ pub(crate) fn engine_page_files(workspace: &Handle, engine_id: u32) -> Result<Ve
     else {
         return Ok(Vec::new());
     };
-    with_page(&opened, &id, |doc| Ok(page_files(&opened.store, doc)))
+    let mut files = with_page(&opened, &id, |doc| Ok(page_files(&opened.store, doc)))?;
+    // A page linked to a `.mycel` file takes the packages it carries along.
+    if let Some(link) = links::link(&opened.store, &id)? {
+        files.extend(crate::files::carried_packages(&link.path)?);
+    }
+    Ok(files)
 }
 
 /// Every asset key (64 lowercase hex digits) in `text`.
