@@ -254,6 +254,12 @@ function dropBlock() {
   dragging.value = false
 }
 
+/** The room around the text: `px-10 py-8`, and above and below it the front matter's and the linked-from list's. */
+const TEXT_ROOM = 32
+const headerHeight = ref(0)
+const footerHeight = ref(0)
+const contentRoom = computed(() => ({ paddingTop: headerHeight.value + TEXT_ROOM, paddingBottom: footerHeight.value + TEXT_ROOM }))
+
 const classes = {
   content: "px-10 py-8",
   nodes: {
@@ -293,17 +299,10 @@ const classes = {
     @layout="(e) => box.setViewport(e.bounds.size.height)"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
   >
-    <FrontMatter
-      v-if="template"
-      :template="template!"
-      @save="(args) => extras.template.saveArgs(args)"
-      @saveSetup="(setup) => extras.template.saveSetup(setup)"
-      @openOptions="() => showDialog('options')"
-    />
     <RichEditor
       :editor="editor"
       :classes="classes"
-      :styles="{ marks: marksLook }"
+      :styles="{ marks: marksLook, content: contentRoom }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => box.setContent(e.contentSize.height)"
@@ -333,6 +332,19 @@ const classes = {
         <FormatBubble v-else-if="bubble === 'format'" :format="format" @toggle="toggle" @color="color" @link="startLinkEdit" />
       </template>
       <template #contentLayer>
+        <!-- The front matter and the linked-from list scroll with the document: in the layer over it, in the room its padding leaves. -->
+        <View class="absolute inset-x-0 top-0" @layout="(e) => (headerHeight = e.bounds.size.height)">
+          <FrontMatter
+            v-if="template"
+            :template="template!"
+            @save="(args) => extras.template.saveArgs(args)"
+            @saveSetup="(setup) => extras.template.saveSetup(setup)"
+            @openOptions="() => showDialog('options')"
+          />
+        </View>
+        <View class="absolute inset-x-0 bottom-0" @layout="(e) => (footerHeight = e.bounds.size.height)">
+          <Backlinks :pageId="props.pageId ?? null" />
+        </View>
         <View
           v-if="handle"
           class="absolute"
@@ -348,6 +360,5 @@ const classes = {
         </View>
       </template>
     </RichEditor>
-    <Backlinks :pageId="props.pageId ?? null" />
   </View>
 </template>
