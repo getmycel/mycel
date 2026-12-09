@@ -10,7 +10,7 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { cleanup } from "nsh"
-import { Application, currentWindow } from "nsh/desktop"
+import { Application, currentWindow, type WindowRef } from "nsh/desktop"
 import { onOpenFiles } from "../native/files"
 
 /** The extensions Mycel opens from outside, lowercase and with the dot. */
@@ -34,12 +34,13 @@ export function typArguments(args: readonly string[], cwd: string): string[] {
   return args.filter((arg) => !arg.startsWith("-") && isOpenable(arg)).map((arg) => resolvePath(cwd, arg))
 }
 
-/** Brings the window to the front, as a second launch asks the running app to show itself. */
-function raiseWindow(): void {
+/** The window this component renders in (`currentWindow()` reads it only while rendering), `null` where there is none. */
+function ownWindow(): WindowRef | null {
   try {
-    currentWindow().focus()
+    return currentWindow()
   } catch (error) {
-    console.warn(`couldn't raise the window: ${String(error)}`)
+    console.warn(`couldn't find the window to raise: ${String(error)}`)
+    return null
   }
 }
 
@@ -53,6 +54,7 @@ export function useOpenFromOutside(
   open: (path: string) => Promise<unknown>,
   failed: (path: string, error: unknown) => void = (path, error) => console.warn(`couldn't open ${path}: ${String(error)}`),
 ): () => void {
+  const win = ownWindow()
   let queue: Promise<void> = Promise.resolve()
   const handOver = (paths: readonly string[]) => {
     for (const path of paths) {
@@ -63,7 +65,7 @@ export function useOpenFromOutside(
   try {
     stops.push(
       Application.on("secondInstance", ({ args, cwd }) => {
-        raiseWindow()
+        win?.focus()
         handOver(typArguments(args, cwd))
       }),
     )
