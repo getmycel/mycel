@@ -14,9 +14,10 @@
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import type { RichDecoration, RichNodeJSON } from "nsh/base"
 import * as engine from "../native/engine"
-import type { BlockSpan, EditorRegions, PageSize, Ranges, Serialized } from "../native/engine"
+import type { BlockSpan, EditorRegions, PageSize, Ranges, RangeText, Serialized } from "../native/engine"
 import { degrade } from "../preview/port"
 import { rangeAt } from "./blocks"
+import { NO_HEADING_LOOKS, type HeadingLooks } from "./headingLook"
 
 /** A rectangle of a page image, in points, and the page it is cut from. */
 export interface BlockCrop {
@@ -50,10 +51,12 @@ export interface Looks {
   blocks: Map<number, BlockLook>
   /** Each block's problems, by its position, with where it ends. */
   problems: Map<number, { to: number; list: BlockProblem[] }>
+  /** How the template set the headings (`headingLook.ts`). */
+  headings: HeadingLooks
 }
 
 /** No looks yet. */
-export const NO_LOOKS: Looks = { blocks: new Map(), problems: new Map() }
+export const NO_LOOKS: Looks = { blocks: new Map(), problems: new Map(), headings: NO_HEADING_LOOKS }
 
 const pathKey = (path: readonly number[]): string => path.join(".")
 
@@ -86,6 +89,8 @@ export function renderedBlocks(doc: RichNodeJSON): { path: number[]; node: RichN
 export interface LooksPort {
   serialize(blocks: string): Promise<Serialized | null>
   editorRegions(ranges: Ranges): Promise<EditorRegions | null>
+  /** The text each range printed and its style (headings, the body text). */
+  texts(ranges: Ranges): Promise<RangeText[] | null>
 }
 
 /** Points of padding around a crop, as main's `REGION_PAD`. */
@@ -99,6 +104,35 @@ export function engineLooksPort(id: number, width: number): LooksPort {
   return {
     serialize: (blocks) => degrade(() => engine.serialize(blocks), null),
     editorRegions: (ranges) => degrade(() => engine.editorRegions(id, "/doc.typ", ranges, CROP_PAD, width), null),
+    texts: (ranges) => degrade(() => engine.texts(id, "/doc.typ", ranges), null),
+  }
+}
+
+/** A node's text, as the compile saw it. */
+function textOf(node: RichNodeJSON | undefined): string {
+  if (!node) return ""
+  return node.text ?? (node.content ?? []).map(textOf).join("")
+}
+
+/**
+ * How the headings of `doc` printed (main's `engine-host.ts: textRequests`):
+ * each heading's span, and the first paragraph's for the body size.
+ */
+async function headingLooksOf(port: LooksPort, doc: RichNodeJSON, spans: readonly BlockSpan[]): Promise<HeadingLooks> {
+  const headings: { span: BlockSpan; node: RichNodeJSON }[] = []
+  let body: BlockSpan | undefined
+  for (const span of spans) {
+    const node = rangeAt(doc, span.path)?.node
+    if (node?.type === "heading") headings.push({ span, node })
+    if (node?.type === "paragraph" && !body) body = span
+  }
+  if (!headings.length) return NO_HEADING_LOOKS
+  const ranges = [...headings.map(({ span }) => [span.start, span.end] as const), ...(body ? [[body.start, body.end] as const] : [])]
+  const texts = await port.texts(ranges)
+  if (!texts) return NO_HEADING_LOOKS
+  return {
+    headings: headings.map(({ span, node }, i) => ({ path: span.path, text: texts[i]?.text ?? "", own: textOf(node), style: texts[i]?.style ?? null })),
+    bodySize: body ? (texts[texts.length - 1]?.style?.size ?? null) : null,
   }
 }
 
@@ -167,7 +201,7 @@ export async function computeLooks(
     entry.list.push({ severity: issue.error ? "error" : "warning", message: issue.message.split("\nhint: ")[0] ?? issue.message })
     problems.set(at.from, entry)
   }
-  return { blocks, problems }
+  return { blocks, problems, headings: await headingLooksOf(port, doc, serialized.spans) }
 }
 
 /** The problems of blocks other than rendered ones, as node decorations (those show theirs themselves). */

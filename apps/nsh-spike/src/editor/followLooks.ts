@@ -49,12 +49,18 @@ export function followLooks(
   port: (engine: number, width: number) => LooksPort = engineLooksPort,
 ): () => void {
   let runs = 0
+  // Set only when they change: a new set draws the blocks again (and moved the view's scroll).
+  let shownKey = "[]"
   return watch(compiled, async (state) => {
     if (!state?.ok || !state.pageSizes?.length) return
     const run = ++runs
     const looks = await computeLooks(port(state.engine, cropPageWidth(state.pageSizes)), editor.getJSON(), state.source, state.issues, state.pageSizes, state.pages)
     if (run !== runs || !looks) return
     context.looks.value = looks
-    editor.setDecorations(DIAGNOSTICS_KEY, problemDecorations(looks))
+    const decorations = problemDecorations(looks)
+    const key = JSON.stringify(decorations)
+    if (key === shownKey) return
+    shownKey = key
+    editor.setDecorations(DIAGNOSTICS_KEY, decorations)
   }, { immediate: true })
 }

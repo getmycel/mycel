@@ -28,6 +28,7 @@ function port(calls: string[] = []): LooksPort {
       calls.push(JSON.stringify(ranges))
       return { rects: [[{ page: 0, x: 10, y: 20, width: 50, height: 12 }], []], pages: [] }
     },
+    texts: async () => null,
   }
 }
 

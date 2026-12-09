@@ -8,7 +8,7 @@
 // bubble over selected text, the link bubble at a link, the context menu
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
-import { View, type ContextMenuEvent, type GestureResponderEvent, type ViewRef } from "nsh"
+import { Text, View, type ContextMenuEvent, type GestureResponderEvent, type ViewRef } from "nsh"
 import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
@@ -27,6 +27,7 @@ import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
+import { useHeadingNumbers } from "./headingNumbers"
 import { previewIn } from "../preview/registry"
 import Backlinks from "./links/Backlinks.vue"
 import FrontMatter from "./frontmatter/FrontMatter.vue"
@@ -204,6 +205,14 @@ watch(
 
 const tick = editorTick(editor)
 const format = computed(() => (tick.value, formatState(editor)))
+/** Moves with each layout of the document, after which places in it are read again. */
+const laidOut = ref(0)
+
+/** Headings as the template sets them: their looks, and their numbers drawn in the content layer (`headingNumbers.ts`). */
+const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, (level) =>
+  // The heading's typography without its margin: the number sits on its first line.
+  ["font-bold text-foreground", HEADING_SIZES[level] ?? ""].join(" "),
+)
 
 // ---- Links ----------------------------------------------------------------
 
@@ -317,13 +326,16 @@ const headerHeight = ref(0)
 const footerHeight = ref(0)
 const contentRoom = computed(() => ({ paddingTop: headerHeight.value + TEXT_ROOM, paddingBottom: footerHeight.value + TEXT_ROOM }))
 
+/** The editor's own heading sizes, by level. */
+const HEADING_SIZES: Record<number, string> = { 1: "text-3xl", 2: "text-2xl", 3: "text-xl" }
+
 const classes = {
   content: "px-10 py-8",
   nodes: {
     heading: "font-bold text-foreground mt-4",
-    "heading[level=1]": "text-3xl",
-    "heading[level=2]": "text-2xl",
-    "heading[level=3]": "text-xl",
+    "heading[level=1]": HEADING_SIZES[1],
+    "heading[level=2]": HEADING_SIZES[2],
+    "heading[level=3]": HEADING_SIZES[3],
     paragraph: "text-base text-foreground leading-relaxed",
     bulletList: "pl-6",
     orderedList: "pl-6",
@@ -355,16 +367,16 @@ const classes = {
     class="flex-1"
     @contextMenu="openContextMenu"
     @wheel="measureSoon"
-    @layout="(e) => { box.setViewport(e.bounds.size.height); measureSoon() }"
+    @layout="(e) => { box.setViewport(e.bounds.size.height); laidOut++; measureSoon() }"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
   >
     <RichEditor
       :editor="editor"
       :classes="classes"
-      :styles="{ marks: marksLook, content: contentRoom }"
+      :styles="{ marks: marksLook, content: contentRoom, nodes: headingNumbers.nodeStyles.value }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
-      @contentSizeChange="(e) => { box.setContent(e.contentSize.height); measureSoon() }"
+      @contentSizeChange="(e) => { box.setContent(e.contentSize.height); laidOut++; measureSoon() }"
       testID="editor"
       class="flex-1"
     >
@@ -392,6 +404,16 @@ const classes = {
       </template>
       <template #contentLayer>
         <View ref="marker" class="absolute left-0 size-px" :style="{ top: markerTop }" />
+        <!-- Each heading's number, over the spacer before its text (`headingNumbers.ts`). -->
+        <View
+          v-for="shown in headingNumbers.numbers.value"
+          :key="shown.from"
+          class="absolute"
+          :style="{ left: shown.left, top: shown.top }"
+          @layout="(e) => headingNumbers.measured(shown.from, e.bounds.size.width)"
+        >
+          <Text testID="heading-number" :class="shown.className" :style="shown.style">{{ shown.number }}</Text>
+        </View>
         <!-- The front matter and the linked-from list scroll with the document: in the layer over it, in the room its padding leaves. -->
         <View class="absolute inset-x-0 top-0" @layout="(e) => (headerHeight = e.bounds.size.height)">
           <FrontMatter
