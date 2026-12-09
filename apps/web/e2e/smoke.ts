@@ -21,7 +21,7 @@ const PNG_RED = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8A
 const PNG_GREEN = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC";
 const PNG_BLUE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
 
-const url = process.argv[2] ?? "http://localhost:5174/";
+const url = process.argv[2] ?? `http://localhost:${process.env.MYCEL_PORT || 5174}/`;
 const shots = process.argv[3] ?? fileURLToPath(new URL("../../../screenshots", import.meta.url));
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
@@ -76,9 +76,9 @@ try {
     await page.click(`.export-dialog[open] input[value=${format}]`);
     await page.click(".export-dialog[open] button[type=submit]");
   };
-  /** Open the Library (workspace menu "Mycel ▾" → Library…) on `tab`. */
+  /** Open the Library (the sidebar's "Mycel" menu → Library…) on `tab`. */
   const openLibrary = async (tab: "templates" | "fonts" | "plugins") => {
-    await page.click("header .brand");
+    await page.click(".sidebar-footer .brand");
     await page.waitForSelector(".action-menu:popover-open [data-action=library]", { timeout: 5_000 });
     await page.click(".action-menu:popover-open [data-action=library]");
     await page.waitForSelector(`.library-dialog[open] [data-tab=${tab}]`, { timeout: 5_000 });
@@ -97,7 +97,7 @@ try {
   if ((await page.$eval(".source pre", (e) => e.textContent ?? "")).includes("#show:")) throw new Error("the welcome page has a template");
   if (!storeFonts.some((f) => f.startsWith("Inter-"))) throw new Error(`no Inter from the font store: ${storeFonts}`);
   // The page menu holds page commands only, in three groups; the workspace
-  // menu (Mycel ▾) has the Library; starring is a toggle next to the title.
+  // menu (Mycel, at the bottom of the sidebar) has the Library; starring is a toggle next to the title.
   await page.click('button[aria-label="Page actions"]');
   await page.waitForSelector(".action-menu:popover-open [data-action]", { timeout: 5_000 });
   const pageMenu = await page.$eval(".action-menu:popover-open", (el) => ({
@@ -108,7 +108,7 @@ try {
     throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
   }
   await page.keyboard.press("Escape");
-  await page.click("header .brand");
+  await page.click(".sidebar-footer .brand");
   await page.waitForSelector(".action-menu:popover-open [data-action=library]", { timeout: 5_000 });
   await page.keyboard.press("Escape");
   await page.click("header .star-toggle");
@@ -127,23 +127,11 @@ try {
   await page.click(".template-options button[value='save']");
   await page.waitForFunction(() => document.querySelector(".page svg")?.getAttribute("viewBox")?.includes("419.5"), { timeout: 10_000 });
   console.log(`welcome page works (default template, Inter from the store, ${defaults.length} options, A5 applied)`);
-  // Contents panel: the headings in a column beside the document, once the
-  // editor pane is wide enough (not in split view at this width).
-  const panelShown = () =>
-    page.evaluate(() => {
-      const panel = document.querySelector(".contents-panel");
-      return !!panel && getComputedStyle(panel).display !== "none";
-    });
-  if (await panelShown()) throw new Error("the contents panel shows in a narrow editor pane");
+  // The document rail: the headings in its Contents tab beside the editor
+  // (in split view too: the rail, not the editor's width, holds them).
+  await page.waitForSelector('.document-rail nav[aria-label="Contents"]', { visible: true, timeout: 5_000 });
   await page.setViewport({ width: 1400, height: 600 });
   await page.click(".modes button:nth-child(1)");
-  await page.waitForFunction(
-    () => {
-      const panel = document.querySelector(".contents-panel");
-      return !!panel && getComputedStyle(panel).display !== "none";
-    },
-    { timeout: 5_000 },
-  );
   const panelEntries = () => page.$$eval('nav[aria-label="Contents"] .contents-entry', (els) => els.map((e) => e.textContent?.trim()));
   const welcomeHeadings = ["Welcome to Mycel", "Writing", "Tasks", "A live plugin"];
   if (JSON.stringify(await panelEntries()) !== JSON.stringify(welcomeHeadings)) throw new Error(`contents panel lists ${await panelEntries()}`);
@@ -155,7 +143,7 @@ try {
     );
   await spied("Welcome to Mycel");
   // Clicking an entry scrolls to the heading, puts the caret there and marks it.
-  await page.click(".contents-panel li:nth-child(3) .contents-entry");
+  await page.click(".document-rail li:nth-child(3) .contents-entry");
   await page.waitForFunction(
     () => {
       const block = document.querySelector(".doc-editor .mycel-revealed");
@@ -165,7 +153,7 @@ try {
     { timeout: 5_000 },
   );
   await spied("Tasks");
-  await page.screenshot({ path: `${shots}/contents-panel.png` });
+  await page.screenshot({ path: `${shots}/document-rail.png` });
   // Scrolling by hand moves the mark: the top is the first heading, the end the last.
   const paneBox = (await (await page.$(".editor-pane"))!.boundingBox())!;
   await page.mouse.move(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2);
@@ -173,31 +161,26 @@ try {
   await spied("Welcome to Mycel");
   await page.mouse.wheel({ deltaY: 5000 });
   await spied("A live plugin");
-  // The zoom bar stays clear of the column, and zoom doesn't scale it.
-  const widthAt = () => page.$eval(".contents-panel", (el) => Math.round(el.getBoundingClientRect().width));
-  const overlap = await page.evaluate(() => {
-    const [a, b] = [".zoom-bar", ".contents-panel"].map((s) => document.querySelector(s)!.getBoundingClientRect());
-    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  });
-  if (overlap) throw new Error("the contents panel overlaps the zoom bar");
+  // The editor's zoom is in the strip above it, and doesn't scale the rail.
+  const widthAt = () => page.$eval(".document-rail", (el) => Math.round(el.getBoundingClientRect().width));
   const panelWidth = await widthAt();
-  await page.click('.zoom-bar button[aria-label="Zoom in"]');
-  await page.click('.zoom-bar button[aria-label="Zoom in"]');
+  await page.click('.editor-strip .zoom-bar button[aria-label="Zoom in"]');
+  await page.click('.editor-strip .zoom-bar button[aria-label="Zoom in"]');
   await page.waitForFunction(() => document.querySelector(".document")?.getAttribute("style")?.includes("zoom: 1.") === true, { timeout: 5_000 });
-  if ((await widthAt()) !== panelWidth) throw new Error("zooming the document scaled the contents panel");
-  await page.click(".zoom-bar button:nth-child(2)");
+  if ((await widthAt()) !== panelWidth) throw new Error("zooming the document scaled the document rail");
+  await page.click(".editor-strip .zoom-bar button:nth-child(2)");
   await page.waitForFunction(() => document.querySelector(".document")?.getAttribute("style")?.includes("zoom: 1;") === true, { timeout: 5_000 });
-  // The toggle hides the column and is remembered (`mycel:contents`).
-  const remembered = () => page.evaluate(() => localStorage.getItem("mycel:contents"));
-  await page.click(".contents-toggle");
+  // Folding the rail is remembered (`mycel:files-rail`); the folded strip opens it at a tab.
+  const remembered = () => page.evaluate(() => localStorage.getItem("mycel:files-rail"));
+  await page.click(".document-rail .rail-fold");
   await page.waitForFunction(() => !document.querySelector('nav[aria-label="Contents"]')?.checkVisibility(), { timeout: 5_000 });
-  if ((await remembered()) !== "0") throw new Error(`hiding the contents left mycel:contents = ${await remembered()}`);
-  await page.click(".contents-toggle");
+  if ((await remembered()) !== "1") throw new Error(`folding the rail left mycel:files-rail = ${await remembered()}`);
+  await page.click(".document-rail .rail-open-contents");
   await page.waitForFunction(() => !!document.querySelector('nav[aria-label="Contents"]')?.checkVisibility(), { timeout: 5_000 });
-  if ((await remembered()) !== null) throw new Error(`showing the contents left mycel:contents = ${await remembered()}`);
+  if ((await remembered()) !== "0") throw new Error(`opening the rail left mycel:files-rail = ${await remembered()}`);
   await page.click(".modes button:nth-child(2)");
   await page.setViewport({ width: 1400, height: 900 });
-  console.log("contents panel works (headings beside the document, click moves the caret, follows scrolling, zoom-proof, toggle remembered)");
+  console.log("document rail works (contents tab beside the editor, click moves the caret, follows scrolling, zoom in the strip, fold remembered)");
   // The live plugin (built-in `@mycel/github-card`) and display math show their part of the page render in the editor.
   await page.waitForSelector('.doc-editor [data-function-block="repo-card"] .block-render-crop img', { timeout: 15_000 });
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .block-render-crop img', { timeout: 15_000 });
@@ -281,32 +264,28 @@ try {
   await page.click('.doc-editor [data-function-block="repo-card"] .function-call');
   const callField = '.doc-editor div[data-source-view="rawTypst"].is-editing .source-field';
   await page.waitForSelector(callField, { timeout: 5_000 });
-  const callText = await page.$eval(callField, (f) => (f as HTMLTextAreaElement).value);
+  const fieldText = (selector: string) =>
+    page.$eval(selector, (f) => [...f.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n"));
+  const callText = await fieldText(callField);
   if (callText !== '#repo-card("typst/typst")') throw new Error(`unexpected call source:\n${callText}`);
   await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .block-render-crop img', { timeout: 15_000 });
-  // Typst's own highlighter colours the source under the transparent textarea.
-  await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .source-highlight .typ-func', { timeout: 5_000 });
-  // The copy must line up with the textarea's (transparent) text exactly.
-  const mismatch = await page.$eval('.doc-editor div[data-source-view="rawTypst"].is-editing .source-editor', (box) => {
-    const copy = box.querySelector("pre")!;
-    const field = box.querySelector("textarea")!;
-    const [a, b] = [getComputedStyle(copy), getComputedStyle(field)];
-    const keys = ["paddingTop", "paddingLeft", "borderTopWidth", "borderLeftWidth", "fontFamily", "fontSize", "lineHeight", "letterSpacing", "whiteSpace"] as const;
-    const differs = keys.filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k]} vs ${b[k]}`);
-    const [r, s] = [copy.getBoundingClientRect(), field.getBoundingClientRect()];
-    if (Math.abs(r.top - s.top) > 0.5 || Math.abs(r.left - s.left) > 0.5 || Math.abs(r.width - s.width) > 0.5) {
-      const box = (b: DOMRect) => `${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}×${Math.round(b.height)}`;
-      differs.push(`box: copy ${box(r)} vs field ${box(s)}`);
-    }
-    return differs;
-  });
-  if (mismatch.length) throw new Error(`highlighted copy doesn't line up with the source field: ${mismatch.join("; ")}`);
+  // Typst's own highlighter colours the source (the field is CodeMirror).
+  await page.waitForSelector(`${callField} .typ-func`, { timeout: 5_000 });
   await page.keyboard.down("Control");
   await page.keyboard.press("End");
   await page.keyboard.up("Control");
   await page.keyboard.type("\n#v(1pt)");
   await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("#v(1pt)"), { timeout: 10_000 });
   if (!(await page.$(callField))) throw new Error("the source editor closed on a live update");
+  // The live update leaves the caret where it was: typing goes on at the end.
+  await page.keyboard.type("2");
+  const afterLive = await fieldText(callField);
+  if (!afterLive.endsWith("#v(1pt)2")) throw new Error(`typing after a live update landed elsewhere:\n${afterLive}`);
+  await page.keyboard.press("Backspace");
+  // A long source scrolls inside its field (about twenty lines) instead of growing without end.
+  for (let i = 0; i < 30; i++) await page.keyboard.type(`\n// line ${i}`);
+  const longField = await page.$eval(`${callField} .cm-scroller`, (s) => ({ shown: s.clientHeight, full: s.scrollHeight }));
+  if (longField.full <= longField.shown || longField.shown > 600) throw new Error(`a long source doesn't scroll in its field: ${JSON.stringify(longField)}`);
   await (await page.$('.doc-editor div[data-source-view="rawTypst"].is-editing'))?.screenshot({ path: `${shots}/source-edit.png` });
   await page.keyboard.press("Escape");
   await page.waitForFunction(
@@ -323,7 +302,7 @@ try {
   await openLibrary("plugins");
   await page.waitForSelector(".library-dialog[open] .plugin-entry", { timeout: 10_000 });
   const pluginList = await page.$eval(".library-dialog[open]", (el) => el.textContent ?? "");
-  if (!pluginList.includes("@mycel/github-card:0.1.0") || !pluginList.includes("api.github.com")) {
+  if (!pluginList.includes("@mycel/github-card:0.2.0") || !pluginList.includes("api.github.com")) {
     throw new Error(`built-in plugin not listed: ${pluginList}`);
   }
   await page.keyboard.press("Escape");
@@ -336,7 +315,7 @@ try {
   if (!pluginOption.includes("GitHub repo card")) throw new Error(`# menu offers ${pluginOption}`);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    () => (document.querySelector(".source pre")?.textContent ?? "").split('#import "@mycel/github-card:0.1.0": repo-card').length > 2,
+    () => (document.querySelector(".source pre")?.textContent ?? "").split('#import "@mycel/github-card:0.2.0": repo-card').length > 2,
     { timeout: 10_000 },
   );
   // A fetch to a host no plugin was granted is blocked, and the app asks.
@@ -379,7 +358,7 @@ try {
   if (!storeFonts.some((f) => f.startsWith("texgyretermes"))) throw new Error(`no TeX Gyre Termes from the font store: ${storeFonts}`);
   console.log(`font store works (${storeFonts.length} files: ${storeFonts.join(", ")})`);
   await page.screenshot({ path: `${shots}/web-split.png` });
-  // The contents panel keeps the numbers Typst prints (the IEEE template numbers its headings).
+  // The contents tab keeps the numbers Typst prints (the IEEE template numbers its headings).
   await page.click(".modes button:nth-child(1)");
   await page.waitForFunction(
     () => {
@@ -389,7 +368,7 @@ try {
     { timeout: 10_000 },
   );
   const numbered = await page.$$eval('nav[aria-label="Contents"] .contents-entry', (els) => els.map((e) => e.textContent?.trim()));
-  console.log(`contents panel keeps Typst's heading numbers (${numbered.join(" | ")})`);
+  console.log(`the contents tab keeps Typst's heading numbers (${numbered.join(" | ")})`);
   await page.click(".modes button:nth-child(2)");
 
   // Click-to-block: clicking text in the preview selects and highlights its
@@ -427,12 +406,12 @@ try {
   console.log(`caret in the preview works (marked on page ${markerPage + 1})`);
 
   // Zoom: the buttons step through levels, Ctrl+0 in the preview fits again.
-  const zoomLabel = () => page.$eval(".preview-pane .zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
+  const zoomLabel = () => page.$eval(".preview-strip .zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
   const pageWidth = () => page.$eval(".page", (el) => el.getBoundingClientRect().width);
   const fitWidth = await pageWidth();
   if ((await zoomLabel()) !== "Fit") throw new Error(`zoom starts at ${await zoomLabel()}`);
-  await page.click(".preview-pane .zoom-bar [aria-label='Zoom in']");
-  await page.click(".preview-pane .zoom-bar [aria-label='Zoom in']");
+  await page.click(".preview-strip .zoom-bar [aria-label='Zoom in']");
+  await page.click(".preview-strip .zoom-bar [aria-label='Zoom in']");
   const zoomed = await zoomLabel();
   const zoomedWidth = await pageWidth();
   if (!zoomed.endsWith("%") || zoomedWidth <= fitWidth) throw new Error(`zoom in: ${zoomed}, ${fitWidth} → ${zoomedWidth} px`);
@@ -446,7 +425,7 @@ try {
   // Editor zoom scales the document column (its text, and its width while
   // the pane has room); a click still lands the caret on the clicked word;
   // Ctrl+0 in the editor resets to 100%.
-  const editorZoomLabel = () => page.$eval(".editor-pane .zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
+  const editorZoomLabel = () => page.$eval(".editor-strip .zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
   const lineHeight = () =>
     page.$eval(".doc-editor .tiptap > p", (p) => {
       const range = document.createRange();
@@ -455,8 +434,8 @@ try {
     });
   if ((await editorZoomLabel()) !== "100%") throw new Error(`editor zoom starts at ${await editorZoomLabel()}`);
   const plain = await lineHeight();
-  await page.click(".editor-pane .zoom-bar [aria-label='Zoom in']");
-  await page.click(".editor-pane .zoom-bar [aria-label='Zoom in']");
+  await page.click(".editor-strip .zoom-bar [aria-label='Zoom in']");
+  await page.click(".editor-strip .zoom-bar [aria-label='Zoom in']");
   const editorZoomed = await editorZoomLabel();
   const big = await lineHeight();
   const factor = Number.parseFloat(editorZoomed) / 100;
@@ -488,6 +467,48 @@ try {
   if ((await editorZoomLabel()) !== "100%" || Math.abs((await lineHeight()) - plain) > 0.5)
     throw new Error("Ctrl+0 didn't reset the editor zoom");
   console.log(`editor zoom works (100% → ${editorZoomed}, text ${Math.round(plain)} → ${Math.round(big)} px a line, click lands on "${target.word}", Ctrl+0 resets)`);
+
+  // A rendered block has a permanent cue: a 2px rule in the margin before it.
+  const cue = await page.$eval(".doc-editor .has-render", (el) => getComputedStyle(el, "::before").width);
+  if (cue !== "2px") throw new Error(`a rendered block's cue is ${cue} wide`);
+  // The editor strip's Blocks | Typst switch shows the source and goes back.
+  const switchPressed = () => page.$eval(".source-switch [aria-pressed=true]", (b) => b.getAttribute("data-value"));
+  if ((await switchPressed()) !== "blocks") throw new Error(`the switch starts on ${await switchPressed()}`);
+  await page.click(".source-switch [data-value=typst]");
+  await page.waitForSelector(".cm-editor", { visible: true, timeout: 10_000 });
+  if ((await switchPressed()) !== "typst") throw new Error("the switch doesn't show Typst as chosen");
+  await page.click(".source-switch [data-value=blocks]");
+  await page.waitForFunction(() => !document.querySelector(".cm-editor") && !!document.querySelector(".doc-editor")?.checkVisibility(), { timeout: 10_000 });
+  // The preview follows the editor's scroll (Follow, on by default in split view).
+  if ((await page.$eval(".follow-toggle", (b) => b.getAttribute("aria-pressed"))) !== "true") throw new Error("Follow is off by default");
+  console.log("strips work (rendered-block cue, Blocks | Typst switch, Follow on)");
+
+  // The command palette (Ctrl+P) finds commands and runs them; Escape closes it.
+  const runFromPalette = async (query: string) => {
+    await page.keyboard.down("Control");
+    await page.keyboard.press("KeyP");
+    await page.keyboard.up("Control");
+    await page.waitForSelector(".command-palette[open] .palette-input", { timeout: 5_000 });
+    await page.keyboard.type(query);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.querySelector(".command-palette[open]"), { timeout: 5_000 });
+  };
+  await runFromPalette("preview only");
+  await page.waitForSelector(".modes button:nth-child(3)[aria-pressed=true]", { timeout: 5_000 });
+  await runFromPalette("editor and preview");
+  await page.waitForSelector(".modes button:nth-child(2)[aria-pressed=true]", { timeout: 5_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press("KeyP");
+  await page.keyboard.up("Control");
+  await page.waitForSelector(".command-palette[open]", { timeout: 5_000 });
+  const pageTitle = (await page.$eval("header .crumb[aria-current=page]", (el) => el.textContent?.trim() ?? "")).slice(0, 12);
+  await page.keyboard.type(pageTitle);
+  await page.waitForSelector(".command-palette[open] .palette-option[data-kind=page]", { timeout: 5_000 }).catch(async () => {
+    throw new Error(`the palette finds no page for "${pageTitle}": ${await page.$eval(".command-palette", (e) => e.textContent)}`);
+  });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".command-palette[open]"), { timeout: 5_000 });
+  console.log("command palette works (Ctrl+P runs view commands, finds pages, Escape closes)");
 
   // PDF export downloads the last compile.
   const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));
@@ -595,6 +616,16 @@ try {
   await page.waitForSelector(".doc-editor span[data-source-view='mathInline']", { timeout: 5_000 });
   await page.click(".doc-editor span[data-source-view='mathInline'] .source-display");
   await page.waitForSelector(".doc-editor .source-field", { timeout: 5_000 });
+  // The inline field sits in the line of text, about as wide as its source.
+  const inlineBox = await page.$eval(".doc-editor span[data-source-view='mathInline'] .source-field", (field) => {
+    const r = field.getBoundingClientRect();
+    const line = field.closest("p")!.getBoundingClientRect();
+    return { width: Math.round(r.width), height: Math.round(r.height), lineWidth: Math.round(line.width), display: getComputedStyle(field).display };
+  });
+  if (inlineBox.display !== "inline-flex" || inlineBox.width > inlineBox.lineWidth / 2 || inlineBox.height > 60) {
+    throw new Error(`inline source field has an odd box: ${JSON.stringify(inlineBox)}`);
+  }
+  await (await page.$(".doc-editor p:has(span[data-source-view='mathInline'] .source-field)"))?.screenshot({ path: `${shots}/inline-math-edit.png` });
   await page.keyboard.down("Control");
   await page.keyboard.press("A");
   await page.keyboard.up("Control");
@@ -603,7 +634,10 @@ try {
   // Display math from the sample: open, change, commit with Ctrl+Enter.
   await page.click(".doc-editor div[data-source-view='mathBlock'] .source-display");
   await page.waitForSelector(".doc-editor div[data-source-view] .source-field", { timeout: 5_000 });
-  const caret = await page.$eval(".doc-editor .source-field", (f) => getComputedStyle(f).caretColor);
+  // CodeMirror draws its own caret; it must be there and in a visible colour.
+  const caret = await page
+    .waitForSelector(".doc-editor .source-field .cm-cursor", { timeout: 5_000 })
+    .then((cursor) => cursor!.evaluate((c) => getComputedStyle(c).borderLeftColor));
   if (caret === "transparent" || caret === "rgba(0, 0, 0, 0)") throw new Error(`source field caret is invisible (${caret})`);
   await page.keyboard.press("End");
   await page.keyboard.type(" + 1");
@@ -706,6 +740,44 @@ try {
   await page.waitForFunction(() => !document.querySelector(".shortcuts-dialog[open]"), { timeout: 5_000 });
   console.log("shortcut help works (Ctrl+/ opens, Esc closes)");
 
+  // Settings (Mycel ▾ → Settings…): a theme applies at once, Typst syntax
+  // included, and "Match system" goes back to Mycel's own themes.
+  await page.click(".sidebar-footer .brand");
+  await page.waitForSelector(".action-menu:popover-open [data-action=settings]", { timeout: 5_000 });
+  await page.click(".action-menu:popover-open [data-action=settings]");
+  await page.waitForSelector(".settings-dialog[open] input[value=catppuccin-mocha]", { timeout: 5_000 });
+  await page.click(".settings-dialog[open] input[value=catppuccin-mocha]");
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "catppuccin-mocha", { timeout: 5_000 });
+  const mochaBg = await page.$eval("body", (b) => getComputedStyle(b).backgroundColor);
+  if (mochaBg !== "rgb(30, 30, 46)") throw new Error(`Mocha's canvas is ${mochaBg}`);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-dialog[open]"), { timeout: 5_000 });
+  await page.click(".source-switch [data-value=typst]");
+  await page.waitForSelector(".cm-editor [class*=typ-]", { visible: true, timeout: 10_000 });
+  const syntax = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const tokens = ["func", "key", "str", "num", "comment", "punct", "op", "ref", "var"].map((t) => {
+      probe.style.color = `var(--syntax-${t})`;
+      return getComputedStyle(probe).color;
+    });
+    probe.remove();
+    const used = [...document.querySelectorAll(".cm-editor [class*=typ-]")].map((e) => getComputedStyle(e).color);
+    return { matched: used.filter((c) => tokens.includes(c)).length, used: used.length };
+  });
+  if (!syntax.matched) throw new Error(`no Typst source colour is a Mocha syntax colour: ${JSON.stringify(syntax)}`);
+  await page.click(".source-switch [data-value=blocks]");
+  await page.waitForFunction(() => !document.querySelector(".cm-editor") && !!document.querySelector(".doc-editor")?.checkVisibility(), { timeout: 10_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press(",");
+  await page.keyboard.up("Control");
+  await page.waitForSelector(".settings-dialog[open] input[value=system]", { timeout: 5_000 });
+  await page.click(".settings-dialog[open] input[value=system]");
+  await page.waitForFunction(() => document.documentElement.dataset.theme?.startsWith("mycel-"), { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-dialog[open]"), { timeout: 5_000 });
+  console.log(`settings work (Mocha applies, ${syntax.matched}/${syntax.used} source spans in its syntax colours, Ctrl+, opens, back to Match system)`);
+
   // Slash menu: `/` in an empty paragraph, filter, arrows + Enter, and an atom that opens its editor.
   await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");
@@ -743,6 +815,30 @@ try {
   if (await page.$("#slash-menu")) throw new Error("slash menu stayed open");
   console.log("slash menu works (filter, arrows, Enter, heading + math)");
 
+  // A block's source opens in its place (the render hides), and Backspace in an empty one removes it.
+  const mathBlocks = () => page.$$eval(".doc-editor div[data-source-view='mathBlock']", (els) => els.length);
+  const mathBefore = await mathBlocks();
+  await page.keyboard.type("/math");
+  await page.waitForSelector("#slash-menu", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".doc-editor div[data-source-view].is-editing .source-field", { timeout: 5_000 });
+  const shownWhileEditing = await page.$$eval(".doc-editor div[data-source-view].is-editing > .source-display", (els) =>
+    els.filter((el) => !(el as HTMLElement).hidden).length,
+  );
+  if (shownWhileEditing) throw new Error("the block's render stayed visible above its source while editing");
+  await page.keyboard.press("Backspace");
+  await page.waitForFunction((n) => document.querySelectorAll(".doc-editor div[data-source-view='mathBlock']").length === n, { timeout: 5_000 }, mathBefore);
+  if (await page.$(".doc-editor .source-field")) throw new Error("a source field stayed open after Backspace removed its block");
+  // Back below the earlier math block for the next step: Backspace may have selected it (an atom).
+  if (await page.$(".doc-editor .ProseMirror-selectednode")) {
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".doc-editor .source-field", { timeout: 5_000 });
+    await page.keyboard.down("Control");
+    await page.keyboard.press("Enter");
+    await page.keyboard.up("Control");
+  }
+  console.log("block sources edit in place, and Backspace removes an empty block");
+
   // Function block: `/function` opens the call form; name + a named argument, then Done.
   await page.keyboard.press("Enter");
   await page.keyboard.type("/function call");
@@ -769,6 +865,65 @@ try {
   const header = await page.$eval(".doc-editor .function-call", (b) => b.getAttribute("title") || b.textContent);
   if (header !== "#rect(width: 50%)") throw new Error(`function header shows ${header}:\n${fnSource}`);
   console.log("function block editing works (slash insert, name + named arg)");
+
+  // Table: `/table` inserts a 3×3 table with a header row, the caret in its
+  // first cell; Tab moves between cells; block markers typed in a cell stay
+  // text; the right-click menu's Table… list adds a column.
+  await page.click(".doc-editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/table");
+  await page.waitForSelector("#slash-menu", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".doc-editor .tiptap table th", { timeout: 5_000 });
+  for (const [i, text] of ["Name", "Size", "Note", "a", "- b", "---"].entries()) {
+    if (i) await page.keyboard.press("Tab");
+    await page.keyboard.type(text);
+  }
+  const tableSource = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          return src.includes("table.header(") ? src : false;
+        },
+        { timeout: 10_000 },
+      )
+    ).jsonValue(),
+  );
+  const tableShape = await page.$eval(".doc-editor .tiptap", (el) => ({
+    tables: el.querySelectorAll("table").length,
+    texts: [...el.querySelectorAll("table")].map((t) => t.textContent),
+    blocksInCells: el.querySelectorAll("td :is(ul, ol, hr, h1, h2, h3), th :is(ul, ol, hr, h1, h2, h3)").length,
+  }));
+  if (tableShape.tables !== 1 || tableShape.blocksInCells) {
+    throw new Error(`block markers in a cell changed the table: ${JSON.stringify(tableShape)}\n${tableSource}`);
+  }
+  if (
+    !tableSource.includes("#table(\n  columns: 3,\n  table.header([Name], [Size], [Note]),\n  [a], [\\- b], [\\-\\--],\n  [], [], [],\n)")
+  ) {
+    throw new Error(`table source:\n${tableSource}`);
+  }
+  await page.click(".doc-editor .tiptap td", { button: "right" });
+  const pickMenuItem = async (label: string) => {
+    await page.waitForFunction(
+      (l) => [...document.querySelectorAll(".action-menu:popover-open button")].some((b) => b.textContent?.trim().startsWith(l)),
+      { timeout: 5_000 },
+      label,
+    );
+    await page.evaluate((l) => {
+      const item = [...document.querySelectorAll<HTMLElement>(".action-menu:popover-open button")].find((b) =>
+        b.textContent?.trim().startsWith(l),
+      );
+      item?.click();
+    }, label);
+  };
+  await pickMenuItem("Table…");
+  await pickMenuItem("Insert column right");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("columns: 4,"), {
+    timeout: 10_000,
+  });
+  console.log("tables work (slash insert, Tab between cells, markers stay text, Table… → Insert column right)");
 
   // `#` opens the same menu; a typed call closes it and becomes a block when the caret leaves the line.
   await page.click(".doc-editor .tiptap h1");
@@ -1088,20 +1243,23 @@ try {
 
   // The files rail lists the document, its chapters (in include order) and the assets.
   const railPaths = (group: string) =>
-    page.$$eval(`.files-rail [data-group=${group}] [data-rail-item]`, (rows) => rows.map((row) => (row as HTMLElement).dataset.path));
-  const railCurrent = () => page.$$eval(".files-rail [data-rail-item][aria-current=true]", (rows) => rows.map((row) => (row as HTMLElement).dataset.path));
-  await page.waitForSelector('.files-rail nav[aria-label="Page files"]', { timeout: 10_000 });
-  await page.waitForFunction(() => !!document.querySelector(".files-rail [data-group=chapters] [data-path='chapter.typ']"), { timeout: 10_000 });
+    page.$$eval(`.files-list [data-group=${group}] [data-rail-item]`, (rows) => rows.map((row) => (row as HTMLElement).dataset.path));
+  const railCurrent = () => page.$$eval(".files-list [data-rail-item][aria-current=true]", (rows) => rows.map((row) => (row as HTMLElement).dataset.path));
+  // The rail opens on Contents; the Files tab is remembered from here on (`mycel:rail-tab`).
+  await page.waitForSelector(".document-rail .rail-tab-files", { timeout: 10_000 });
+  await page.click(".document-rail .rail-tab-files");
+  await page.waitForSelector('.files-list nav[aria-label="Page files"]', { timeout: 10_000 });
+  await page.waitForFunction(() => !!document.querySelector(".files-list [data-group=chapters] [data-path='chapter.typ']"), { timeout: 10_000 });
   const [documentRows, chapterRows, assetRows] = [await railPaths("document"), await railPaths("chapters"), await railPaths("assets")];
   if (documentRows.join() !== "main.typ" || chapterRows.join() !== "chapter.typ" || assetRows.join() !== "fig.png") {
     throw new Error(`the rail lists ${documentRows} / ${chapterRows} / ${assetRows}`);
   }
   if ((await railCurrent()).join() !== "main.typ") throw new Error(`the rail marks ${await railCurrent()} as shown`);
-  if (!(await page.$(".files-rail .entry-dot"))) throw new Error("the rail doesn't mark main.typ as the entry point");
+  if (!(await page.$(".files-list .entry-dot"))) throw new Error("the rail doesn't mark main.typ as the entry point");
   // A chapter opens in the block editor; typing there reaches the preview.
   const glyphCount = () => page.$$eval(".page svg use", (uses) => uses.length);
   const glyphsBefore = await glyphCount();
-  await page.click(".files-rail [data-path='chapter.typ']");
+  await page.click(".files-list [data-path='chapter.typ']");
   await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("Chapter text from the folder."), { timeout: 15_000 });
   await page.waitForSelector(".chapter-bar", { timeout: 5_000 });
   if (!(await page.$eval(".chapter-bar", (bar) => bar.textContent?.includes("chapter.typ")))) throw new Error("the chapter bar doesn't name the chapter");
@@ -1114,15 +1272,15 @@ try {
   await page.click(".chapter-bar .back-to-main");
   await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("Field notes") && !document.querySelector(".chapter-bar"), { timeout: 10_000 });
   if ((await railCurrent()).join() !== "main.typ") throw new Error(`the rail marks ${await railCurrent()} after going back`);
-  await page.click(".files-rail [data-path='chapter.typ']");
+  await page.click(".files-list [data-path='chapter.typ']");
   await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("Zebra stripes"), { timeout: 10_000 });
-  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.click(".files-list [data-group=document] [data-path='main.typ']");
   await page.waitForFunction(() => !document.querySelector(".chapter-bar") && !!document.querySelector(".doc-editor")?.textContent?.includes("Field notes"), { timeout: 10_000 });
   await compiled('#image("fig.png", width: 2cm)', "main document after the chapter");
   // An image opens as a preview with a download button.
-  await page.click(".files-rail [data-path='fig.png']");
+  await page.click(".files-list [data-path='fig.png']");
   await page.waitForSelector(".asset-file-view .asset-preview", { timeout: 5_000 });
-  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.click(".files-list [data-group=document] [data-path='main.typ']");
   await page.waitForSelector(".editor-pane", { timeout: 5_000 });
   console.log("files rail works (main.typ, chapter, image listed; chapter opens in the block editor, edits reach the preview, back to main)");
 
@@ -1141,10 +1299,10 @@ try {
   await dragHandle("Resize the sidebar", 80);
   const sidebarAfter = await widthOf("#sidebar");
   if (Math.abs(sidebarAfter - sidebarBefore - 80) > 4) throw new Error(`sidebar ${sidebarBefore} → ${sidebarAfter} px after an 80 px drag`);
-  const railBefore = await widthOf(".files-rail");
-  await page.focus('[role=separator][aria-label="Resize the files list"]');
+  const railBefore = await widthOf(".document-rail");
+  await page.focus('[role=separator][aria-label="Resize the contents and files"]');
   await page.keyboard.press("ArrowRight");
-  const railAfter = await widthOf(".files-rail");
+  const railAfter = await widthOf(".document-rail");
   if (railAfter - railBefore !== 16) throw new Error(`files rail ${railBefore} → ${railAfter} px after ArrowRight`);
   // Enter restores the default; the sidebar goes back too, so later steps see the usual layout.
   await page.keyboard.press("Enter");
@@ -1267,7 +1425,7 @@ try {
 
   // Import the exported zip: a second "Field notes" page with all the files.
   const pagesBefore = await page.$$eval(".page-link", (links) => links.length);
-  const [zipChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);
+  const [zipChooser] = await Promise.all([page.waitForFileChooser(), importAction("typst")]);
   await zipChooser.accept([zipPath]);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
   await compiled('#image("assets/picked.png")', "imported zip");
@@ -1287,7 +1445,7 @@ try {
   if (!bundleEntries.includes("main.typ") || manifest.format !== "mycel" || manifest.main !== "main.typ" || bundleEntries.length !== 8) {
     throw new Error(`unexpected .mycel contents: ${bundleEntries.join(", ")} / ${JSON.stringify(manifest)}`);
   }
-  const [mycelChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);
+  const [mycelChooser] = await Promise.all([page.waitForFileChooser(), importAction("typst")]);
   await mycelChooser.accept([mycelPath]);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
   await compiled('#image("assets/picked.png")', "imported .mycel");
@@ -1320,11 +1478,11 @@ try {
   // The page's files: pic.png is used; once its image is deleted it isn't,
   // and "Remove unused" takes it off the page.
   const fileUsage = () =>
-    page.$$eval(".files-rail [data-group=assets] [data-rail-item]", (rows) => rows.map((row) => `${(row as HTMLElement).dataset.path}: ${(row as HTMLElement).dataset.usage}`));
+    page.$$eval(".files-list [data-group=assets] [data-rail-item]", (rows) => rows.map((row) => `${(row as HTMLElement).dataset.path}: ${(row as HTMLElement).dataset.usage}`));
   const waitForUsage = (expected: string) =>
     page.waitForFunction(
       (want) =>
-        Array.from(document.querySelectorAll(".files-rail [data-group=assets] [data-rail-item]"), (row) => `${(row as HTMLElement).dataset.path}: ${(row as HTMLElement).dataset.usage}`).join() === want,
+        Array.from(document.querySelectorAll(".files-list [data-group=assets] [data-rail-item]"), (row) => `${(row as HTMLElement).dataset.path}: ${(row as HTMLElement).dataset.usage}`).join() === want,
       { timeout: 5_000 },
       expected,
     ).catch(async () => {
@@ -1332,7 +1490,7 @@ try {
     });
   // "Files…" in the page menu focuses the rail (on the shown file's row).
   await pageAction("files");
-  await page.waitForFunction(() => !!document.activeElement?.closest(".files-rail nav"), { timeout: 5_000 });
+  await page.waitForFunction(() => !!document.activeElement?.closest(".files-list nav"), { timeout: 5_000 });
   await waitForUsage("pic.png: used");
   await page.click(".doc-editor div[data-image-view] > img");
   await page.keyboard.press("Delete");
@@ -1342,12 +1500,12 @@ try {
   );
   await waitForUsage("pic.png: unused");
   await page.screenshot({ path: `${shots}/web-files.png` });
-  await page.click(".files-rail .remove-unused");
-  await page.waitForSelector(".files-rail .confirm-dialog[open] button[value=confirm]", { timeout: 5_000 });
-  await page.click(".files-rail .confirm-dialog[open] button[value=confirm]");
+  await page.click(".files-list .remove-unused");
+  await page.waitForSelector(".files-list .confirm-dialog[open] button[value=confirm]", { timeout: 5_000 });
+  await page.click(".files-list .confirm-dialog[open] button[value=confirm]");
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Deleted pic.png", { timeout: 10_000 });
   // With no files left the rail goes away.
-  await page.waitForFunction(() => !document.querySelector(".files-rail"), { timeout: 5_000 });
+  await page.waitForFunction(() => !document.querySelector(".files-list") && !document.querySelector(".rail-tab-files"), { timeout: 5_000 });
   console.log("page files in the rail work (used, not used after deleting the image, remove unused, rail gone without files)");
 
   // My templates: upload a package as a .zip, start a page from it, and it
@@ -1424,7 +1582,7 @@ try {
   // The contents list lives in the editor's contents panel now, which a one-heading page doesn't get.
   if (await page.$(".front-contents")) throw new Error("the front matter still has a contents list");
   if ((await page.$$eval(".doc-editor h1", (els) => els.length)) !== 1) throw new Error("the starter page doesn't have exactly one heading");
-  if (await page.$(".contents-panel")) throw new Error("a page with one heading has a contents panel");
+  if (await page.$(".document-rail .rail-tab-contents")) throw new Error("a page with one heading has a contents tab");
   await page.screenshot({ path: `${shots}/web-front-matter.png` });
   console.log("front matter works (title edited as rich text; no contents panel for one heading)");
   // References read as Typst printed them (the default style numbers citations);
@@ -1458,7 +1616,7 @@ try {
   console.log("references work (citations and labels as Typst printed them, @ menu, heading numbers)");
 
   // A bibliography opens in the source editor, beside the entries it defines; typing there reaches the engine and the rail.
-  await page.click(".files-rail [data-path='refs.bib']");
+  await page.click(".files-list [data-path='refs.bib']");
   await page.waitForSelector(".source-file-view textarea.source-text", { timeout: 5_000 });
   const bibText = () => page.$eval(".source-file-view textarea", (el) => (el as HTMLTextAreaElement).value);
   if (!(await bibText()).includes("knuth1984")) throw new Error(`the source editor shows ${await bibText()}`);
@@ -1471,15 +1629,15 @@ try {
   await page.keyboard.type("\n@book{lamport1994,\n  author = {Lamport, Leslie},\n  title = {LaTeX},\n  year = {1994},\n}\n");
   await page.waitForFunction(() => document.querySelectorAll(".source-file-view .bib-entry").length === 2, { timeout: 5_000 });
   await page.waitForFunction(
-    () => document.querySelector(".files-rail [data-path='refs.bib']")?.textContent?.includes("2 entries"),
+    () => document.querySelector(".files-list [data-path='refs.bib']")?.textContent?.includes("2 entries"),
     { timeout: 20_000 },
   ).catch(async () => {
-    throw new Error(`the rail shows ${await page.$eval(".files-rail [data-path='refs.bib']", (e) => e.textContent)}, entries: ${await bibEntries()}`);
+    throw new Error(`the rail shows ${await page.$eval(".files-list [data-path='refs.bib']", (e) => e.textContent)}, entries: ${await bibEntries()}`);
   });
   // What was typed is in the page's file: leaving and coming back shows it.
-  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.click(".files-list [data-group=document] [data-path='main.typ']");
   await page.waitForSelector(".editor-pane", { timeout: 5_000 });
-  await page.click(".files-rail [data-path='refs.bib']");
+  await page.click(".files-list [data-path='refs.bib']");
   await page.waitForFunction(() => (document.querySelector(".source-file-view textarea") as HTMLTextAreaElement | null)?.value.includes("lamport1994"), { timeout: 5_000 });
   await page.screenshot({ path: `${shots}/web-source-file.png` });
   // The editor's text shows in the rail's count and in @ citations (the page lists 2 sources until the entry goes).
@@ -1489,7 +1647,7 @@ try {
     area.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await page.waitForFunction(() => document.querySelectorAll(".source-file-view .bib-entry").length === 1, { timeout: 5_000 });
-  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.click(".files-list [data-group=document] [data-path='main.typ']");
   await page.waitForSelector(".editor-pane", { timeout: 5_000 });
   console.log("source files work (a .bib opens as text with its entries, typing adds one, the rail counts it)");
   // Backlinks in the document: the labelled heading and the bibliography list where they're referenced.
@@ -1507,6 +1665,42 @@ try {
   await page.click('.doc-editor h1 .backlinks[data-backlinks="label"] .backlink');
   // The reference is in the last paragraph; the jump highlights it.
   await page.waitForSelector(".doc-editor .tiptap > p.mycel-revealed", { timeout: 5_000 });
+  // New sources from the `@` menu: "Add a source…" (the only item when nothing matches);
+  // cancelling puts the typed `@query` back, pasted BibTeX goes into refs.bib and is cited.
+  await page.keyboard.press("Escape");
+  await (await page.$(".doc-editor .tiptap > p:last-of-type"))!.click({ offset: { x: 2, y: 6 } });
+  await page.keyboard.press("End");
+  await page.keyboard.type(" cf. @lamp");
+  await page.waitForFunction(
+    () => document.querySelector("#slash-menu[aria-label='Insert reference'] [aria-selected=true]")?.textContent?.includes("Add a source"),
+    { timeout: 5_000 },
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".source-dialog[open]", { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => !document.querySelector(".source-dialog[open]") && !!document.querySelector(".doc-editor .tiptap > p:last-of-type")?.textContent?.endsWith("cf. @lamp"),
+    { timeout: 5_000 },
+  );
+  if (await page.$("#slash-menu")) throw new Error("the @ menu opened again after cancelling Add a source");
+  // Like after Escape, typing on keeps the menu closed; typing `@` again opens it.
+  for (let i = 0; i < "@lamp".length; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type("@lamp");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".source-dialog[open]", { timeout: 5_000 });
+  await page.click(".source-dialog label:has(input[value=paste])");
+  await page.type(".source-dialog textarea", "@book{lamport1994, author={Lamport, Leslie}, title={{LaTeX}: A Document Preparation System}, year={1994}, month=jun}");
+  await page.waitForFunction(() => document.querySelector(".source-dialog .pasted-entries")?.textContent?.includes("Lamport, 1994"), { timeout: 5_000 });
+  await page.click(".source-dialog button[type=submit]");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("cf. @lamport1994"), {
+    timeout: 10_000,
+  });
+  await page.waitForFunction(
+    () => document.querySelector('.doc-editor .backlinks[data-backlinks="bibliography"] summary')?.textContent === "2 of 2 sources cited",
+    { timeout: 10_000 },
+  );
+  console.log("adding a source works (@ menu → Add a source…, cancel restores @query, pasted BibTeX cited and in refs.bib)");
   // Page links: `[[` searches the workspace's pages and links one; Ctrl-click opens it,
   // and the linked page lists this one under "Linked from".
   await page.keyboard.press("Escape");

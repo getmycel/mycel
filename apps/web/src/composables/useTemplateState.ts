@@ -3,7 +3,7 @@
  * signature and slash-menu helpers. The gallery's catalog is app-wide
  * (`useTemplateCatalog`).
  */
-import { templateFunctionItem, type TemplateAttr } from "@mycel/editor";
+import { templateFunctionItem, templateWithArgs, templateWithSetup, type TemplateAttr, type TemplateSetup } from "@mycel/editor";
 import type { FunctionInfo } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
@@ -34,7 +34,7 @@ export interface TemplateState {
   handleFunctions(message: Extract<FromWorker, { type: "functions" }>): void;
   saveArgs(args: TemplateAttr["args"], editor: Editor | undefined): void;
   /** Replace the template header's setup statements (see `TemplateAttr.preamble`). */
-  savePreamble(preamble: string[], importAt: number, editor: Editor | undefined): void;
+  savePreamble(setup: TemplateSetup, editor: Editor | undefined): void;
 }
 
 /** Create template state with `send` used for function requests. */
@@ -59,7 +59,7 @@ export function useTemplateState(
   const slashItems = computed(() =>
     functions.value
       .filter((f) => f.name !== template.value?.name && !f.name.startsWith("_") && !f.reexported)
-      .map(templateFunctionItem),
+      .map((f) => templateFunctionItem(f, template.value?.module)),
   );
 
   function sync(editor: Editor | undefined) {
@@ -95,7 +95,7 @@ export function useTemplateState(
   function saveArgs(args: TemplateAttr["args"], editor: Editor | undefined) {
     // Without a template the options belong to the default template.
     const [key, value] = template.value
-      ? ["template", { ...template.value, args } satisfies TemplateAttr]
+      ? ["template", templateWithArgs(template.value, args)]
       : [DEFAULT_ARGS_ATTR, args.length ? args : null];
     // `setContent` doesn't touch doc attributes, and y-tiptap won't sync them.
     editor
@@ -107,9 +107,9 @@ export function useTemplateState(
       .run();
   }
 
-  function savePreamble(preamble: string[], importAt: number, editor: Editor | undefined) {
+  function savePreamble(setup: TemplateSetup, editor: Editor | undefined) {
     if (!template.value) return;
-    const next: TemplateAttr = { ...template.value, preamble, importAt };
+    const next = templateWithSetup(template.value, setup);
     editor
       ?.chain()
       .command(({ tr }) => {

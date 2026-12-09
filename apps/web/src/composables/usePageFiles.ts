@@ -32,6 +32,8 @@ export interface PageFilesOptions {
   serialize(doc: BlockDoc): Promise<string>;
   /** The workspace, which knows which stored files pages still refer to. */
   workspace(): Workspace | undefined;
+  /** Asset keys the device's other workspaces use (one store holds every workspace's bytes). */
+  otherAssets?(): Promise<Set<string>>;
   /** Benchmarks keep everything in memory. */
   inMemory?: boolean;
 }
@@ -54,6 +56,12 @@ export interface PageFiles {
   detach(): void;
   /** A URL showing project file `path` in the editor, if the page has it. */
   resolve(path: string): Promise<string | undefined>;
+  /**
+   * Add `text` at the end of text file `path` (after a blank line), creating
+   * the file if the page has none. Edits the file in place, so collaborators'
+   * edits merge.
+   */
+  appendText(path: string, text: string): Promise<void>;
   /** Store image files under `assets/`; returns the images to insert. */
   addImages(files: readonly File[]): Promise<ImageAttrs[]>;
   /** Store any files under `assets/`; returns their project paths. */
@@ -407,6 +415,23 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     return page ? fileBytes(page, path) : undefined;
   }
 
+  async function appendText(path: string, text: string) {
+    const of = page;
+    if (!of || !isProjectPath(path)) return;
+    const source = of.sources.get(path);
+    if (source && !isBlockSource(source)) {
+      const before = source.toString();
+      const gap = !before.trim() ? "" : before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+      source.insert(source.length, `${gap}${text}\n`);
+      return;
+    }
+    // A file kept as bytes (or none yet) becomes a text file with the addition.
+    const key = of.files.get(path);
+    const bytes = key ? await fileBytes(of, path) : undefined;
+    const before = bytes ? new TextDecoder().decode(bytes).trimEnd() : "";
+    await addFiles([{ path, data: encoder.encode(before ? `${before}\n\n${text}\n` : `${text}\n`) }]);
+  }
+
   /** One collection at a time; a second request runs after the first. */
   let collecting: Promise<number> = Promise.resolve(0);
 
@@ -415,7 +440,8 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     collecting = collecting.catch(() => 0).then(async () => {
       const workspace = options.workspace();
       if (!workspace) return 0;
-      const deleted = await workspace.collectAssets(assets, storing);
+      const others = (await options.otherAssets?.()) ?? new Set<string>();
+      const deleted = await workspace.collectAssets(assets, [...storing, ...others]);
       if (deleted) {
         // Forget cached bytes and URLs of keys that are gone.
         const kept = new Set(await assets.keys());
@@ -452,6 +478,7 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     addUploads,
     addFiles,
     read,
+    appendText,
     remove,
     collect,
     list: listFiles,

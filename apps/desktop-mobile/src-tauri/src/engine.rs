@@ -125,6 +125,16 @@ pub async fn engine_set_file(
 }
 
 #[tauri::command]
+pub async fn engine_alias_family(
+    state: State<'_, EngineState>,
+    engine: u32,
+    alias: String,
+    target: String,
+) -> CommandResult<usize> {
+    with_engine(&state, engine, move |e| Ok(e.world.alias_family(&alias, &target))).await
+}
+
+#[tauri::command]
 pub async fn engine_remove_file(
     state: State<'_, EngineState>,
     engine: u32,
@@ -391,6 +401,20 @@ pub async fn engine_render_snippet(
     with_engine(&state, engine, move |e| Ok(e.render_snippet(&main, &path, &source, (start, end), pad))).await
 }
 
+/// The document laid out once more; see `Engine::layout_regions`.
+#[tauri::command]
+pub async fn engine_layout_regions(
+    state: State<'_, EngineState>,
+    engine: u32,
+    main: String,
+    path: String,
+    source: String,
+    ranges: Vec<(usize, usize)>,
+    pad: f64,
+) -> CommandResult<EditorRegions> {
+    with_engine(&state, engine, move |e| Ok(e.layout_regions(&main, &path, &source, &ranges, pad))).await
+}
+
 #[tauri::command]
 pub async fn engine_html(state: State<'_, EngineState>, engine: u32) -> CommandResult<HtmlOutput> {
     with_engine(&state, engine, |e| Ok(e.html())).await
@@ -414,12 +438,6 @@ pub async fn engine_plugin_manifest(
     spec: String,
 ) -> CommandResult<PluginManifest> {
     with_engine(&state, engine, move |e| e.plugin_manifest(&spec).map_err(to_string)).await
-}
-
-/// The plugins built into the engine (always installed).
-#[tauri::command]
-pub async fn engine_builtin_plugins() -> CommandResult<Vec<String>> {
-    Ok(mycel_world::builtin_plugins())
 }
 
 /// `source` as highlighted HTML for the editor's source fields.

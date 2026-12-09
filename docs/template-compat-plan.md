@@ -111,9 +111,9 @@ What each unrecognised starter needs, as a cumulative estimate:
 
 ### A4. Later header forms (M each)
 
-- **Aliased and bare imports (+54):** store the import source and the callee path verbatim.
-- **Closures (+37):** only when the body parameter is passed once.
-- **`documentclass` family (+23, modern-cug-thesis, modern-scut-thesis):** the options form edits the `documentclass(..)` arguments.
+- **Aliased and bare imports (+54):** done 2026-12-05 (headers 715 → 750; `Template.module`).
+- **Closures (+37):** done 2026-12-05 (headers 750 → 785; `Template.closure`). Left out: 4 starters with a setup call before the show (`counter(..).update`, `register-glossary`, campanile's `signature(..)` page), meppp's parenthesized import `#import ("@preview/meppp:0.2.3"): *`, and the closures over local functions (academicv, imprecv) or `documentclass` results (tntt, simple-handout).
+- **`documentclass` family (+23):** done 2026-12-06 (headers 785 → 812; `Template.class`; all 21 `documentclass` starters plus 6 with the same `#let (..) = f(..)` shape). Comments around header arguments are kept now (`FnArg.comments`/`note`, `Template.argsEnd`). Left out: closures over the results (tntt, simple-handout) and a `#let` with a comment after it on its line.
 
 ### A5. Starter files (S, 7 of the 15 diagnostics, 48 multi-starter packages exposed)
 
@@ -126,7 +126,7 @@ What each unrecognised starter needs, as a cumulative estimate:
 - **modern-ucas-thesis:** the label loss is a round-trip difference (A10).
 - **Metric:** "file not found" diagnostics 7 → 0.
 
-### A6. Fonts (alias map S, store additions M, CJK larger)
+### A6. Fonts (alias map S, store additions M, CJK larger) — steps 1–2 done 2026-12-05 (banners 391 → 222); CJK open
 
 - **Evidence:** 391 of 842 settled starters show the missing-fonts banner. About 145 compiling starters ask for a CJK family.
 - **Alias map for proprietary families:**
@@ -143,7 +143,7 @@ What each unrecognised starter needs, as a cumulative estimate:
 - **Unverified:** whether the banner fires when a later family in a fallback list resolved. If so, "still missing" overstates the harm.
 - **Metric:** banner count 391 → under 150.
 
-### A7. Comments in the importer (S, 494 templates)
+### A7. Comments in the importer (S, 494 templates) — done 2026-12-05
 
 - **Problem:** a comment directly above a statement merges into one raw block (`import.rs:213-226`). `rawDisplay` then sees neither a pure comment nor a pure import (`packages/editor/src/raw-kind.ts:73-78`) and shows code.
 - **Examples:** abntly (a 20-line banner plus `#import` as code), almost-tud-letter, fancy-uc3m-thesis.

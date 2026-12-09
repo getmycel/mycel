@@ -28,6 +28,8 @@ pub mod thumbnail;
 mod update;
 #[cfg(desktop)]
 mod watch;
+#[cfg(target_os = "linux")]
+mod webkit;
 
 use std::sync::Arc;
 
@@ -44,6 +46,8 @@ pub fn run() {
     // the desktop shows a generic window icon instead of ours.
     #[cfg(target_os = "linux")]
     {
+        // First: it changes the environment, which is only safe before any thread starts.
+        webkit::disable_dmabuf_in_appimage_on_nvidia();
         glib::set_prgname(Some("Mycel"));
         migrate::old_identifier_folders();
     }
@@ -78,6 +82,7 @@ pub fn run() {
         .manage(files::FilesState::default())
         .manage(watch::LinkWatch::default())
         .manage(recent::RecentState::default())
+        .manage(menu::bar::MenuBarState::default())
         // Endpoint and public key: `plugins.updater` in tauri.conf.json.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::UpdateState::default())
@@ -112,6 +117,11 @@ pub fn run() {
                 });
                 // Before the files from the command line, which join the list.
                 recent::load(app.handle());
+                // A menu bar hidden last time stays hidden (Linux and Windows).
+                #[cfg(not(target_os = "macos"))]
+                if let Some(window) = app.get_webview_window("main") {
+                    menu::bar::restore(&window, &app.state::<store::StoreState>());
+                }
                 let args: Vec<String> = std::env::args().collect();
                 let cwd = std::env::current_dir()?;
                 let paths = files::typ_arguments(&args, &cwd);
@@ -142,6 +152,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         engine::engine_set_file,
         engine::engine_remove_file,
         engine::engine_add_font,
+        engine::engine_alias_family,
         engine::engine_add_package_archive,
         engine::engine_resolve_resource,
         engine::engine_resolve_resource_error,
@@ -159,6 +170,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         engine::engine_pdf,
         engine::engine_html,
         engine::engine_render_snippet,
+        engine::engine_layout_regions,
         engine::engine_used_packages,
         engine::engine_package_paths,
         engine::engine_package_file,
@@ -166,7 +178,6 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         engine::engine_typst_to_blocks,
         engine::engine_highlight,
         engine::engine_plugin_manifest,
-        engine::engine_builtin_plugins,
         store::store_doc_load,
         store::store_doc_append,
         store::store_doc_compact,
@@ -188,6 +199,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         files::file_opened_bytes,
         files::file_reveal,
         files::link_remove,
+        files::link_rename,
         files::link_get,
         files::link_find,
         files::link_opened,
@@ -205,6 +217,9 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         update::update_check,
         update::update_download,
         update::update_install,
+        menu::bar::menu_bar_show,
+        menu::bar::menu_bar_peek,
+        menu::bar::menu_bar_end_peek,
     ]
 }
 
@@ -217,6 +232,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         engine::engine_set_file,
         engine::engine_remove_file,
         engine::engine_add_font,
+        engine::engine_alias_family,
         engine::engine_add_package_archive,
         engine::engine_resolve_resource,
         engine::engine_resolve_resource_error,
@@ -234,6 +250,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         engine::engine_pdf,
         engine::engine_html,
         engine::engine_render_snippet,
+        engine::engine_layout_regions,
         engine::engine_used_packages,
         engine::engine_package_paths,
         engine::engine_package_file,
@@ -241,7 +258,6 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         engine::engine_typst_to_blocks,
         engine::engine_highlight,
         engine::engine_plugin_manifest,
-        engine::engine_builtin_plugins,
         store::store_doc_load,
         store::store_doc_append,
         store::store_doc_compact,

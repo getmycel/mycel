@@ -25,6 +25,8 @@ export interface OpenedFile {
   files: string[];
   /** A `.mycel` file: `source` and `files` are empty; unpack `openedBytes(path)`. */
   bundle: boolean;
+  /** A `.docx` or Markdown file: `source` and `files` are empty; convert `openedBytes(path)`. */
+  convert: boolean;
 }
 
 /** A page's link to a file. */
@@ -97,6 +99,9 @@ export function saveLinked(pageId: string, source: string, force: boolean, bundl
   body.set(bundle, 4 + text.length);
   return invokeBytes<SaveOutcome>("file_save", body, { ...headers, format: "mycel" });
 }
+
+/** Rename a page's file to `name` (same folder and extension; never replaces a file). Returns the new path. */
+export const renameLink = (pageId: string, name: string) => invoke<string>("link_rename", { pageId, name });
 
 /** Forget a page's file link (the page stays, the file stays). */
 export const removeLink = (pageId: string) => invoke<void>("link_remove", { pageId });
@@ -192,3 +197,12 @@ export const downloadUpdate = () => invoke<void>("update_download");
 
 /** Install the downloaded update and restart into it (Windows: the installer closes the app). */
 export const installUpdate = () => invoke<void>("update_install");
+
+/** Show the menu bar for good (remembered): Ctrl+M while it is hidden, or the app menu. */
+export const showMenuBar = () => invoke<void>("menu_bar_show");
+
+/** Alt alone: show a hidden menu bar for one use, or hide one shown that way. Resolves to whether it is peeking. */
+export const peekMenuBar = () => invoke<boolean>("menu_bar_peek");
+
+/** Hide a menu bar shown by Alt (a click in the page). */
+export const endMenuBarPeek = () => invoke<void>("menu_bar_end_peek");

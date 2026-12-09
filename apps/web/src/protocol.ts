@@ -5,6 +5,12 @@ import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, Pa
 export interface BlockRegion {
   path: number[];
   rects: PageRect[];
+  /**
+   * For a block cropped to one column of a multi-column page: its rects in
+   * the document laid out in one column (pages in `layoutPages`), which the
+   * editor shows instead, at the text's full width.
+   */
+  layout?: PageRect[];
 }
 
 /** A block rendered on its own, before the next full compile (see "blockRenders"). */
@@ -39,17 +45,37 @@ export interface ShownFile {
 export interface RenderInput {
   doc: BlockDoc;
   shown?: ShownFile;
+  /**
+   * The shown file's Typst as the source editor holds it: compiled as it is
+   * instead of `doc` serialized, so diagnostics and jumps point into that text.
+   * `doc` is then what it parses to (for the template around it).
+   */
+  source?: string;
+}
+
+/** A "cursor" lookup for the editor's scroll position: where to put the point, and which request it answers. */
+export interface CursorAlign {
+  /** Pixels below the preview's top, as far as the point is below the editor's. */
+  offset: number;
+  /** Increases with each lookup, so an answer to an older one is dropped. */
+  seq: number;
 }
 
 export type ToWorker =
   | { type: "import"; source: string }
   /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
   | { type: "parse"; id: number; source: string }
+  /**
+   * The editor's column width in points at the editor's scale (CSS pixels
+   * over `RENDER_PT`), in steps: rendered blocks are laid out to fit it.
+   * A change lays the last render out again.
+   */
+  | { type: "editorWidth"; width: number }
   /** Hosts documents may fetch from besides built-in plugins' (installed plugins' and user-allowed). */
   | { type: "permissions"; hosts: string[] }
   /** Read a package's plugin manifest (answered with "plugin"; fetches the package first if needed). */
   | { type: "plugin"; id: number; spec: string }
-  /** The built-in plugins' manifests (answered with "builtinPlugins"). */
+  /** The manifests of the plugins that come with Mycel (answered with "builtinPlugins"). */
   | { type: "builtinPlugins" }
   /** Highlight Typst source for a source field (answered with "highlighted"); `math` for an equation's inside. */
   | { type: "highlight"; id: number; source: string; math: boolean }
@@ -64,9 +90,11 @@ export type ToWorker =
   /**
    * Find the editor's caret in the preview (answered with "cursorJumped"):
    * `path` is the block it is in, down to its textblock, and `text` that
-   * textblock's text before it. `reveal` is echoed back.
+   * textblock's text before it. `reveal` is echoed back, and so is `align`:
+   * set when the point is the editor's scroll position (the block at its top)
+   * rather than the caret, so the host lines the preview up with it.
    */
-  | { type: "cursor"; path: number[]; text: string; reveal: boolean }
+  | { type: "cursor"; path: number[]; text: string; reveal: boolean; align?: CursorAlign }
   /** List the functions a package exports (the template's). */
   | { type: "functions"; spec: string }
   /** Export the last successful compile as PDF. */
@@ -195,6 +223,8 @@ export type FromWorker =
        * of the preview's: without the boxes around blocks in a call's body.
        */
       plainPages: { page: number; svg: string }[];
+      /** The pages of the one-column layout that `BlockRegion.layout` rects are on. */
+      layoutPages: { page: number; svg: string }[];
       /** Every heading as Typst set it: its text with the number, and its style. */
       /** `text` as printed (number included); `own`, the heading's text in the compiled document. */
       headings: { path: number[]; text: string; own: string; style: TextStyle | null }[];
@@ -204,7 +234,7 @@ export type FromWorker =
       body: TextStyle | null;
     }
   /** Where the caret of a "cursor" message is in the preview; empty when it isn't shown. */
-  | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean }
+  | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean; align?: CursorAlign }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
   /**
    * Universe's templates; empty when the index couldn't be loaded.

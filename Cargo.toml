@@ -1,24 +1,20 @@
 [workspace]
 resolver = "3"
-members = ["crates/doc-model", "crates/typst-world", "crates/engine-wasm", "apps/desktop-mobile/src-tauri"]
+members = ["apps/desktop-mobile/src-tauri"]
+# The libraries are the `core/` submodule (getmycel/mycel-core), a workspace of its own.
+exclude = ["core"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.3.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/getmycel/mycel"
 
 [workspace.dependencies]
-typst = "0.15.1"
+# Must match core's Typst version (0.15.1).
 typst-syntax = "0.15.1"
-typst-svg = "0.15.1"
-typst-pdf = "0.15.1"
-typst-ide = "0.15.1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 thiserror = "2"
-mycel-doc-model = { path = "crates/doc-model" }
-mycel-world = { path = "crates/typst-world" }
+mycel-doc-model = { path = "core/crates/doc-model" }
+mycel-world = { path = "core/crates/typst-world" }
 
 # Lint policy follows the rust-best-practices guide (Apollo handbook), see AGENTS.md.
 [workspace.lints.rust]
@@ -38,10 +34,3 @@ must_use_candidate = { level = "allow", priority = 11 }
 [profile.release]
 opt-level = "s"
 lto = true
-
-# WebAssembly builds: small download size matters more than peak speed.
-[profile.wasm]
-inherits = "release"
-opt-level = "s"
-strip = "debuginfo"
-codegen-units = 1

@@ -8,7 +8,7 @@
  * The glue (`../desktop`) is loaded only on desktop, so the browser build
  * never fetches the Tauri API.
  */
-import type { BlockDoc } from "@mycel/engine";
+import { type BlockDoc, convertDocument } from "@mycel/engine";
 import { computed, onBeforeUnmount, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from "vue";
 import { isTauriDesktop } from "../connect";
 import type { ProjectFile } from "../protocol";
@@ -73,6 +73,10 @@ export interface Desktop {
   closeFile(id: string): Promise<void>;
   /** Show open file `id` in the file manager. */
   showInFolder(id: string): Promise<void>;
+  /** Show the file at `path` (absolute) in the file manager. */
+  revealPath(path: string): Promise<void>;
+  /** Rename the open page's file to `name` in its folder (same extension). */
+  renameFile(name: string): Promise<void>;
   /** Copy open file `id` (with its files) into a new workspace page; the file stays open. */
   copyIntoWorkspace(id: string): Promise<void>;
   /** Open a project's main `.typ` found in a local folder (absolute path). */
@@ -82,6 +86,8 @@ export interface Desktop {
    * file, or the user chooses `action` (the button label, e.g. "Restart") anyway.
    */
   confirmUnsaved(action: string): Promise<boolean>;
+  /** Run a menu bar item's id as if it was chosen there (its shortcut keys while the bar is hidden). */
+  menuItem(id: string): void;
 }
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
@@ -126,20 +132,45 @@ export function useDesktop(options: DesktopOptions): Desktop {
     return exportBundle(title, source, files, packages, thumbnail).bytes;
   }
 
-  /** An opened file's document: a `.typ` with the files it refers to, or an unpacked `.mycel`. */
-  async function contentsOf(m: Glue, file: OpenedFile): Promise<{ title: string; source: string; files: ProjectFile[] }> {
-    if (!file.bundle) return { title: file.title, source: file.source, files: await readReferenced(m, file) };
-    return unpackBundle(file.path, await m.openedBytes(file.path));
+  /**
+   * An opened file's document: a `.typ` with the files it refers to, an
+   * unpacked `.mycel`, or a converted `.docx` or Markdown file (with `notes`
+   * on what the conversion left out).
+   */
+  async function contentsOf(
+    m: Glue,
+    file: OpenedFile,
+  ): Promise<{ title: string; source: string; files: ProjectFile[]; notes?: string[] }> {
+    if (file.bundle) return unpackBundle(file.path, await m.openedBytes(file.path));
+    if (file.convert) {
+      const name = basename(file.path);
+      const bytes = await m.openedBytes(file.path);
+      let converted = await convertDocument(name, bytes);
+      // A Markdown file's images sit next to it: read them, and convert
+      // again knowing which are missing (they become their alt text).
+      const found = await readNextTo(m, file.path, converted.references);
+      if (found.length < converted.references.length) {
+        converted = await convertDocument(name, bytes, found.map((f) => f.path));
+      }
+      const files = [...converted.files, ...found];
+      return { title: file.title, source: converted.source, files, notes: converted.notes };
+    }
+    return { title: file.title, source: file.source, files: await readReferenced(m, file) };
   }
 
   /** Read the files next to an opened `.typ` that the document refers to. */
-  async function readReferenced(m: Glue, file: OpenedFile): Promise<ProjectFile[]> {
+  function readReferenced(m: Glue, file: OpenedFile): Promise<ProjectFile[]> {
+    return readNextTo(m, file.path, file.files);
+  }
+
+  /** Read `paths` (relative to the opened file at `opened`), leaving out the ones that are missing. */
+  async function readNextTo(m: Glue, opened: string, paths: readonly string[]): Promise<ProjectFile[]> {
     const files = await Promise.all(
-      file.files.map(async (path) => {
+      paths.map(async (path) => {
         try {
-          return { path, data: await m.readOpenedFile(file.path, path) };
+          return { path, data: await m.readOpenedFile(opened, path) };
         } catch {
-          // Deleted since it was opened: the compile reports it missing.
+          // Missing (or deleted since it was opened).
           return undefined;
         }
       }),
@@ -160,6 +191,9 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   /** Open a `.typ` that was read from disk: link it to a page (or find that page). */
   async function openFile(m: Glue, file: OpenedFile) {
+    // A .docx or Markdown file becomes a copy: saving writes Typst, which
+    // must never land in the original.
+    if (file.convert) return importCopyOf(m, file);
     const pane = options.pane();
     if (!pane) return;
     const existing = await m.findLink(file.path);
@@ -354,16 +388,23 @@ export function useDesktop(options: DesktopOptions): Desktop {
       const pane = options.pane();
       if (!pane) return;
       const file = await m.openDialog(true);
-      if (!file) return;
-      const contents = await contentsOf(m, file);
-      const id = await pane.documents.createPage(contents.title);
-      if (!id) return;
-      await pane.pageFiles.addFiles(contents.files);
-      await pane.documents.importInto(id, contents.source);
-      options.notify(`Imported ${basename(file.path)}`);
+      if (file) await importCopyOf(m, file);
     } catch (error) {
       options.notify(`Couldn't import the file: ${message(error)}`);
     }
+  }
+
+  /** Make a page from an opened file without linking it. */
+  async function importCopyOf(m: Glue, file: OpenedFile) {
+    const pane = options.pane();
+    if (!pane) return;
+    const contents = await contentsOf(m, file);
+    const id = await pane.documents.createPage(contents.title);
+    if (!id) return;
+    await pane.pageFiles.addFiles(contents.files);
+    await pane.documents.importInto(id, contents.source);
+    const notes = contents.notes?.length ? `. ${contents.notes.join(", ")}` : "";
+    options.notify(`Imported ${basename(file.path)}${notes}`);
   }
 
   /**
@@ -462,7 +503,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
       if (!page.file) {
         const move = await options.confirm(
           `"${page.title || "Untitled"}" will be saved as a file and leave the workspace: it is listed under ` +
-            "Local files, and Ctrl+S saves it to the file. To keep it in the workspace instead, use Export .mycel.",
+            "Open files, and Ctrl+S saves it to the file. To keep it in the workspace instead, use Export .mycel.",
           "Save as file",
           "Save as file",
         );
@@ -514,10 +555,30 @@ export function useDesktop(options: DesktopOptions): Desktop {
   }
 
   async function showInFolder(id: string) {
-    const m = await glue;
     const file = options.workspace.get(id)?.file;
-    if (!m || !file) return;
-    await m.revealFile(file).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
+    if (file) await revealPath(file);
+  }
+
+  async function revealPath(path: string) {
+    const m = await glue;
+    if (!m) return;
+    await m.revealFile(path).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
+  }
+
+  async function renameFile(name: string) {
+    const m = await glue;
+    const id = pageId();
+    if (!m || !id || !options.workspace.get(id)?.file) return;
+    try {
+      const path = await m.renameLink(id, name);
+      options.workspace.setFile(id, path);
+      if (id === pageId() && link.value) link.value = { ...link.value, path };
+      // The watcher follows paths: point it at the new one.
+      await syncWatch();
+      options.notify(`Renamed to ${name}`);
+    } catch (error) {
+      options.notify(`Couldn't rename the file: ${message(error)}`);
+    }
   }
 
   async function copyIntoWorkspace(id: string) {
@@ -607,18 +668,20 @@ export function useDesktop(options: DesktopOptions): Desktop {
     void glue
       .then(async (m) => {
         if (disposed) return;
-        unlistenMenu = await m.onMenu((id) => {
-          // Quit and Close Window are ours on Linux and Windows (GTK has no
-          // native ones), and both go through the close guard.
-          if (id === "quit" || id === "close-window") void m.requestClose();
-          else void runCommand(id);
-        });
+        unlistenMenu = await m.onMenu(menuItem);
         unlistenFiles = await m.onFilesOpened(() => void takeOpened());
         unlistenNotify = await m.onNotify((text) => options.notify(text));
         unlistenLinked = await m.onLinkedFileChanged((id) => void reviewLinked(m, id));
         unlistenClose = await m.onCloseRequested(() => confirmUnsaved("Close"));
       })
       .catch(() => undefined);
+  }
+
+  function menuItem(id: string) {
+    // Quit and Close Window are ours on Linux and Windows (GTK has no
+    // native ones), and both go through the close guard.
+    if (id === "quit" || id === "close-window") void glue?.then((m) => m.requestClose());
+    else void runCommand(id);
   }
 
   async function runCommand(id: string) {
@@ -687,8 +750,11 @@ export function useDesktop(options: DesktopOptions): Desktop {
     openPending: takeOpened,
     closeFile,
     showInFolder,
+    revealPath,
+    renameFile,
     copyIntoWorkspace,
     openProject,
     confirmUnsaved,
+    menuItem,
   };
 }

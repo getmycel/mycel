@@ -10,16 +10,20 @@ import {
   type BlockSpan,
   type Fetcher,
   type MycelEngine,
+  type PageRect,
+  type TextArea,
   type SnippetPage,
   UNIVERSE_INDEX_URL,
   blockAt,
   cachedPackages,
+  catalogPlugins,
   cursorOffset,
   describeRequest,
   directFetcher,
   templateCatalog,
   withFontStore,
   withHostAllowlist,
+  withPluginCatalog,
 } from "@mycel/engine";
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
@@ -105,10 +109,17 @@ export class HostAllowlist {
   }
 }
 
+/** Where the app serves Mycel's own plugins (`plugin-catalog.ts`). */
+const PLUGIN_CATALOG = appUrl("plugins/");
+
+let bundled: Promise<string[]> | undefined;
+/** The plugins that come with Mycel (always installed): the catalog's list, read once. */
+const bundledPlugins = (): Promise<string[]> => (bundled ??= catalogPlugins(PLUGIN_CATALOG));
+
 /**
  * How engines fetch in the app: packages straight from Typst Universe (it
  * sends CORS headers), kept in the Cache API so reloads don't download them
- * again; fonts a document names from the app's font store; `request()` only
+ * again; Mycel's own plugins (`@mycel/<name>`) from the app's plugin catalog; fonts a document names from the app's font store; `request()` only
  * to allowed hosts, any other reported as "blocked" so the app can ask.
  * Later all of it goes through the Mycel server.
  *
@@ -118,8 +129,10 @@ export class HostAllowlist {
  */
 export function appFetcher(allowlist: HostAllowlist, post: Post): Fetcher {
   const allows = refusingOwnHost(location.hostname, allowlist.allows);
-  return withHostAllowlist(withFontStore(cachedPackages(directFetcher), appUrl("fonts/store/")), allows, (host) =>
-    post({ type: "blocked", host }),
+  return withHostAllowlist(
+    withFontStore(withPluginCatalog(cachedPackages(directFetcher), PLUGIN_CATALOG), appUrl("fonts/store/")),
+    allows,
+    (host) => post({ type: "blocked", host }),
   );
 }
 
@@ -128,10 +141,10 @@ export function appFetcher(allowlist: HostAllowlist, post: Post): Fetcher {
  * page context, then report "ready".
  */
 export async function prepareEngine(engine: MycelEngine, post: Post, allowlist?: HostAllowlist): Promise<MycelEngine> {
-  // Built-in plugins' hosts are always allowed (their manifests are in the engine).
+  // The hosts of the plugins that come with Mycel are always allowed.
   if (allowlist) {
     const hosts: string[] = [];
-    for (const spec of await engine.builtinPlugins()) {
+    for (const spec of await bundledPlugins()) {
       const manifest = await engine.pluginManifest(spec).catch(() => undefined);
       hosts.push(...(manifest?.permissions.http ?? []));
     }
@@ -158,6 +171,16 @@ const SNIPPET_CACHE = 64;
 const SNIPPETS_PER_REQUEST = 8;
 /** The project file a block rendered on its own is compiled from. */
 const SNIPPET_PATH = "/block.typ";
+/** The project file the one-column layout of the document is compiled from. */
+const LAYOUT_PATH = "/layout.typ";
+/** Put after the template header for the one-column layout. */
+const ONE_COLUMN = "\n#set page(columns: 1)\n";
+
+/** Column blocks' rects in the one-column layout (by index in the rendered blocks), and its pages. */
+interface OneColumn {
+  rects: Map<number, PageRect[]>;
+  pages: { page: number; svg: string }[];
+}
 
 /** Block types the editor shows rendered (see `BlockRenders` in `@mycel/editor`). */
 const RENDERED_TYPES = new Set(["mathBlock", "rawTypst", "functionBlock"]);
@@ -354,6 +377,85 @@ export function createEngineHost(
     }
   }
 
+  /** The last one-column layout, kept while the document's text is the same. */
+  let lastLayout: { source: string; result: OneColumn } | undefined;
+  /** The editor's column in points at the editor's scale (`RENDER_PT`); 0 until the editor says. */
+  let editorWidth = 0;
+  /**
+   * The set rule the last full layout put after the template header (see
+   * `oneColumnLayout`), or `""`: blocks rendered on their own get it too,
+   * so a block keeps its size while it is edited.
+   */
+  let currentRule = "";
+  function setLayoutRule(rule: string) {
+    if (rule === currentRule) return;
+    currentRule = rule;
+    snippets.clear();
+  }
+
+  /**
+   * The set rule for the editor's layout: one column, and when the
+   * template's text is wider than the editor, a page as much narrower
+   * (same side margins), so blocks show at the editor's width with text
+   * the size of the editor's.
+   */
+  function layoutRule(area: TextArea | undefined): string {
+    if (!area || !editorWidth) return ONE_COLUMN;
+    const text = area.pageWidth - area.left - area.right;
+    if (text <= editorWidth + 1) return ONE_COLUMN;
+    const pt = (value: number) => `${value.toFixed(2)}pt`;
+    const width = area.left + editorWidth + area.right;
+    return `\n#set page(columns: 1, width: ${pt(width)}, margin: (left: ${pt(area.left)}, right: ${pt(area.right)}))\n`;
+  }
+
+  /**
+   * Rendered blocks laid out again for the editor: in one column, at the
+   * editor's width (see `layoutRule`), so they show as wide as the editor
+   * with text the size of the editor's. The whole document is compiled once
+   * more with that set rule after its template header, which keeps
+   * numbering right. Only when some block is in one column of a
+   * multi-column page (`PageRect.column`) or the template's text is wider
+   * than the editor. A block keeps its crop when the layout finds nothing
+   * (a template that puts the body in `columns(..)`, where the set rule is
+   * an error). `undefined` when there was nothing to lay out.
+   */
+  async function oneColumnLayout(
+    engine: MycelEngine,
+    doc: BlockDoc,
+    encoded: Uint8Array,
+    spans: readonly BlockSpan[],
+    blocks: readonly BlockSpan[],
+    rects: readonly PageRect[][],
+    textArea: TextArea | undefined,
+  ): Promise<OneColumn | undefined> {
+    const rule = layoutRule(textArea);
+    const resized = rule !== ONE_COLUMN;
+    const inColumn = blocks.flatMap((block, i) => {
+      const own = (rects[i] ?? []).filter((rect) => !rect.whole);
+      return own.some((rect) => rect.column) || (resized && own.length) ? [i] : [];
+    });
+    setLayoutRule(inColumn.length ? rule : "");
+    if (!inColumn.length) return undefined;
+    const at = preambleOf(encoded, spans).length;
+    const override = new TextEncoder().encode(rule);
+    const source = new Uint8Array(encoded.length + override.length);
+    source.set(encoded.subarray(0, at));
+    source.set(override, at);
+    source.set(encoded.subarray(at), at + override.length);
+    const text = new TextDecoder().decode(source);
+    if (lastLayout?.source === text) return lastLayout.result;
+    const ranges = inColumn.map((i) => [blocks[i]!.start + override.length, blocks[i]!.end + override.length] as const);
+    const main = previewMain(doc).replace(`#include "${DOC_PATH}"`, `#include "${LAYOUT_PATH}"`);
+    const laid = await engine.layoutRegions(main, LAYOUT_PATH, text, ranges, REGION_PAD);
+    const result: OneColumn = { rects: new Map(), pages: laid.pages };
+    inColumn.forEach((block, i) => {
+      const wide = laid.rects[i] ?? [];
+      if (wide.length && wide.every((rect) => !rect.column)) result.rects.set(block, wide);
+    });
+    lastLayout = { source: text, result };
+    return result;
+  }
+
   /**
    * Render each rendered block whose source the last full compile didn't
    * draw, on its own: the document's preamble (its template import and show
@@ -379,10 +481,13 @@ export function createEngineHost(
     const decoder = new TextDecoder();
     const bytes = encoder.encode(source);
     const ownPreamble = preambleOf(bytes, spans);
-    const preamble = new Uint8Array(mainPreamble.length + ownPreamble.length + (mainPreamble.length ? 1 : 0));
+    // The editor's layout, as the last full compile's crops had it.
+    const rule = encoder.encode(currentRule);
+    const preamble = new Uint8Array(mainPreamble.length + ownPreamble.length + (mainPreamble.length ? 1 : 0) + rule.length);
     preamble.set(mainPreamble);
     if (mainPreamble.length) preamble[mainPreamble.length] = 10; // "\n"
-    preamble.set(ownPreamble, preamble.length - ownPreamble.length);
+    preamble.set(ownPreamble, preamble.length - rule.length - ownPreamble.length);
+    preamble.set(rule, preamble.length - rule.length);
     const main = previewMain(message.shown?.main ?? message.doc).replace(`#include "${DOC_PATH}"`, `#include "${SNIPPET_PATH}"`);
     const blocks: { path: number[]; pages: SnippetPage[] }[] = [];
     for (const block of renderedBlocks(message.doc, spans)) {
@@ -412,6 +517,13 @@ export function createEngineHost(
     if (message.type === "permissions") {
       // Synchronous, so the next render's fetches already see it.
       allowlist?.setGranted(message.hosts);
+      return;
+    }
+    if (message.type === "editorWidth") {
+      if (message.width === editorWidth) return;
+      editorWidth = message.width;
+      // Lay the last render out again at the new width (its compile is cached).
+      if (newestRender) await handle(newestRender);
       return;
     }
     if (message.type === "library") {
@@ -452,7 +564,7 @@ export function createEngineHost(
         return;
       }
       if (message.type === "builtinPlugins") {
-        const specs = await engine.builtinPlugins();
+        const specs = await bundledPlugins();
         const manifests = await Promise.all(specs.map((spec) => engine.pluginManifest(spec)));
         post({ type: "builtinPlugins", manifests });
         return;
@@ -554,7 +666,7 @@ export function createEngineHost(
       if (message.type === "cursor") {
         const offset = cursorOffset(shownSpans, shownSource, message.path, message.text);
         const points = offset === undefined ? [] : await engine.jumpFromCursor(shownFile, offset);
-        post({ type: "cursorJumped", points, reveal: message.reveal });
+        post({ type: "cursorJumped", points, reveal: message.reveal, align: message.align });
         return;
       }
       latest = message.seq;
@@ -563,7 +675,9 @@ export function createEngineHost(
       let finish!: () => void;
       rendering = new Promise<void>((resolve) => (finish = resolve));
       try {
-        const { source, spans } = await engine.blocksToTypst(message.doc);
+        // The source editor's text compiles as typed; its blocks have no spans in it.
+        const { source, spans } =
+          message.source === undefined ? await engine.blocksToTypst(message.doc) : { source: message.source, spans: [] };
         // With a chapter shown, the main document is a file around it.
         const target = message.shown ? `/${message.shown.path}` : DOC_PATH;
         const main = message.shown ? await engine.blocksToTypst(message.shown.main) : undefined;
@@ -597,7 +711,8 @@ export function createEngineHost(
             pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
             postedKeys = new Set(output.pageKeys);
           }
-          if (output.ok) {
+          // Block crops and looks are for the block editor, not the source editor.
+          if (output.ok && message.source === undefined) {
             const blocks = renderedBlocks(message.doc, spans);
             const decoder = new TextDecoder();
             fullyRendered = new Set(blocks.map((b) => decoder.decode(encoded.subarray(b.start, b.end))));
@@ -612,7 +727,13 @@ export function createEngineHost(
               engine.editorRegions(target, blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
               engine.texts(target, textRanges),
             ])
-              .then(([{ rects, pages: plainPages }, texts]) => {
+              .then(async ([{ rects, pages: plainPages, textArea }, texts]) => {
+                // A chapter shows its crops as the preview has them.
+                if (last && message.shown) setLayoutRule("");
+                const layout =
+                  last && !message.shown && message.seq === latest
+                    ? await oneColumnLayout(engine, message.doc, encoded, spans, blocks, rects, textArea)
+                    : undefined;
                 const headingTexts = texts.slice(0, wanted.headings.length);
                 const referenceTexts = texts.slice(wanted.headings.length, wanted.headings.length + wanted.references.length);
                 const bodyText = wanted.body ? texts[texts.length - 1] : undefined;
@@ -620,8 +741,9 @@ export function createEngineHost(
                   type: "regions",
                   seq: message.seq,
                   pageKeys,
-                  blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
+                  blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [], layout: layout?.rects.get(i) })),
                   plainPages,
+                  layoutPages: layout?.pages ?? [],
                   headings: wanted.headings.map((h, i) => ({
                     path: h.path,
                     text: headingTexts[i]?.text ?? "",

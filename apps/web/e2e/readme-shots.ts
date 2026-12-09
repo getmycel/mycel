@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import puppeteer, { type Page } from "puppeteer-core";
 
-const url = process.argv[2] ?? "http://localhost:5174/";
+const url = process.argv[2] ?? `http://localhost:${process.env.MYCEL_PORT || 5174}/`;
 const dir = process.argv[3] ?? fileURLToPath(new URL("../../../docs/images", import.meta.url));
 mkdirSync(dir, { recursive: true });
 
@@ -67,7 +67,7 @@ try {
   await mode(page, "Split");
   await settled(
     page,
-    () => (document.querySelector(".source pre")?.textContent ?? "").includes("#show: ieee.with(") && document.querySelectorAll(".page svg").length > 0,
+    () => (document.querySelector(".doc-editor")?.textContent ?? "").includes("A live plugin") && document.querySelectorAll(".page svg").length > 0,
   );
   await page.screenshot({ path: `${dir}/split.png` });
 
@@ -75,6 +75,26 @@ try {
   await settled(page);
   await page.screenshot({ path: `${dir}/split-dark.png` });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+
+  // The same page in a colour theme (Catppuccin Mocha), chosen in Settings.
+  await page.evaluate(() => localStorage.setItem("mycel:theme", JSON.stringify({ mode: "catppuccin-mocha" })));
+  await page.reload();
+  await settled(page, () => document.querySelectorAll(".page-link").length === 2);
+  await page.$$eval(".page-link", (links) =>
+    (links.find((l) => l.textContent?.trim() === "IEEE paper") as HTMLElement | undefined)?.click(),
+  );
+  await mode(page, "Split");
+  await settled(
+    page,
+    () =>
+      document.documentElement.dataset.theme === "catppuccin-mocha" &&
+      (document.querySelector(".doc-editor")?.textContent ?? "").includes("A live plugin") &&
+      document.querySelectorAll(".page svg").length > 0,
+  );
+  await page.screenshot({ path: `${dir}/split-catppuccin.png` });
+  await page.evaluate(() => localStorage.removeItem("mycel:theme"));
+  await page.reload();
+  await settled(page);
 
   // The template gallery (Typst Universe).
   await page.click(".gallery-button");

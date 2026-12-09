@@ -4,14 +4,16 @@
  * chosen workspace holds (the page tree, the open files, or a local
  * folder's Typst documents).
  */
-import type { PageMeta } from "@mycel/store";
+import type { PageMeta, WorkspaceEntry } from "@mycel/store";
 import { computed, shallowRef } from "vue";
 import type { LocalFolders } from "../../composables/useLocalFolders";
 import { draggingFiles, entriesFromDrop } from "../../utils/dropEntries";
 import type { ImportEntry } from "../../utils/projectFiles";
 import FolderProjects from "./FolderProjects.vue";
 import OpenFiles, { type FileAction } from "./OpenFiles.vue";
+import type { MenuItem } from "../ui/ActionMenu.vue";
 import Sidebar from "./Sidebar.vue";
+import SidebarFooter from "./SidebarFooter.vue";
 import SpaceSwitcher from "./SpaceSwitcher.vue";
 
 const props = defineProps<{
@@ -25,11 +27,16 @@ const props = defineProps<{
   path: readonly PageMeta[];
   /** Local folders, where this app has them. */
   local?: LocalFolders;
+  /** The device's workspaces (none in the embed) and the one shown. */
+  workspaces?: readonly WorkspaceEntry[];
+  workspace?: WorkspaceEntry;
+  /** The "Mycel" menu at the bottom (library, shortcuts, about). */
+  appActions?: readonly MenuItem[];
 }>();
 
 const space = computed(() => {
   const chosen = props.local?.space.value ?? "mycel";
-  // "Local files" is gone once the last one is closed.
+  // "Open files" is gone once the last one is closed.
   return chosen === "files" && !props.files?.length ? "mycel" : chosen;
 });
 const folder = computed(() => (space.value === "mycel" || space.value === "files" ? undefined : props.local?.current.value));
@@ -41,7 +48,7 @@ const currentRel = computed(() => {
   const prefix = at.path ? `${at.path.replace(/[\\/]+$/, "")}/` : `${at.name}/`;
   return file.startsWith(prefix) ? file.slice(prefix.length) : undefined;
 });
-const showSwitcher = computed(() => !!props.local?.supported || !!props.files?.length);
+const showSwitcher = computed(() => !!props.workspaces?.length || !!props.local?.supported || !!props.files?.length);
 const emit = defineEmits<{
   open: [id: string];
   /** Open `id` in the other pane (creating it), leaving this one as it is. */
@@ -56,6 +63,11 @@ const emit = defineEmits<{
   move: [id: string, parentId: string | null, beforeId: string | undefined];
   /** Close, show or move an open file. */
   fileAction: [id: string, action: FileAction];
+  switchWorkspace: [id: string];
+  newWorkspace: [];
+  workspaceSettings: [];
+  /** A command from the "Mycel" menu (ids from `commands.ts`). */
+  action: [id: string];
 }>();
 
 /**
@@ -103,7 +115,11 @@ async function onDrop(event: DragEvent) {
       :can-add-folders="!!props.local?.supported"
       @show="(next) => props.local?.show(next)"
       @add-folder="props.local?.add()"
+      :workspaces="props.workspaces ?? []"
+      :workspace="props.workspace"
       @remove-folder="(id) => props.local?.remove(id)"
+      @switch-workspace="(id) => emit('switchWorkspace', id)"
+      @new-workspace="emit('newWorkspace')"
     />
     <OpenFiles
       v-if="space === 'files'"
@@ -121,6 +137,7 @@ async function onDrop(event: DragEvent) {
       :error="props.local.error.value"
       :current-rel="currentRel"
       @open="(project) => props.local?.open(project)"
+      @reveal="(project) => props.local?.reveal(project)"
       @refresh="props.local?.refresh()"
       @allow="props.local?.allow()"
     />
@@ -138,6 +155,12 @@ async function onDrop(event: DragEvent) {
       @star="(id, starred) => emit('star', id, starred)"
       @remove="(id) => emit('remove', id)"
       @move="(id, parentId, beforeId) => emit('move', id, parentId, beforeId)"
+    />
+    <SidebarFooter
+      :actions="props.appActions ?? []"
+      :can-set-up="!!props.workspace"
+      @action="(id) => emit('action', id)"
+      @workspace-settings="emit('workspaceSettings')"
     />
   </nav>
 </template>

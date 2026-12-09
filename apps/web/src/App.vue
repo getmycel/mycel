@@ -19,6 +19,8 @@ import {
 } from "vue";
 import { benchSize } from "./bench";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
+import CommandPalette, { type PaletteCommand, type PalettePage } from "./components/dialogs/CommandPalette.vue";
+import WorkspaceDialog from "./components/dialogs/WorkspaceDialog.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
 import MissingFontsNotice from "./components/layout/MissingFontsNotice.vue";
@@ -37,6 +39,7 @@ import { useAnnouncer } from "./composables/useAnnouncer";
 import { useToasts } from "./composables/useToasts";
 import { useDesktop } from "./composables/useDesktop";
 import { useAppUpdate } from "./composables/useAppUpdate";
+import { canHideMenuBar, useMenuBar } from "./composables/useMenuBar";
 import { useEmbedHost } from "./composables/useEmbedHost";
 import { embedded } from "./embed";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
@@ -51,7 +54,7 @@ import { useSplitLayout } from "./composables/useSplitLayout";
 import { useTemplateCatalog } from "./composables/useTemplateCatalog";
 import { useWorkspace } from "./composables/useWorkspace";
 import { useWorkspaceActions } from "./composables/useWorkspaceActions";
-import { FILE_MENU, PAGE_MENU, WORKSPACE_MENU, menuItems } from "./commands";
+import { type Command, COMMANDS, FILE_MENU, PAGE_MENU, PALETTE, WORKSPACE_MENU, menuItems } from "./commands";
 import { defaultTemplateAttr } from "./default-template";
 import { localStores } from "./storage";
 import type { ViewMode } from "./types";
@@ -103,12 +106,17 @@ const focusedPath = computed(() => {
 /** The status line shows the focused pane's compile; startup uses the fallback. */
 const appStatus = shallowRef("Loading engine…");
 const status = computed(() => focusedPane.value?.engine.status.value ?? appStatus.value);
+/** Whether the status counts the focused pane's compile errors (and can reveal them). */
+const statusFailed = computed(() => focusedPane.value?.engine.failed.value ?? false);
 
 /** A message worth hearing: shown in the status line and as a toast, and announced. */
 function notify(text: string) {
   appStatus.value = text;
   const pane = focusedPane.value;
-  if (pane) pane.engine.status.value = text;
+  if (pane) {
+    pane.engine.status.value = text;
+    pane.engine.failed.value = false;
+  }
   announcer.announce(text);
   toasts.show(text);
 }
@@ -226,6 +234,7 @@ function importEntries(entries: ImportEntry[]) {
 }
 
 const dialogs = useTemplateRef<InstanceType<typeof AppDialogs>>("dialogs");
+const workspaceDialog = useTemplateRef<InstanceType<typeof WorkspaceDialog>>("workspaceDialog");
 
 async function saveExport(name: string, bytes: Uint8Array<ArrayBuffer>, type: string) {
   const pdf = type === "application/pdf";
@@ -280,6 +289,7 @@ const desktop = useDesktop({
 });
 // Desktop app updates: a quiet check after start, Help › Check for Updates….
 const appUpdate = useAppUpdate({ confirmUnsaved: (action) => desktop.confirmUnsaved(action), notify });
+const menuBar = useMenuBar({ run: (id) => desktop.menuItem(id) });
 
 // Local folders (desktop paths, or Chromium's folder handles) and, in the
 // browser, pages saved back into them.
@@ -373,7 +383,9 @@ async function startPanes() {
     );
     if (remembered) await first.documents.open(remembered);
     else if (!workspace.pageList.value.some((page) => page.kind === "page")) {
-      await first.documents.createSamples();
+      // The first workspace starts with the samples; a new one with an empty page.
+      if (workspace.entry.value?.prefix) await first.documents.createPage("Untitled");
+      else await first.documents.createSamples();
     } else {
       const recent = workspace.recent(1)[0]?.id;
       if (recent) await first.documents.open(recent);
@@ -481,6 +493,18 @@ const fileBadge = computed(() => {
   return { path, name: path.slice(cut + 1), folder, dirty: fileDirty.value };
 });
 
+/**
+ * Whether the header's file name renames the file: in the embed the host does
+ * it (unless the file is read-only); on desktop the app renames it on disk. A
+ * browser folder's files can't be renamed here.
+ */
+const canRenameFile = computed(() => !!fileBadge.value && (embedded ? !embedHost.readOnly.value : desktop.active));
+
+function renameFile(name: string) {
+  if (embedded) embedHost.rename(name);
+  else if (desktop.active) void desktop.renameFile(name);
+}
+
 function onFileAction(id: string, action: "close-file" | "show-in-folder" | "copy-into-workspace") {
   if (action === "close-file") void (desktop.active ? desktop.closeFile(id) : closeWebFile(id));
   else if (action === "show-in-folder") void desktop.showInFolder(id);
@@ -503,7 +527,105 @@ async function closeWebFile(id: string) {
   webFiles.forget(id);
   notify(`Closed ${name}`);
 }
-const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU);
+const workspaceActions: MenuItem[] = menuItems(
+  WORKSPACE_MENU,
+  (command) => (command.id === "show-menu-bar" && !canHideMenuBar()) || (command.id === "settings" && embedded),
+);
+
+// ---- The command palette --------------------------------------------------------
+
+const palette = useTemplateRef<InstanceType<typeof CommandPalette>>("palette");
+/** Exports work on any page; the page's other commands are the ones its menu offers. */
+const ANY_PAGE = new Set(["export-pdf", "export-html", "export-typst", "export-mycel", "star"]);
+
+/** The palette's commands: `PALETTE`, less what doesn't apply here and now. */
+const paletteCommands = computed<PaletteCommand[]>(() => {
+  const inPageMenu = new Set(pageActions.value.map((item) => item.id));
+  const source = focusedPane.value?.source.open.value ?? false;
+  return PALETTE.map((id): Command => COMMANDS[id])
+    .filter((command) => {
+      switch (command.scope) {
+        case "page":
+          return !!focusedPage.value && (inPageMenu.has(command.id) || (ANY_PAGE.has(command.id) && !embedded));
+        case "workspace":
+          return !embedded;
+        case "app":
+          if (command.id === "show-menu-bar") return desktop.active && canHideMenuBar();
+          // The embed follows the system: its host's page decides its looks.
+          if (command.id === "settings") return !embedded;
+          return !command.desktop || desktop.active;
+        case "view":
+          if (command.id === "toggle-sidebar") return hasSidebar.value;
+          if (command.id === "open-to-side") return !embedded && !!focusedPage.value;
+          return true;
+      }
+    })
+    .map((command) => ({
+      id: command.id,
+      label: command.id === "toggle-source" ? (source ? "Edit as blocks" : "Edit as Typst source") : command.label,
+      keys: command.keys,
+    }));
+});
+
+/** The pages the palette finds, with the folders they are in. */
+const palettePages = computed<PalettePage[]>(() => {
+  if (embedded) return [];
+  const list = workspace.pageList.value;
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const location = (parentId: string | null) => {
+    const names: string[] = [];
+    for (let id = parentId; id && byId.has(id) && names.length < 8; id = byId.get(id)?.parentId ?? null) {
+      names.unshift(byId.get(id)?.title ?? "");
+    }
+    return names.join(" / ") || undefined;
+  };
+  return list.filter((p) => p.kind === "page").map((p) => ({ id: p.id, title: p.title, location: location(p.parentId) }));
+});
+
+// ---- Workspaces ----------------------------------------------------------------
+
+/**
+ * Show workspace `id`: the open pages are closed (their last edits written),
+ * the stores closed, and the app reloads into it.
+ */
+async function switchWorkspace(id: string) {
+  for (const slot of slots.value) await (await paneHandle(slot.key))?.documents.close();
+  await workspace.leaveFor(id);
+  location.reload();
+}
+
+async function newWorkspace() {
+  const choice = await workspaceDialog.value?.open();
+  if (!choice || choice === "delete") return;
+  const made = workspace.createWorkspace(choice.name);
+  if (made) await switchWorkspace(made.id);
+}
+
+async function editWorkspace() {
+  const shown = workspace.entry.value;
+  if (!shown) return;
+  const choice = await workspaceDialog.value?.open(
+    { name: shown.name, settings: workspace.settings.value },
+    workspace.workspaces.value.length > 1,
+  );
+  if (choice === "delete") await deleteWorkspace();
+  else if (choice) workspace.update(choice.name, choice.settings);
+}
+
+/** Delete the shown workspace after asking, and reload into the next one. */
+async function deleteWorkspace() {
+  const shown = workspace.entry.value;
+  if (!shown) return;
+  const pages = workspace.pageList.value.filter((p) => p.kind === "page" && !p.file).length;
+  const agreed = await dialogs.value?.confirm(
+    `“${shown.name}” and its ${pages} ${pages === 1 ? "page" : "pages"} will be removed from this device. This can't be undone.`,
+    "Delete workspace",
+    "Delete this workspace?",
+  );
+  if (!agreed) return;
+  for (const slot of slots.value) await (await paneHandle(slot.key))?.documents.close();
+  if (await workspace.deleteWorkspace()) location.reload();
+}
 
 async function deletePage(id: string) {
   const target = workspace.get(id);
@@ -628,7 +750,7 @@ async function onMenuCommand(id: string) {
       dialogs.value?.openPlugins();
       break;
     case "about":
-      notify(`Mycel ${__APP_VERSION__}, a Typst-native workspace.`);
+      notify(`Mycel ${__APP_VERSION__} (${__APP_BUILD__}), a Typst-native workspace.`);
       break;
     case "star":
       if (page) workspace.setStarred(page, !focusedPage.value?.starred);
@@ -644,13 +766,35 @@ async function onMenuCommand(id: string) {
     case "shortcuts":
       dialogs.value?.openShortcuts();
       break;
+    case "settings":
+      if (!embedded) dialogs.value?.openSettings();
+      break;
+    case "toggle-source":
+      toggleSource();
+      break;
+    case "command-palette":
+      palette.value?.open();
+      break;
+    case "show-menu-bar":
+      await menuBar.show();
+      break;
     case "check-updates":
       await appUpdate.check(true);
       break;
   }
 }
 
-/** Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+P (⌘⌥P) shows the caret in the preview. */
+/** The focused pane shows its document as Typst source, or as blocks again. */
+function toggleSource() {
+  const pane = focusedPane.value;
+  if (pane) void pane.source.setOpen(!pane.source.open.value);
+}
+
+/**
+ * Ctrl+/ (⌘/) opens the shortcut list; Ctrl+P (⌘P, also with Shift) the command
+ * palette; Ctrl+Alt+S (⌘⌥S) switches the source editor; Ctrl+Alt+P (⌘⌥P) shows
+ * the caret in the preview.
+ */
 function onKeydown(event: KeyboardEvent) {
   const mod = event.ctrlKey || event.metaKey;
   // By character for "/" (Shift+7 on Nordic layouts); "\" also by physical key
@@ -658,6 +802,13 @@ function onKeydown(event: KeyboardEvent) {
   if (mod && !event.altKey && event.key === "/") {
     event.preventDefault();
     dialogs.value?.openShortcuts();
+  } else if (mod && !event.altKey && !event.shiftKey && event.key === "," && !embedded) {
+    event.preventDefault();
+    dialogs.value?.openSettings();
+  } else if (mod && !event.altKey && event.code === "KeyP") {
+    // Instead of the browser's Print: exporting a PDF is in the palette.
+    event.preventDefault();
+    palette.value?.open();
   } else if (mod && !event.altKey && !event.shiftKey && event.code === "KeyS" && !desktop.active) {
     // The desktop app's menu bar has its own Ctrl+S; the browser saves folder files here.
     const page = focusedPageId.value;
@@ -669,6 +820,9 @@ function onKeydown(event: KeyboardEvent) {
       event.preventDefault();
       void webFiles.save();
     }
+  } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyS") {
+    event.preventDefault();
+    toggleSource();
   } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyP") {
     event.preventDefault();
     focusedPane.value?.preview.showCaret();
@@ -743,18 +897,21 @@ const workspaceStyle = computed(() =>
           :path="focusedPath"
           :current-page="focusedPage"
           :file="fileBadge"
+          :can-rename-file="canRenameFile"
           :status="status"
+          :status-failed="statusFailed"
           :offline="!online"
           :page-actions="pageActions"
-          :workspace-actions="desktop.active || embedded ? [] : workspaceActions"
           :split="split"
           :mode="shownMode(layout.focused.value.mode)"
           @toggle-sidebar="sidebar.toggle"
           @open-page="openPage"
           @action="(id) => void onMenuCommand(id)"
           @toggle-star="void onMenuCommand('star')"
+          @rename-file="renameFile"
           @split="toggleSplit"
           @update:mode="setFocusedMode"
+          @show-errors="focusedPane?.revealErrors()"
         />
     </template>
     <template #notices>
@@ -797,6 +954,13 @@ const workspaceStyle = computed(() =>
             @star="(id, starred) => workspace.setStarred(id, starred)"
             @remove="deletePage"
             @move="actions.moveNode"
+            :workspaces="workspace.workspaces.value"
+            :workspace="workspace.entry.value"
+            @switch-workspace="(id) => void switchWorkspace(id)"
+            @new-workspace="void newWorkspace()"
+            @workspace-settings="void editWorkspace()"
+            :app-actions="embedded ? [] : workspaceActions"
+            @action="(id) => void onMenuCommand(id)"
           />
     </template>
       <main
@@ -833,6 +997,14 @@ const workspaceStyle = computed(() =>
       </main>
   </component>
 
+  <WorkspaceDialog ref="workspaceDialog" />
+  <CommandPalette
+    ref="palette"
+    :commands="paletteCommands"
+    :pages="palettePages"
+    @run="(id) => void onMenuCommand(id)"
+    @open-page="openPage"
+  />
   <AppDialogs
     ref="dialogs"
     @export="(format) => void onMenuCommand(format)"

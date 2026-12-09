@@ -2,7 +2,8 @@
  * CSP check: serves the production build (`dist/`) with the desktop app's
  * Content-Security-Policy from `tauri.conf.json`, then drives the app in
  * Chromium (first compile, the IEEE sample with its Universe package, font
- * store and GitHub request, the template gallery) and fails on any violation.
+ * store and GitHub request, the template gallery, the source editor) and
+ * fails on any violation.
  *
  * `cargo tauri dev` loads the dev server, where Tauri applies no CSP, so this
  * and the desktop self-test against the built files are what exercise it:
@@ -62,13 +63,23 @@ try {
   await compiled(90_000);
   // The IEEE sample: a Universe package, font-store fonts and a GitHub request.
   await page.click(".page-link:not([aria-current])");
-  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("#show: ieee.with("), { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("A live plugin"), { timeout: 10_000 });
   await compiled(90_000);
   // The gallery: the Universe catalog and its thumbnails.
   await page.click(".gallery-button");
   await page.waitForSelector(".template-gallery[open] .gallery-card img", { timeout: 30_000 });
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".gallery-card img")].some((img) => img.complete && img.naturalWidth > 0), { timeout: 30_000 });
   await page.keyboard.press("Escape");
+  // The source editor: CodeMirror injects its styles at runtime; highlighting comes from the engine.
+  await page.click(".source-switch [data-value=typst]");
+  await page.waitForFunction(
+    () => {
+      const editor = document.querySelector(".cm-editor");
+      return !!editor && getComputedStyle(editor).display === "flex" && !!document.querySelector(".cm-line [class*='typ-']");
+    },
+    { timeout: 10_000 },
+  );
+  await page.click(".source-switch [data-value=blocks]");
 
   if (violations.length) throw new Error(`CSP violations:\n${violations.join("\n")}`);
   console.log(`csp test passed (${csp.length} chars of policy, no violations)`);

@@ -33,6 +33,7 @@ export function nativeCore(engine: number): EngineCore {
     setFile: (path, data) => callBytes("engine_set_file", data, { path }),
     removeFile: (path) => call("engine_remove_file", { path }),
     addFont: (data) => callBytes("engine_add_font", data),
+    aliasFamily: (alias, target) => call("engine_alias_family", { alias, target }),
     addPackageArchive: (spec, archive) => callBytes("engine_add_package_archive", archive, { spec }),
     resolveResource: (kind, key, response) =>
       response.status === "ok"
@@ -59,10 +60,10 @@ export function nativeCore(engine: number): EngineCore {
       ),
     renderSnippet: (main, path, source, start, end, pad) =>
       call("engine_render_snippet", { main, path, source, start, end, pad }),
+    layoutRegions: (main, path, source, ranges, pad) => call("engine_layout_regions", { main, path, source, ranges, pad }),
     texts: (path, ranges) => call("engine_texts", { path, ranges }),
     packageFunctions: (spec) => call("engine_package_functions", { spec }),
     pluginManifest: (spec) => call("engine_plugin_manifest", { spec }),
-    builtinPlugins: () => invoke("engine_builtin_plugins"),
     templateStarter: (spec, entrypoint) => call("engine_template_starter", { spec, entrypoint }),
     templateFile: (spec, path) =>
       call<ArrayBuffer>("engine_template_file", { spec, path }).then(

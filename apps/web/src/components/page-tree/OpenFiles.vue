@@ -5,6 +5,7 @@
  * never deletes anything, and its menu says so.
  */
 import type { PageMeta } from "@mycel/store";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 
@@ -27,17 +28,25 @@ const actions: MenuItem[] = [
   { id: "close-file", label: "Close file", separatorBefore: true },
 ];
 
+/** Each row's menu, so a right-click on the row opens it at the pointer. */
+const menus = new Map<string, InstanceType<typeof ActionMenu>>();
+function onContextMenu(event: MouseEvent, id: string) {
+  event.preventDefault();
+  whenReleased(event, () => menus.get(id)?.openAt(menuPoint(event)));
+}
+
 const name = (file: PageMeta) => (file.file ?? "").slice((file.file ?? "").lastIndexOf("/") + 1);
 const folder = (file: PageMeta) => (file.file ?? "").slice(0, (file.file ?? "").lastIndexOf("/")) || "/";
 </script>
 
 <template>
   <section v-if="props.files.length" class="open-files side-section flex flex-col gap-px" aria-labelledby="open-files-heading">
-    <h2 id="open-files-heading" class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted">
-      Local files
+    <h2 id="open-files-heading" class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-disk">
+      Open files
     </h2>
+    <p class="m-0 mb-1 px-2 text-xs text-muted">Each saves to its own file with Ctrl+S.</p>
     <ul class="flat-list m-0 list-none p-0">
-      <li v-for="file in props.files" :key="file.id" class="tree-row flex items-center rounded-md">
+      <li v-for="file in props.files" :key="file.id" class="tree-row flex items-center rounded-md" @contextmenu="onContextMenu($event, file.id)">
         <button
           type="button"
           class="tree-link file-link flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-start"
@@ -51,6 +60,7 @@ const folder = (file: PageMeta) => (file.file ?? "").slice(0, (file.file ?? "").
           <span class="sr-only">in {{ folder(file) }}</span>
         </button>
         <ActionMenu
+          :ref="(menu) => (menu ? menus.set(file.id, menu as InstanceType<typeof ActionMenu>) : menus.delete(file.id))"
           :label="`Actions for ${name(file)}`"
           :items="actions"
           @select="(id) => emit('action', file.id, id as FileAction)"

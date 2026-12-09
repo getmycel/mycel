@@ -31,6 +31,9 @@ Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a
   that carries the page, its files and every package it uses, so it compiles offline.
 - **Desktop:** open and save `.typ` and `.mycel` files, which reload when they change on disk;
   system fonts; native menus.
+- **Themes.** Mycel Light and Dark plus the four Catppuccin flavours, chosen in Settings
+  (Ctrl/⌘+,) or following the system. A theme is one JSON file in [`themes/`](themes/README.md),
+  and every colour drawn as text is checked for 4.5:1 contrast.
 - **Works offline.** Pages live in IndexedDB (browser) or SQLite (desktop) as Yjs documents, so
   sync can attach to the same data later.
 
@@ -40,17 +43,21 @@ Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a
     <td><img src="docs/images/split-dark.png" alt="Dark mode"></td>
   </tr>
   <tr>
+    <td><img src="docs/images/split-catppuccin.png" alt="The Catppuccin Mocha theme"></td>
+    <td align="center" rowspan="2"><img src="docs/images/mobile.png" alt="The phone layout" width="260"></td>
+  </tr>
+  <tr>
     <td><img src="docs/images/gallery.png" alt="Starting a page from a Typst Universe template"></td>
-    <td align="center"><img src="docs/images/mobile.png" alt="The phone layout" width="260"></td>
   </tr>
 </table>
 
 ## Building
 
 You need Rust (stable), [Bun](https://bun.sh), the `wasm32-unknown-unknown` target and
-`wasm-bindgen-cli` matching the version in `Cargo.lock`.
+`wasm-bindgen-cli` matching the version in `core/Cargo.lock`.
 
 ```sh
+git submodule update --init           # the libraries, in core/
 bun install
 cargo fetch
 bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font store
@@ -65,6 +72,13 @@ cargo tauri build                     # AppImage, deb and rpm in target/release/
 ```
 
 macOS and Windows bundles are built by `.github/workflows/desktop-release.yml`.
+
+**Linux AppImage on NVIDIA:** the AppImage bundles its own WebKitGTK (from Ubuntu 24.04).
+On the NVIDIA driver, that WebKit's DMA-BUF renderer used gigabytes of memory and VRAM
+while a window or split was resized. So the AppImage turns that renderer off on NVIDIA
+(`WEBKIT_DISABLE_DMABUF_RENDERER=1`), which also turns off WebKit's GPU compositing there.
+To keep DMA-BUF on, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=0`. The deb and rpm
+packages use the system's WebKitGTK and aren't affected.
 
 Website (Cloudflare Workers with static assets, deployed with Wrangler):
 
@@ -84,13 +98,19 @@ bun run dev & bun run smoke           # headless end-to-end test
 
 ## Layout
 
+The libraries are in their own repository,
+[mycel-core](https://github.com/getmycel/mycel-core), included here as the `core/` submodule.
+Clone with `git clone --recurse-submodules` (or run `git submodule update --init`).
+
 | Path | What |
 |---|---|
-| `crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
-| `crates/typst-world` | The Typst `World`, package store, fonts, the `@mycel/sdk` package and the compile engine |
-| `crates/engine-wasm`, `packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
-| `packages/editor` | The Tiptap editor schema and node views |
-| `packages/store` | Pages as Yjs documents |
+| `core/crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
+| `core/crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
+| `core/crates/convert` | `.docx` and Markdown import |
+| `core/sdk`, `core/plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
+| `core/crates/engine-wasm`, `core/packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
+| `core/packages/editor` | The Tiptap editor schema and node views |
+| `core/packages/store` | Pages as Yjs documents |
 | `apps/web` | The Vue 3 app |
 | `apps/desktop-mobile` | The Tauri 2 shell for desktop and Android |
 | `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
@@ -103,8 +123,8 @@ Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 - **The app** (`apps/web`, `apps/desktop-mobile`, and the server to come):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
-- **The libraries** (`crates/doc-model`, `crates/typst-world`, `crates/engine-wasm`,
-  `packages/editor`, `packages/engine`, `packages/store`), the `@mycel/sdk` Typst package, the
+- **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and
+  packages under `core/`), the `@mycel/sdk` Typst package, the
   built-in plugins, and the Typst files compiled with your documents (`default-template.typ`,
   `preview-checkboxes.typ`): [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 

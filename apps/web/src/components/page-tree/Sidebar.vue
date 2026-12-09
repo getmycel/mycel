@@ -9,6 +9,7 @@
  * the spot (before or after a row, or inside it), Escape cancels, and the
  * list scrolls near its edges.
  */
+import { workspaceKey } from "../../workspace-choice";
 import type { PageMeta } from "@mycel/store";
 import {
   computed,
@@ -21,22 +22,58 @@ import {
 } from "vue";
 import { canPickFolders, pickFiles } from "../../utils/pickFiles";
 import { IMPORT_ACCEPT, type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
 import TreeNode from "./TreeNode.vue";
 
-const appVersion = __APP_VERSION__;
-const appBuild = __APP_BUILD__;
+// A right-click on a Starred or Recent row. These pages are also in the tree
+// below, where the full "⋯" menu is; here they get the quick actions.
+const shortcutMenu = useTemplateRef<InstanceType<typeof ActionMenu>>("shortcutMenu");
+const shortcutFor = ref<PageMeta>();
+const shortcutItems = computed<MenuItem[]>(() => {
+  const page = shortcutFor.value;
+  if (!page) return [];
+  return [
+    { id: "open", label: "Open" },
+    ...(page.kind === "folder" ? [] : [{ id: "side", label: "Open to the side" }]),
+    { id: "star", label: page.starred ? "Remove from starred" : "Add to starred" },
+  ];
+});
+function onShortcutContextMenu(event: MouseEvent, page: PageMeta) {
+  event.preventDefault();
+  shortcutFor.value = page;
+  whenReleased(event, () => shortcutMenu.value?.openAt(menuPoint(event)));
+}
+function onShortcut(id: string) {
+  const page = shortcutFor.value;
+  if (!page) return;
+  if (id === "open") emit("open", page.id);
+  else if (id === "side") emit("openToSide", page.id);
+  else if (id === "star") emit("star", page.id, !page.starred);
+}
 
 const importItems: MenuItem[] = [
-  { id: "files", label: "Typst file, .zip or files…" },
+  { id: "typst", label: "Typst document, .mycel or .zip…" },
+  { id: "word", label: "Word document (.docx)…" },
+  { id: "markdown", label: "Markdown…" },
   ...(canPickFolders() ? [{ id: "folder", label: "Folder…" }] : []),
 ];
 
-/** The chooser opens within the menu click (browsers require a user action). */
+/**
+ * The chooser opens within the menu click (browsers require a user action),
+ * offering only the kind picked. A Word document comes alone; Typst and
+ * Markdown may bring the files they use.
+ */
 async function onImport(kind: string) {
-  const files = await pickFiles(kind === "folder" ? { directory: true } : { accept: IMPORT_ACCEPT, multiple: true });
+  const files = await pickFiles(
+    kind === "folder"
+      ? { directory: true }
+      : kind === "word"
+        ? { accept: IMPORT_ACCEPT.word }
+        : { accept: kind === "markdown" ? IMPORT_ACCEPT.markdown : IMPORT_ACCEPT.typst, multiple: true },
+  );
   if (files.length) emit("import", entriesFromFiles(files));
 }
 
@@ -61,7 +98,7 @@ const emit = defineEmits<{
   move: [id: string, parentId: string | null, beforeId: string | undefined];
 }>();
 
-const EXPANDED = "mycel:expanded";
+const EXPANDED = workspaceKey("mycel:expanded");
 function loadExpanded(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(EXPANDED) ?? "[]"));
@@ -111,9 +148,12 @@ const starred = computed(() =>
     .filter((p) => p.starred)
     .sort((a, b) => a.title.localeCompare(b.title)),
 );
-const recent = computed(() =>
-  props.pages.filter((p) => p.kind === "page").slice(0, 5),
-);
+/** Shown once the tree is too long to scan; below that it only repeats Pages. */
+const RECENT_FROM = 8;
+const recent = computed(() => {
+  const pages = props.pages.filter((p) => p.kind === "page");
+  return pages.length > RECENT_FROM ? pages.slice(0, 5) : [];
+});
 
 // ---- Moving ----------------------------------------------------------------
 
@@ -444,6 +484,9 @@ provide(PageTreeKey, {
     </ActionMenu>
   </div>
 
+  <!-- One menu for the Starred and Recent rows (right-click). -->
+  <ActionMenu ref="shortcutMenu" no-trigger :label="`Actions for ${shortcutFor?.title || 'Untitled'}`" :items="shortcutItems" @select="onShortcut" />
+
   <section
     v-if="starred.length"
     class="side-section flex flex-col gap-px"
@@ -456,7 +499,7 @@ provide(PageTreeKey, {
       Starred
     </h2>
     <ul class="flat-list m-0 list-none p-0">
-      <li v-for="p in starred" :key="p.id">
+      <li v-for="p in starred" :key="p.id" @contextmenu="onShortcutContextMenu($event, p)">
         <button
           type="button"
           class="tree-link flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start"
@@ -470,7 +513,7 @@ provide(PageTreeKey, {
   </section>
 
   <section
-    v-if="recent.length > 1"
+    v-if="recent.length"
     class="side-section flex flex-col gap-px"
     aria-labelledby="recent-heading"
   >
@@ -481,7 +524,7 @@ provide(PageTreeKey, {
       Recent
     </h2>
     <ul class="flat-list m-0 list-none p-0">
-      <li v-for="p in recent" :key="p.id">
+      <li v-for="p in recent" :key="p.id" @contextmenu="onShortcutContextMenu($event, p)">
         <button
           type="button"
           class="tree-link recent-link flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start"
@@ -519,19 +562,5 @@ provide(PageTreeKey, {
         :level="0"
       />
     </ul>
-  </section>
-  <section
-    class="side-section flex-1 flex-col gap-px"
-    aria-labelledby="pages-heading"
-  ></section>
-  <section
-    class="side-section flex flex-col gap-px"
-    aria-labelledby="pages-heading"
-  >
-    <h2
-      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
-    >
-      Mycel v{{ appVersion }} ({{ appBuild }})
-    </h2>
   </section>
 </template>

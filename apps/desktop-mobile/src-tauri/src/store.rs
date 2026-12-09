@@ -326,6 +326,20 @@ impl Store {
             .optional()?)
     }
 
+    /// Point page `page_id`'s link at `path`, the same file after a rename.
+    /// What is known about it and its other files stays: the bytes didn't
+    /// change, and the other files are relative to the same folder.
+    ///
+    /// # Errors
+    /// On database errors.
+    pub fn move_link(&self, page_id: &str, path: &str) -> Result<(), StoreError> {
+        self.conn().execute(
+            "UPDATE links SET path = ?2 WHERE page_id = ?1",
+            params![page_id, path],
+        )?;
+        Ok(())
+    }
+
     /// Forget page `page_id`'s file link (the file itself is left alone).
     ///
     /// # Errors

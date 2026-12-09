@@ -1,11 +1,13 @@
 <script setup lang="ts">
-/** Generated preview pages, diagnostics, zoom and the mapping between clicks and points. */
+/**
+ * Generated preview pages, diagnostics, zoom (its controls are in the pane's
+ * preview strip) and the mapping between clicks and points.
+ */
 import type { LocatedDiagnostic, PagePoint } from "@mycel/engine";
-import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from "vue";
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
 import type { PreviewPage } from "../../composables/useEngineClient";
 import { PX_PER_PT, usePreviewZoom } from "../../composables/usePreviewZoom";
 import { useNearViewport } from "../../composables/useNearViewport";
-import ZoomBar from "../ui/ZoomBar.vue";
 
 const props = defineProps<{
   pages: readonly PreviewPage[];
@@ -40,6 +42,15 @@ const shown = computed(() => {
     return { ...page, id: `${page.key}:${n}`, size: pageSize(page.svg) };
   });
 });
+
+// A remembered zoom too wide for this pane fits it, once there's a page to measure.
+watch(
+  () => [shown.value[0]?.size.width, props.visible] as const,
+  ([width, visible]) => {
+    if (width && visible) zoom.fitRemembered(width);
+  },
+  { flush: "post", immediate: true },
+);
 
 /** Pages near the viewport get their SVG; the rest are empty boxes of the same size. */
 const near = useNearViewport(pane, ".page", shown);
@@ -131,7 +142,21 @@ function markerStyle(size: { width: number; height: number }) {
   return { left: `${(m.x / size.width) * 100}%`, top: `${(m.y / size.height) * 100}%` };
 }
 
-defineExpose({ scrollToPosition, showPoint });
+/**
+ * Scroll so `point` sits `offset` pixels below the pane's top: the editor's
+ * scroll position carried over (`usePreviewJump`'s scroll follow).
+ */
+function alignPoint(point: PagePoint, offset: number, behavior: ScrollBehavior) {
+  const el = pane.value;
+  const target = scrollPoint(point.page, point.x, point.y);
+  if (!el || !target) return;
+  const top = Math.max(0, target.top - offset);
+  // Small differences stay put, so the preview doesn't twitch while the editor settles.
+  if (Math.abs(top - el.scrollTop) < 4) return;
+  el.scrollTo({ top, behavior });
+}
+
+defineExpose({ scrollToPosition, showPoint, alignPoint, zoom });
 </script>
 
 <template>
@@ -144,26 +169,35 @@ defineExpose({ scrollToPosition, showPoint });
     aria-label="Preview"
     @click="onPreviewClick"
   >
-    <ZoomBar v-if="props.pages.length" :zoom="zoom" label="Preview zoom" />
-    <ul v-if="props.errors.length" class="diagnostics self-stretch text-danger">
-      <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
-        {{ d.message }}
-        <button
-          v-if="path"
-          type="button"
-          class="ms-1 cursor-pointer rounded border border-current bg-transparent px-1.5 text-xs text-inherit focus-visible:outline-2 focus-visible:outline-accent"
-          @click.stop="emit('reveal', path)"
-        >
-          Show in editor
-        </button>
-        <small v-else-if="d.file">({{ d.file }})</small>
-      </li>
-    </ul>
+    <!-- Pinned, so a failed compile stays in sight while scrolling. -->
+    <div v-if="props.errors.length" class="pointer-events-none sticky top-0 z-10 flex flex-col gap-2 self-stretch">
+      <div
+        v-if="props.errors.length"
+        class="preview-errors pointer-events-auto max-h-[40vh] overflow-auto rounded-md border border-danger bg-surface px-3 py-2 text-sm text-danger shadow-sm"
+        @click.stop
+      >
+        <p v-if="props.pages.length" class="m-0 font-medium">Showing the last version that compiled</p>
+        <ul class="diagnostics m-0 list-none p-0">
+          <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
+            {{ d.message }}
+            <button
+              v-if="path"
+              type="button"
+              class="ms-1 cursor-pointer rounded border border-current bg-transparent px-1.5 text-xs text-inherit focus-visible:outline-2 focus-visible:outline-accent"
+              @click="emit('reveal', path)"
+            >
+              Show in editor
+            </button>
+            <small v-else-if="d.file">({{ d.file }})</small>
+          </li>
+        </ul>
+      </div>
+    </div>
     <div
       v-for="(page, i) in shown"
       :key="page.id"
       :data-index="i"
-      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full after:pointer-events-none after:absolute after:inset-0 after:bg-[rgb(0_0_0_/_var(--preview-dim,0))] after:content-['']"
       :class="zoom.zoom.value === null ? 'w-full max-w-[720px]' : ''"
       :style="pageStyle(page.size)"
     >
