@@ -122,3 +122,16 @@ test("pasted Typst source becomes blocks; Ctrl+Shift+V pastes it as text", async
   await app.keyboard.press("mod+shift+v")
   await app.waitUntil(() => source(app).includes("some \\*plain\\* text"))
 })
+
+test("a typed call closes the menu and becomes a block when the caret leaves; one undo gives the text back", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n#line(length: 30%)")
+  await app.waitUntil(() => source(app).includes("#line(length: 30%)"))
+  expect(app.count("id:slash-menu")).toBe(0)
+  // Still text while the caret is in it.
+  expect(source(app)).toContain("\\#line")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => /\n#line\(length: 30%\)\n/.test(source(app)))
+  await app.keyboard.press("mod+z")
+  await app.waitUntil(() => source(app).includes("\\#line(length: 30%)"))
+})

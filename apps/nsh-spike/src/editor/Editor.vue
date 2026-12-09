@@ -27,6 +27,7 @@ import LinkBubble from "./LinkBubble.vue"
 import { createSlashMenu, editorTick } from "./menus"
 import { createTypstPaste } from "./paste"
 import { mycelExtensions } from "./schema"
+import { watchTypedCode } from "./typedCode"
 import { watchTypedRules } from "./typing"
 
 /** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
@@ -92,6 +93,7 @@ const EMPTY_LINE_HINT = "Type / for blocks, # for Typst functions"
 const blocks = () => JSON.stringify(editor.getJSON())
 onDocChange(editor, (json) => emit("change", json))
 watchTypedRules(editor)
+watchTypedCode(editor)
 // After setup, once whoever made this listens.
 queueMicrotask(() => {
   emit("session", editor)
