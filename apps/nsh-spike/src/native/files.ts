@@ -3,12 +3,14 @@
 // other formats, and opening files the system hands the app.
 //
 // Files are keyed by their absolute path, which Rust only accepts for files it
-// opened (the UI never names a path of its own). This replaces main's
-// page-linked model (`link_*`, keyed by page id): an open file isn't a page of
-// the workspace here; `copyIntoWorkspace` makes one from it.
+// opened (the UI never names a path of its own). As in main (`link_*`), an
+// opened file can also be a workspace page linked to its path (`linkOpened`,
+// `linkOf`, `pageOfPath`, `openedPages`); `copyIntoWorkspace` makes an
+// unlinked page from it.
 import { Application } from "nsh/desktop"
-import { Files, type Opened, type Recent } from "mycel-native"
+import { Files, Pages, type Opened, type Recent } from "mycel-native"
 import type { EngineId } from "./engine"
+import { toPageMeta, type PageMeta } from "./workspace"
 import { notNative } from "./not-native"
 
 export type { Opened, Recent }
@@ -108,7 +110,7 @@ export function saveFileAs(source: string, title: string, from: string | null, e
 
 /** Asks where to save `data` (an export), suggesting `name`; resolves the path, or `null` when cancelled. */
 export function saveBytesDialog(name: string, data: Uint8Array): Promise<string | null> {
-  return notNative("files.saveBytesDialog")
+  return Files.saveBytes(name, data)
 }
 
 // ---------------------------------------------------------------------------
@@ -165,9 +167,65 @@ export function closeFile(path: string): Promise<void> {
   return notNative("files.closeFile")
 }
 
+/**
+ * Makes (or finds) the workspace page linked to opened file `path`: its
+ * content is the file's, it is listed under "Open files" (`PageMeta.file` is
+ * `path`), and it stays out of the tree. Resolves the page's id. Closing the
+ * file is `closeFile` and then `deletePage`.
+ */
+export function linkPage(path: string): Promise<string> {
+  return notNative("files.linkPage")
+}
+
 /** Makes a workspace page from opened file `path` (its text and files copied); resolves the page's id. */
 export function copyIntoWorkspace(path: string): Promise<string> {
   return notNative("files.copyIntoWorkspace")
+}
+
+// ---------------------------------------------------------------------------
+// Opened files as workspace pages
+// ---------------------------------------------------------------------------
+// As in main (`link_*`), an opened file can be a workspace page linked to its
+// path: the page holds the document, the link remembers the file and the
+// source last read or written, and the page leaves the tree for "Open files".
+
+/** A page's link to the file it was opened from. */
+export interface FileLink {
+  /** The file's absolute path. */
+  path: string
+  /** The page's Typst source when Mycel last read or wrote the file: the page has unsaved changes while its source differs. */
+  saved: string
+}
+
+/** The page an opened file is linked to. */
+export interface LinkedPage {
+  pageId: string
+  /** The file changed on disk since Mycel last read or wrote it. */
+  changed: boolean
+}
+
+/**
+ * Links page `pageId` to opened file `path`, with `saved` its source as read
+ * or written. A page linked elsewhere leaves its old path; a path linked to
+ * another page moves to this one.
+ */
+export async function linkOpened(pageId: string, path: string, saved: string): Promise<void> {
+  Pages.linkOpened(pageId, path, saved)
+}
+
+/** The file page `pageId` is linked to, or `null`. */
+export async function linkOf(pageId: string): Promise<FileLink | null> {
+  return Pages.linkOf(pageId) ?? null
+}
+
+/** The page opened file `path` is linked to, or `null`. */
+export async function pageOfPath(path: string): Promise<LinkedPage | null> {
+  return Pages.pageOfPath(path) ?? null
+}
+
+/** The pages linked to files: the "Open files" list, outside the page tree. */
+export async function openedPages(): Promise<PageMeta[]> {
+  return Pages.openedPages().map(toPageMeta)
 }
 
 // ---------------------------------------------------------------------------
@@ -196,4 +254,14 @@ export function importDialog(): Promise<ConvertedDocument | null> {
  */
 export function convertDocument(name: string, bytes: Uint8Array, present?: readonly string[]): Promise<ConvertedDocument> {
   return notNative("files.convertDocument")
+}
+
+/**
+ * The page as a `.mycel` file's bytes (a zip of `main.typ`, the page's files,
+ * the packages engine `engineId`'s last compile used, `mycel.json` and the
+ * thumbnail), for Export (the dialog then asks where to save it). `from` is
+ * the opened file whose files go along, `null` for a workspace page.
+ */
+export function exportBundle(source: string, title: string, from: string | null, engineId: EngineId): Promise<Uint8Array> {
+  return notNative("files.exportBundle")
 }

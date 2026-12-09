@@ -8,7 +8,7 @@ import { computed } from "vue"
 import Icon from "./Icon.vue"
 import { menuRows } from "./menu"
 import { POPUP_MOTION } from "./motion"
-import { MENU_ITEM, MENU_LABEL, MENU_SEPARATOR, MENU_SHORTCUT, POPUP } from "./styles"
+import { MENU_HEADING, MENU_ITEM, MENU_LABEL, MENU_SEPARATOR, MENU_SHORTCUT, POPUP } from "./styles"
 import type { MenuEntry } from "./types"
 
 const props = defineProps<{ items: readonly MenuEntry[]; disabled?: boolean }>()
@@ -34,6 +34,7 @@ const popup = `${POPUP} ${POPUP_MOTION.base}`
     </template>
     <template v-for="row in rows" :key="row.key">
       <MenuSeparator v-if="row.kind === 'separator'" :class="MENU_SEPARATOR" />
+      <Text v-else-if="row.kind === 'heading'" :class="MENU_HEADING">{{ row.label }}</Text>
       <MenuItem
         v-else
         :class="`group ${MENU_ITEM}`"

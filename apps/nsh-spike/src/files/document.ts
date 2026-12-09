@@ -14,7 +14,17 @@ export type Notice =
   | { kind: "missing" } // deleted or moved by another program
   | { kind: "error"; message: string }
 
-export function useDocument() {
+/** What the window does with a file the document opens. */
+export interface DocumentOptions {
+  /**
+   * Takes an opened file as a workspace page linked to it (the window shows that
+   * page): `true` when it did. Without it, or while Rust can't link pages yet, the
+   * document shows the file itself.
+   */
+  claim?(opened: Opened): Promise<boolean>
+}
+
+export function useDocument(options: DocumentOptions = {}) {
   /** The opened file's path; `null` for the starter page. */
   const path = ref<string | null>(null)
   const title = ref("Untitled")
@@ -32,6 +42,10 @@ export function useDocument() {
 
   /** Shows `opened` in the editor and preview, watching its file. */
   async function show(opened: Opened) {
+    if (await options.claim?.(opened)) {
+      recent.value = Files.recent()
+      return
+    }
     // The preview's engine gets the files before the page that refers to them.
     await Files.load(ENGINE, opened.path, opened.source)
     stopWatching?.()

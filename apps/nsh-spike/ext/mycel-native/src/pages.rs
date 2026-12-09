@@ -30,6 +30,14 @@ fn drawn() -> &'static Mutex<HashMap<u32, Drawn>> {
     DRAWN.get_or_init(Default::default)
 }
 
+/// Lets go of what engine `engine_id`'s pages were drawn as (it closed).
+pub(crate) fn forget(engine_id: u32) {
+    drawn()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&engine_id);
+}
+
 /// The pages of `document` (with their `keys`) as PNG `data:` URIs, each
 /// `width` pixels wide, drawing only those engine `engine_id` didn't draw at
 /// that width already.

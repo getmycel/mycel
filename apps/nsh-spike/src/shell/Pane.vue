@@ -12,6 +12,7 @@ import { ResizablePanel, ResizablePanelGroup } from "nsh/base"
 import { computed } from "vue"
 import Strip from "../ui/Strip.vue"
 import { focusPane, layout, paneContext, setEditorWidth, type PaneContext, type PaneKey } from "./layout"
+import { reportEditorSide } from "./sizes"
 
 const props = defineProps<{
   paneKey: PaneKey
@@ -45,7 +46,7 @@ const frame = computed(
       @resize="(e) => e.sizes.length === 2 && setEditorWidth(props.paneKey, e.sizes[0] ?? 0)"
     >
       <ResizablePanel :visible="showsEditor" :size="editorWidth" :minSize="240">
-        <View :testID="`pane:${props.paneKey}:editor`" class="flex-1">
+        <View :testID="`pane:${props.paneKey}:editor`" class="flex-1" @layout="(e) => reportEditorSide(props.paneKey, e.bounds.size.width)">
           <Strip label="Editor">
             <slot name="editorStrip" :pane="pane" />
             <template #end><slot name="editorStripEnd" :pane="pane" /></template>
