@@ -65,6 +65,20 @@ test("Typst source is the page's text as it is", async () => {
   expect(text(saved[0]!.bytes)).toBe("= Thesis\n\nHello world.")
 })
 
+test("a page with files exports its Typst as a .zip of <name>/main.typ and the files, and the toast says so", async () => {
+  const { app, saved } = await fixture()
+  await app.press("id:export-zip")
+  await app.waitFor("Exported Typst source with its files (.zip)")
+  expect(saved.length).toBe(1)
+  expect(saved[0]!.name).toBe("Thesis.zip")
+  expect(text(saved[0]!.bytes.slice(0, 2))).toBe("PK")
+  const all = text(saved[0]!.bytes)
+  for (const path of ["Thesis/main.typ", "Thesis/refs.bib", "Thesis/img/pic.png"]) expect(all).toContain(path)
+  // The document is the page's own, never a file named main.typ.
+  expect(all).toContain("= Thesis\n\nHello world.")
+  expect(all).not.toContain("not the document")
+})
+
 test("a .mycel file is a zip holding main.typ and mycel.json", async () => {
   const { app, saved } = await fixture()
   await exportFromDialog(app, "export-mycel")

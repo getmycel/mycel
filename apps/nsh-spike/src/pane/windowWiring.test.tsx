@@ -52,3 +52,24 @@ test("the rail adds files to the page it shows and lists them, and deleting one 
   await app.waitUntil(() => !app.shows("id:file:refs.bib"))
   expect(app.shows("id:file:extra.bib")).toBe(true)
 })
+
+// Bytes can't cross from the test's page store to the app (a Uint8Array arrives as a plain object), so the
+// .zip of a page with files is tested on its own (`dialogs/exports.test.tsx`); here the window's hook is
+// asked about a page with none, and the export stays a plain .typ.
+test("exporting a page without files as Typst source writes the .typ as it is", async () => {
+  const workspace = fakeWorkspace([{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text." }])
+  const saved: { name: string; bytes: string }[] = []
+  const saveBytes = async (name: string, data: Uint8Array) => {
+    saved.push({ name, bytes: Array.from({ length: Object.keys(data as object).length }, (_, i) => String.fromCharCode((data as unknown as number[])[i]!)).join("") })
+    return "/tmp/saved"
+  }
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": { ...workspace.members, "Files.saveBytes": saveBytes } } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.waitFor("First page text.")
+  await app.keyboard.press("mod+p")
+  await app.type("label:Find a command or page", "export .typ")
+  await app.keyboard.press("enter")
+  await app.waitFor("Exported Typst source")
+  expect(saved).toEqual([{ name: "Notes.typ", bytes: "= Notes\n\nFirst page text." }])
+})

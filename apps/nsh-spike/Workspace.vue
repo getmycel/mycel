@@ -234,6 +234,8 @@ useExportTarget({
   source: () => (page.value ? pages.source.value : doc.source.value),
   from: () => (page.value ? null : doc.path.value),
   flush: () => pages.flush(),
+  // A page's files go with a .typ export, which is then a .zip; an opened file's own are beside it on disk.
+  files: async () => (page.value ? await pageFilesOf(page.value.id) : []),
 })
 // "New from template…" makes a page of the template's starter and shows it; a failure is told by the dialog that asked.
 useTemplateSink(async (starter, spec) => {
