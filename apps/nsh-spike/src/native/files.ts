@@ -1,0 +1,199 @@
+// Files on disk: `.typ` and `.mycel` documents opened with the system dialog
+// or from the recent list, saving, outside changes, export dialogs, importing
+// other formats, and opening files the system hands the app.
+//
+// Files are keyed by their absolute path, which Rust only accepts for files it
+// opened (the UI never names a path of its own). This replaces main's
+// page-linked model (`link_*`, keyed by page id): an open file isn't a page of
+// the workspace here; `copyIntoWorkspace` makes one from it.
+import { Application } from "nsh/desktop"
+import { Files, type Opened, type Recent } from "mycel-native"
+import type { EngineId } from "./engine"
+import { notNative } from "./not-native"
+
+export type { Opened, Recent }
+
+/** How an opened file compares with what Mycel last read or wrote. */
+export type DiskState = "same" | "changed" | "missing"
+
+/** A save: `"changed"` when the file changed on disk since Mycel last read or wrote it, and nothing was written. */
+export type SaveOutcome = "saved" | "changed"
+
+/** A document converted from another format (`.docx`, Markdown). */
+export interface ConvertedDocument {
+  /** The page's Typst source. */
+  source: string
+  /** The document's own title (`.docx` properties, Markdown front matter). */
+  title?: string
+  /** Files the document carries, relative to it (a `.docx`'s `media/image1.png`). */
+  files: { path: string; data: Uint8Array }[]
+  /** Files next to the document that it refers to, relative to it. */
+  references: string[]
+  /** What wasn't converted, for the user (`2 footnotes left out`). */
+  notes: string[]
+}
+
+/** Extensions `convertDocument` reads, lowercase. */
+export const CONVERT_EXTENSIONS = [".docx", ".md", ".markdown"] as const
+
+function diskState(value: string): DiskState {
+  if (value === "same" || value === "changed" || value === "missing") return value
+  throw new TypeError(`unknown file state ${JSON.stringify(value)}`)
+}
+
+function saveOutcome(value: string): SaveOutcome {
+  if (value === "saved" || value === "changed") return value
+  throw new TypeError(`unknown save outcome ${JSON.stringify(value)}`)
+}
+
+// ---------------------------------------------------------------------------
+// Opening
+// ---------------------------------------------------------------------------
+
+/** Asks for a `.typ` or `.mycel` file with the system's dialog and opens it; `null` when cancelled. */
+export function openDialog(): Promise<Opened | null> {
+  return Files.openDialog()
+}
+
+/** Opens file `path` of the recent list. */
+export async function openRecent(path: string): Promise<Opened> {
+  return Files.openRecent(path)
+}
+
+/** Opens file `path` the system handed the app (command line, file manager); it joins the recent list. */
+export function openPath(path: string): Promise<Opened> {
+  return notNative("files.openPath")
+}
+
+/**
+ * Calls `listener` with the absolute paths of files the system opens the app
+ * with (`nsh.json` `fileTypes`), those that launched it included; then
+ * `openPath` each. Returns a function that stops listening.
+ */
+export function onOpenFiles(listener: (paths: string[]) => void): () => void {
+  return Application.on("openFiles", (files) => listener([...files.paths]))
+}
+
+/** The recent list, most recent first. */
+export async function recentFiles(): Promise<Recent[]> {
+  return Files.recent()
+}
+
+/** Empties the recent list. */
+export async function clearRecent(): Promise<void> {
+  Files.clearRecent()
+}
+
+// ---------------------------------------------------------------------------
+// Saving
+// ---------------------------------------------------------------------------
+
+/**
+ * Saves `source` to opened file `path` unless it changed on disk (`force`
+ * overwrites it). A `.mycel` file is written with its files, the packages
+ * engine `engineId`'s last compile used and a thumbnail.
+ */
+export async function saveFile(path: string, source: string, force: boolean, engineId: EngineId): Promise<SaveOutcome> {
+  return saveOutcome(await Files.save(path, source, force, engineId))
+}
+
+/**
+ * Asks where to save `source` (titled `title`), saves it there and opens that
+ * file; `null` when cancelled. The name's extension picks the format; `from`
+ * is the opened file whose files go along.
+ */
+export function saveFileAs(source: string, title: string, from: string | null, engineId: EngineId): Promise<Opened | null> {
+  return Files.saveAs(source, title, from, engineId)
+}
+
+/** Asks where to save `data` (an export), suggesting `name`; resolves the path, or `null` when cancelled. */
+export function saveBytesDialog(name: string, data: Uint8Array): Promise<string | null> {
+  return notNative("files.saveBytesDialog")
+}
+
+// ---------------------------------------------------------------------------
+// Outside changes
+// ---------------------------------------------------------------------------
+
+/** How opened file `path` compares with what Mycel last read or wrote. */
+export async function checkFile(path: string): Promise<DiskState> {
+  return diskState(Files.check(path))
+}
+
+/** Opened file `path` read again, as it is on disk now. */
+export async function reloadFile(path: string): Promise<Opened> {
+  return Files.reload(path)
+}
+
+/**
+ * Calls `listener` with `"changed"` or `"missing"` whenever opened file `path`
+ * differs from what Mycel last read or wrote, until the returned function is
+ * called.
+ */
+export function watchFile(path: string, listener: (state: Exclude<DiskState, "same">) => void): () => void {
+  return Files.on("change", path, (value) => {
+    const state = diskState(value)
+    if (state !== "same") listener(state)
+  })
+}
+
+/**
+ * Gives engine `engineId` the files of opened file `path` that `source` (its
+ * text in the editor) refers to, each at `/` + its path; resolves the files
+ * given.
+ */
+export function loadFiles(engineId: EngineId, path: string, source: string): Promise<string[]> {
+  return Files.load(engineId, path, source)
+}
+
+// ---------------------------------------------------------------------------
+// An opened file's place on disk
+// ---------------------------------------------------------------------------
+
+/** Shows opened file `path` in the system's file manager. */
+export function revealInFolder(path: string): Promise<void> {
+  return notNative("files.revealInFolder")
+}
+
+/** Renames opened file `path` to `name` (same folder and extension, never over a file); resolves the new path. */
+export function renameFile(path: string, name: string): Promise<string> {
+  return notNative("files.renameFile")
+}
+
+/** Stops tracking opened file `path` (its watcher and engine files go; the file stays). */
+export function closeFile(path: string): Promise<void> {
+  return notNative("files.closeFile")
+}
+
+/** Makes a workspace page from opened file `path` (its text and files copied); resolves the page's id. */
+export function copyIntoWorkspace(path: string): Promise<string> {
+  return notNative("files.copyIntoWorkspace")
+}
+
+// ---------------------------------------------------------------------------
+// Importing other formats
+// ---------------------------------------------------------------------------
+
+/** Whether `name`'s extension is a format `convertDocument` reads. */
+export function canConvert(name: string): boolean {
+  const lower = name.toLowerCase()
+  return CONVERT_EXTENSIONS.some((ext) => lower.endsWith(ext))
+}
+
+/**
+ * Asks for a `.docx`, Markdown or `.typ` file with the system's dialog and
+ * converts it (a `.typ` is read as it is), with the files it refers to that
+ * are next to it; `null` when cancelled. Nothing is linked: it is a copy.
+ */
+export function importDialog(): Promise<ConvertedDocument | null> {
+  return notNative("files.importDialog")
+}
+
+/**
+ * Converts document `name` (`bytes`, a dropped file) into Typst; `present`
+ * are the files next to it the caller has, so `references` lists only others.
+ * Rejects for an unknown format or a broken file, with a message for people.
+ */
+export function convertDocument(name: string, bytes: Uint8Array, present?: readonly string[]): Promise<ConvertedDocument> {
+  return notNative("files.convertDocument")
+}
