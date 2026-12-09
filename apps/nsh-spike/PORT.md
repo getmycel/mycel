@@ -10,7 +10,7 @@ The NSH app keeps Mycel's Rust and rewrites its UI:
   (`src/editor/schema.ts`), mirroring `packages/editor`. Mycel's document JSON goes in and out unchanged.
 
 Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue dev App.tsx`, `nsh-vue check`,
-`nsh-vue test`. It needs nsh-vue from `main` (newer than 0.1.2): `cargo install --git https://github.com/Snoozyman/nsh-vue nsh-vue`.
+`nsh-vue test`. It needs nsh-vue 0.1.3 or later: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.3 nsh-vue`.
 
 ## Done
 
