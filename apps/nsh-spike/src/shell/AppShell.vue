@@ -14,8 +14,9 @@
 import { View } from "nsh"
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base"
 import { computed } from "vue"
-import { startCommands, useCommand } from "./commands"
+import { isEnabled, run, startCommands, useCommand } from "./commands"
 import {
+  focusPane,
   layout,
   setFirstPaneWidth,
   setSidebarWidth,
@@ -23,7 +24,6 @@ import {
   setViewMode,
   startLayout,
   toggleSidebar,
-  toggleSplit,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   type PaneContext,
@@ -56,7 +56,18 @@ useCommand("view-edit", () => setViewMode("edit"), undefined, () => layout.value
 useCommand("view-split", () => setViewMode("split"), undefined, () => layout.value.panes[layout.value.focused].mode === "split")
 useCommand("view-preview", () => setViewMode("preview"), undefined, () => layout.value.panes[layout.value.focused].mode === "preview")
 useCommand("toggle-sidebar", toggleSidebar, undefined, () => layout.value.sidebarOpen)
-useCommand("toggle-split", toggleSplit, undefined, () => layout.value.split)
+// With two panes the split command moves the focus to the other one (closing a pane is its own
+// Close); with one it opens the second, showing the page there when there is one.
+useCommand(
+  "toggle-split",
+  () => {
+    if (layout.value.split) focusPane(layout.value.focused === "a" ? "b" : "a")
+    else if (isEnabled("open-to-side")) run("open-to-side")
+    else setSplit(true)
+  },
+  undefined,
+  () => layout.value.split,
+)
 // Until the pages lane opens the page itself in the second pane: shows that pane.
 useCommand("open-to-side", () => setSplit(true), () => !layout.value.split)
 

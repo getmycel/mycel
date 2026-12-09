@@ -36,7 +36,7 @@ import PaneBar from "./src/pane/PaneBar.vue"
 import PaneRail from "./src/pane/PaneRail.vue"
 import { usePaneCommands } from "./src/pane/paneCommands"
 import { loadPageFiles, type PageFileEntry } from "./src/pane/pageFiles"
-import { openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
+import { closePane, openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
 import { layout } from "./src/shell/layout"
 import { startPanePrefs } from "./src/pane/prefs"
 import { relayEdit } from "./src/pane/sync"
@@ -317,7 +317,7 @@ const sourceB = sourceModeOf("b")
           description="Open a page to the side from its row's menu or the Page menu."
         >
           <template #actions>
-            <Button label="Close this pane" variant="outline" size="sm" @press="() => run('toggle-split')" />
+            <Button label="Close this pane" variant="outline" size="sm" @press="() => closePane('b')" />
           </template>
         </EmptyState>
       </template>
