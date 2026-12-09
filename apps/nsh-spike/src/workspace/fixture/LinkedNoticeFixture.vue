@@ -8,7 +8,7 @@ import { ref, shallowRef } from "vue"
 import FileNotice from "../../files/FileNotice.vue"
 import type { PageMeta } from "../../native/workspace"
 import Button from "../../ui/Button.vue"
-import { useLinkedFiles, type LinkedIo } from "../linked"
+import { useLinkedFiles, type LinkedIo, type ProjectIo } from "../linked"
 
 const log = ref<string[]>([])
 const note = (line: string) => {
@@ -34,6 +34,7 @@ const meta: PageMeta = { id: "p1", kind: "page", parentId: null, order: 1, starr
 const store = {
   get: (id: string) => (id === meta.id ? meta : undefined),
   say: (text: string) => note(text),
+  refresh: async () => {},
 }
 
 let fire: ((state: "changed" | "missing") => void) | undefined
@@ -59,7 +60,20 @@ const io: LinkedIo = {
   },
 }
 
-const linked = useLinkedFiles(pages, store, io)
+// The page's one other file, `refs.bib`, changed on disk too: the user is asked, and agrees.
+const projectIo: ProjectIo = {
+  pageFiles: async () => [{ path: "refs.bib", data: new Uint8Array([64]) }],
+  saveProjectFile: async (_path: string, rel: string, _data: Uint8Array, force = false) => {
+    note(force ? `wrote ${rel} over its change` : `${rel} changed on disk`)
+    return force ? "saved" : "changed"
+  },
+  confirmOverwrite: async (names: readonly string[]) => {
+    note(`asked about ${names.join(", ")}`)
+    return true
+  },
+}
+
+const linked = useLinkedFiles(pages, store, io, projectIo)
 const changeOutside = () => {
   differs = true
   fire?.("changed")

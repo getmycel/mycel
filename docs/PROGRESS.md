@@ -6,6 +6,20 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### NSH port, lane R: native Rust (2026-12-09, branch `port/nsh-native`, committed, not pushed)
+
+- **Done:** every facade stub in `apps/nsh-spike/src/native/` calls Rust (`ext/mycel-native`). This pass added
+  folder projects (`ext/project.rs`), import through `mycel-convert`, copy into workspace, Save As moving a page out
+  to a file, export to folder, Rename in the Open files menu, and engines dropping the old workspace's library fonts
+  on a switch, and lane B3's `engine.previewMain` (after merging `port/nsh`). A file beside a page is known (saved
+  over without asking) only once the page took it from disk or wrote it. Details in `src/native/NATIVE_TODO.md`
+  (signature changes, what is done) and the DEVLOG entry.
+- **Checked:** clippy clean, `nsh-vue check`, `nsh-vue test` (550 passed after the merge). Nothing was tried by hand
+  in the running app.
+- **Next:** try folder projects, import and Save As by hand; folder import and file drops (lane A's `planImport` /
+  `dropEntries` over `workspace.importPage`); the missing-files notice (`project.missingProjectFiles` is native);
+  the header's rename; `.zip` import.
+
 ### Repository split: libraries to `mycel-core` (2026-12-09, branch `chore/split-core` off `main`, committed, not pushed)
 
 - **Done:** the MIT/Apache libraries (`crates/{doc-model,convert,convert-wasm,typst-world,engine-wasm}`, `packages/*`, `sdk`, `plugins`, `examples`) are a new repository, `mycel-core`, extracted with their history (`git filter-repo`, 129 commits). They come back here as the `core/` submodule at the same paths under `core/`. Core is a Cargo workspace of its own (excluded here) and its packages are in this Bun workspace. Root scripts call core's. CI checks out the submodule and caches `core/target`. Core has its own CI, dependabot, `outside-prs.yml` (outside PRs are still closed), README, AGENTS.md and CONTRIBUTING.

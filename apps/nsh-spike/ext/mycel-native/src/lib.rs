@@ -22,6 +22,7 @@ mod package;
 mod links;
 mod pages;
 mod plugins;
+mod project;
 #[cfg(test)]
 mod parity;
 mod preview;
@@ -42,7 +43,8 @@ fn native(registry: &mut Registry) {
         .module::<files::Files>()
         .module::<workspace::Pages>()
         .module::<library::Library>()
-        .module::<workspaces::Workspaces>();
+        .module::<workspaces::Workspaces>()
+        .module::<project::Projects>();
 }
 
 /// The fonts installed on this machine, scanned once per run.
@@ -70,22 +72,51 @@ fn compile_details() -> &'static Mutex<HashMap<u32, CompileDetails>> {
     DETAILS.get_or_init(Default::default)
 }
 
+/// A new engine: the system's fonts and the open library's.
+fn new_engine() -> Engine {
+    let mut engine = Engine::new();
+    engine.world.add_font_files(system_fonts());
+    for font in library::engine_fonts() {
+        engine.world.add_font(font);
+    }
+    // The page `current-page()` gives, as the web app's engine host sets it.
+    engine
+        .world
+        .set_context("page.json", br#"{"title":"Mycel demo"}"#.to_vec());
+    // Pages are drawn as PNGs (`pages`): no SVG for a page that stayed.
+    engine.set_reuse_pages(true);
+    engine
+}
+
 /// Engine `id`, made on first use.
 fn engine(id: u32) -> Shared {
-    Arc::clone(lock(engines()).entry(id).or_insert_with(|| {
-        let mut engine = Engine::new();
-        engine.world.add_font_files(system_fonts());
-        for font in library::engine_fonts() {
-            engine.world.add_font(font);
-        }
-        // The page `current-page()` gives, as the web app's engine host sets it.
-        engine
-            .world
-            .set_context("page.json", br#"{"title":"Mycel demo"}"#.to_vec());
-        // Pages are drawn as PNGs (`pages`): no SVG for a page that stayed.
-        engine.set_reuse_pages(true);
-        Arc::new(Mutex::new(engine))
-    }))
+    Arc::clone(
+        lock(engines())
+            .entry(id)
+            .or_insert_with(|| Arc::new(Mutex::new(new_engine()))),
+    )
+}
+
+/// Starts every engine made so far afresh, keeping its id: the fonts of a
+/// workspace's library left behind go (Typst can't unload a font), with
+/// what the engine was given (its files, its page), which the next open and
+/// compile give again. Each waits for its engine's compile to end.
+fn renew_engines() {
+    let all: Vec<(u32, Shared)> = lock(engines())
+        .iter()
+        .map(|(id, engine)| (*id, Arc::clone(engine)))
+        .collect();
+    for (id, engine) in all {
+        renew_engine(id, &engine);
+    }
+}
+
+/// Starts engine `id` (`engine`) afresh, as [`renew_engines`] does.
+fn renew_engine(id: u32, engine: &Shared) {
+    *lock(engine) = new_engine();
+    files::forget_engine(id);
+    pages::forget(id);
+    lock(compile_details()).remove(&id);
 }
 
 /// Runs `f` on every engine made so far, one at a time (each waits for its
@@ -99,6 +130,15 @@ fn each_engine(f: impl Fn(&mut Engine)) {
 
 /// Runs `f` with engine `engine_id` locked, on a blocking thread: a compile
 /// may hold the lock, and the UI's thread must not wait for it.
+/// [`Typst::preview_main`] on `engine`: its main file's text, or an error
+/// while it has none (no compile yet).
+fn last_main(engine: &Engine) -> Result<String, String> {
+    match engine.world.main_text() {
+        "" => Err("the page hasn't been compiled yet".to_owned()),
+        text => Ok(text.to_owned()),
+    }
+}
+
 async fn with_engine<T: Send + 'static>(
     engine_id: u32,
     f: impl FnOnce(&mut Engine) -> T + Send + 'static,
@@ -671,6 +711,18 @@ impl Typst {
         .await
     }
 
+    /// The main file engine `engine_id`'s last compile ran: the preview's,
+    /// around the page `/doc.typ` (web `engine-host.ts` `previewMain`).
+    /// The editor swaps its `#include` to lay the page out again in one
+    /// column ([`Typst::layout_regions`]).
+    ///
+    /// # Errors
+    ///
+    /// Before the engine's first compile, when it has no main file.
+    pub async fn preview_main(engine_id: u32) -> Result<String, String> {
+        with_engine(engine_id, |e| last_main(e)).await?
+    }
+
     /// The packages engine `engine_id`'s last successful compile used
     /// (`@preview/x:1.0.0`), `@mycel/sdk` left out.
     pub async fn used_packages(engine_id: u32) -> Result<Vec<String>, String> {
@@ -833,6 +885,35 @@ mod font_tests {
         world.add_font(data.clone());
         let found = font_files(&world, &file.info.family.to_uppercase());
         assert_eq!(found, [data]);
+    }
+
+    #[test]
+    fn a_renewed_engine_should_drop_the_fonts_it_was_given_and_keep_its_id() {
+        use typst_library::World as _;
+        const ID: u32 = 4_000_123;
+        let faces = |engine: &Shared| lock(engine).world.book().select_family("dejavu sans mono").count();
+        let engine = engine(ID);
+        let before = faces(&engine);
+        // A font from an old workspace's library: here, one more copy of a face it has.
+        let data = font_files(&lock(&engine).world, "DejaVu Sans Mono").remove(0);
+        lock(&engine).world.add_font(data);
+        assert_eq!(faces(&engine), before + 1);
+        renew_engine(ID, &engine);
+        assert_eq!(faces(&engine), before, "the old library's font is gone");
+        assert!(Arc::ptr_eq(&engine, &self::engine(ID)), "the same engine, for whoever holds it");
+        Typst::close(ID);
+    }
+
+    #[test]
+    fn preview_main_should_fail_before_a_compile_and_then_give_the_main_it_ran() {
+        let mut engine = Engine::new();
+        assert!(last_main(&engine).is_err(), "no compile yet");
+        // What `compile` sets: the preview's main around `/doc.typ`.
+        let main = preview::main(&mycel_doc_model::from_typst("= Hi"));
+        engine.world.set_main(&main);
+        let given = last_main(&engine).unwrap();
+        assert_eq!(given, main);
+        assert!(given.contains("#include \"/doc.typ\""));
     }
 
     #[test]

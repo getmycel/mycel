@@ -38,7 +38,23 @@ manifest itself, so the granted hosts are the package's own, never the caller's.
   and the types `FileLink`, `LinkedPage`: opened files as workspace pages linked to their path (main's `link_*`).
   `workspace.toPageMeta` is exported for them.
 
+- `workspace.importPage(title, source, files)` (fourth pass, `Pages.import`): a page of the tree made from an import
+  (`files.importDialog`, `files.convertDocument`). The workspace backend (`src/workspace/backend.ts`) gained
+  `renameFile`, `importDialog` and `importPage` (stand-ins in `memory.ts`); the store gained `renameFile`,
+  `importDocument` and the hook `flush` (pending edits, written before `copyIntoWorkspace`). `useLinkedFiles` takes
+  an optional fourth argument (`ProjectIo`: a page's files, `saveProjectFile`, the overwrite question), its store
+  needs `refresh`, and it returns `saveAs(id)`. `linked.ts` exports `pageFilesOf(id)`.
+
 Doc changes the UI lanes should know:
+
+- `project.localFolders` / `addLocalFolder` / `removeLocalFolder` (fourth pass): the list is Rust's now
+  (`folders.json` in the app's data folder; the TS `Storage` key `mycel:local-folders` isn't read), and
+  `addLocalFolder` rejects a folder `pickFolder` didn't give this run. Rust reads (scan, open, write, reveal) only a
+  folder picked this run or in the list. `saveProjectFile`, `noteProjectFiles` and `changedProjectFiles` need the main
+  file linked to a page (`files.linkPage`); linking a `.typ` page notes the files it took, so `noteProjectFiles` is for
+  files added since. `files.revealInFolder` also takes a path inside such a folder (a project not opened yet).
+  `files.importDialog` also reads `.mycel` files; `files.saveFileAs` with `from` `null` takes the files of the
+  workspace page open in `engineId` (a `.mycel` packs them, a `.typ` gets them beside it).
 
 - `files.linkPage`: a page linked before whose file changed while Mycel was closed takes the file's content when it
   had no unsaved changes; with unsaved changes it keeps them and `checkFile` says `"changed"` (an unforced
@@ -88,20 +104,25 @@ linked to another workspace's page isn't linked here: opening it makes a page in
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
-| Facade stub | Rust to add | Ports |
-| --- | --- | --- |
-| `files.copyIntoWorkspace` | `Files::copy_into_workspace(path: String, sys) -> Result<String, String>` (async; a page with its files) | `web/composables/useDesktop.ts` `copyIntoWorkspace` (584) |
-| `files.importDialog` | `Files::import_dialog(sys) -> Result<Option<ConvertedDocument>, String>` (async; `.docx`/`.md`/`.typ`, with files referred to next to it; nothing linked) | `tauri/files.rs` `file_open_dialog(forImport)` (547); `web/composables/useDesktop.ts` `importCopy` |
-| `files.convertDocument` | `Files::convert(name: String, data: Vec<u8>, present: Option<Vec<String>>) -> Result<ConvertedDocument, String>` (async; `mycel-convert` from `core/crates/convert`, no Typst dependency) | `engine/convert.ts` `convertDocument`; `core/crates/convert-wasm` |
-| `project.pickFolder` | new `#[module] Projects` in `ext/project.rs`: `Projects::pick_folder(sys) -> Result<Option<String>, String>` (async). It persists the grant in the app's data folder, as the recent list does, and `scan`/`open`/`write_new` accept only granted folders. Then `project.localFolders`/`addLocalFolder`/`removeLocalFolder` (TS `Storage` today, which can't tell a granted folder from an invented one) move behind `Projects::folders`/`forget_folder`, same signatures. | `tauri/project.rs` `folder_pick_dialog` (319) |
-| `project.scanFolder` | `Projects::scan(path: String) -> Result<Vec<FolderProject>, String>` (async) | `tauri/project.rs` `folder_scan` (332) |
-| `project.openFolderProject` | `Projects::open(path: String, sys) -> Result<Opened, String>` (async; as `Files` opens, joins recent) | `tauri/project.rs` `folder_open` (339) |
-| `project.writeNewInFolder` | `Projects::write_new(dir: String, rel: String, data: Vec<u8>) -> Result<bool, String>` (async) | `tauri/project.rs` `folder_write_new` (356) |
-| `project.readProjectFile` | `Projects::read(path: String, rel: String) -> Result<Vec<u8>, String>` (async; inside the folder, size-capped) | `tauri/files.rs` `file_read` (594) |
-| `project.saveProjectFile` | `Projects::save_file(path: String, rel: String, data: Vec<u8>, force: bool) -> Result<String, String>` (`"saved"`/`"changed"`) | `tauri/project.rs` `project_save_file` (290) |
-| `project.noteProjectFiles` | `Projects::note_files(path: String, rels: Vec<String>) -> Result<(), String>` | `tauri/project.rs` `project_note_files` (301) |
-| `project.changedProjectFiles` | `Projects::changed_files(path: String) -> Result<Vec<String>, String>` (async) | `tauri/project.rs` `project_changed_files` (308) |
-| `project.missingProjectFiles` | `Projects::missing(path: String, rels: Vec<String>) -> Result<Vec<String>, String>` (async) | `tauri/files.rs` `file_missing` (818) |
+Done (lane R, fourth pass): no stub is left (`grep -c 'otNative("' src/native/*.ts` is 0 outside the tests).
+
+- Folder projects: `ext/project.rs`, module `Projects` (main's `project.rs`, `file_read`, `file_missing`): the folder
+  dialog, the sidebar's folders (`folders.json`), scan, open, write new, and a project's other files read, saved
+  against the `link_files` table (what Mycel last read or wrote), noted, listed when changed or missing. Grants as
+  under "Doc changes" above. Saving an open `.typ` page writes its other files beside it (`linked.ts` `writeFiles`,
+  main's `writeFiles`), asking before overwriting one changed on disk.
+- Import: `Files.importDialog` (`.docx`, Markdown, `.typ`, `.mycel`) and `Files.convert` (`mycel-convert` by path,
+  core unchanged), `Pages.import` for the page; File > Import… is the store's `importDocument`.
+- `Files.copyIntoWorkspace`: the linked page's Yjs state copied into a new page of the tree (`workspace::copy_linked`).
+- Engines drop the old workspace's library fonts on a switch: Typst can't unload a font, so `workspace::reopen`
+  starts every engine afresh (`renew_engines`, same ids) when the old library had fonts, before the new one's reach
+  them. What the engines were given goes too; the next page open and compile give it again (the standalone
+  document's engine gets its files back on its next open or save).
+
+Not done: folder import and file drops (lane A's `planImport`/`dropEntries` UI over `importPage`), the "current
+project" mark, and a page with child pages moved out by Save As (its children stay in the tree under a page that
+left it; not checked against main).
+
 
 ## Parity: main's 73 desktop commands (`tauri/lib.rs` `handlers()`)
 
@@ -125,20 +146,20 @@ counterpart on NSH.
 | `store_doc_remove` | inside ✔ `workspace.deletePage` |
 | `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | ✔ `workspace.putAsset` / `getAsset` / `collectAssets` |
 | `store_meta`, `store_set_meta` | inside (index state); the menu-bar flag is in NSH `Storage` (`app.setMenuBarHidden` ✔) |
-| `file_open_dialog` | ✔ `files.openDialog`; `forImport`: stub `files.importDialog` |
+| `file_open_dialog` | ✔ `files.openDialog`; `forImport`: ✔ `files.importDialog` (`Files.importDialog`, converting with `mycel-convert`) |
 | `file_take_opened` (+ `files-opened` event) | ✔ `files.onOpenFiles` (`Application.on("openFiles")`) + `files.openPath` (an absolute `.typ`/`.mycel` path; the UI links the canonical path it returns) |
-| `file_read` | ✔ `files.loadFiles` (`Files.load`); single file: stub `project.readProjectFile` |
+| `file_read` | ✔ `files.loadFiles` (`Files.load`); single file: ✔ `project.readProjectFile` (`Projects.read`) |
 | `file_save`, `file_save_as_dialog` | ✔ `files.saveFile` / `saveFileAs` |
 | `file_save_bytes` | ✔ `files.saveBytesDialog` |
-| `file_missing` | stub `project.missingProjectFiles` |
+| `file_missing` | ✔ `project.missingProjectFiles` (`Projects.missing`) |
 | `file_write_new` | inside `Files.saveAs` (takes the page's files along) |
 | `file_opened_bytes` | n/a: Rust unpacks `.mycel` itself |
-| `file_reveal` | ✔ `files.revealInFolder` (`Files.reveal`, nsh-core `reveal_path`; opened files only, so a folder project's path waits on `Projects`) |
+| `file_reveal` | ✔ `files.revealInFolder` (`Files.reveal`, nsh-core `reveal_path`; opened files, and files in a folder added to Mycel) |
 | `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile`; reload = `files.reloadLinked(pageId)` (`Pages.reloadLinked`: the page takes its file's content); keep = `saveFile(…, force: true)` (writes at once; main's `link_keep` only lets the next save overwrite) |
 | `link_rename`, `link_remove` | ✔ `files.renameFile` (`Files.rename`; the linked page follows); ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
 | `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. `files.linkPage` (`Pages.linkPage`) makes or finds the page for an opened file, which the sidebar's open flow uses. The workspace seeds the opened files from the `links` table when it opens, so a linked page's file saves, checks and watches after a restart; a save updates the link. The link calls run off the UI thread |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |
-| `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | stubs in `project` |
+| `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | ✔ `project.*` (`Projects`, `ext/project.rs`) |
 | `update_check`, `update_download`, `update_install` | ✔ `app.checkUpdate` / `downloadUpdate` / `installUpdate` (`nsh/updater`) |
 | `menu_bar_show` | ✔ `app.setMenuBarHidden(false)` |
 | `menu_bar_peek`, `menu_bar_end_peek` | n/a: `Menu.setMenuBar("autoHide")` peeks on Alt itself |
@@ -150,8 +171,7 @@ Other native code on main: `menu.rs` → ✔ `app.applicationMenu` / `onMenuComm
 ## Added by the UI lanes
 
 Done (lane R, 2026-12-09): `files.linkPage`, `workspace.followContent`, `files.exportBundle` (a workspace page's
-files are those of the page open in `engineId`).
+files are those of the page open in `engineId`), `engine.previewMain` (lane B3's; `Typst::preview_main`, the engine's
+`main_text()` as `compile` set it from `preview::main`, an error before the first compile).
 
-| Facade | Rust | Main |
-|---|---|---|
-| `engine.previewMain` (lane B3) | `Typst::preview_main(engine_id: u32) -> Result<String, String>` (async): the engine's main text, `e.world.main_text()`, which `compile` sets from `preview::main`; an error before the first compile. The editor's one-column layout (`editor/oneColumn.ts`) swaps its `#include "/doc.typ"` for `/layout.typ` and passes it to `layoutRegions`; until then rendered blocks keep the preview's crops | `web/engine-host.ts` `previewMain` (used by `oneColumnLayout`) |
+None open.

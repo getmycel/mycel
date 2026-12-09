@@ -45,6 +45,7 @@ export function shortcutMenu(page: PageMeta): MenuEntry[] {
 
 /** An open file's menu. */
 export const fileMenu: readonly MenuEntry[] = [
+  { id: "rename", label: "Rename" },
   { id: "show-in-folder", label: "Show in folder" },
   { id: "copy-into-workspace", label: "Copy into workspace" },
   { separator: true },

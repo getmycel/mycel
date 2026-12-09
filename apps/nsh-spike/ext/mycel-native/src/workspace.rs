@@ -118,7 +118,11 @@ fn workspace(sys: &System) -> Result<Handle, String> {
 /// running on the one closed finish there.
 pub(crate) fn reopen(data_dir: &std::path::Path, entry: crate::workspaces::WorkspaceEntry) -> Result<(), String> {
     let opened = Opened::new(open_store(data_dir)?, entry)?;
-    crate::library::forget();
+    // Engines can't drop a font: ones holding the old library's start
+    // afresh (without it), before the new library's fonts reach them all.
+    if crate::library::forget() {
+        crate::renew_engines();
+    }
     crate::library::load(&opened.store, &opened.index)?;
     *lock(&WORKSPACE) = Some(Arc::new(Mutex::new(opened)));
     lock(listeners()).retain(|listener| listener.send(()).is_ok());
@@ -1199,10 +1203,39 @@ impl Pages {
             let filling = Filling::of(&contents);
             let opened = lock(&workspace);
             let linked = link_file(&opened, &path, &contents.title, &filling, disk, now_millis())?;
+            note_taken_files(&opened.store, &linked, &path, &contents.files)?;
             if let Some(kept) = linked.keep_known {
                 crate::files::set_known(&path, kept);
             }
             Ok(linked.page_id)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// Makes a workspace page titled `title` from Typst `source` and its
+    /// `files` (an import): at the end of the top level, linked to nothing,
+    /// its title following its first heading from then on. Returns its id.
+    pub async fn import(
+        title: String,
+        source: String,
+        files: Vec<crate::files::DocumentFile>,
+        sys: System,
+    ) -> Result<String, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let files = files
+                .into_iter()
+                .map(|file| Ok((page_file_path(&file.path)?, file.data)))
+                .collect::<Result<Vec<_>, String>>()?;
+            // Parsed before the workspace's lock: the UI's thread takes it to edit.
+            let filling = Filling::of(&crate::files::Contents {
+                title: title.clone(),
+                source,
+                files,
+            });
+            let opened = lock(&workspace);
+            make_page(&opened, &title, |doc| filling.write(&opened.store, doc), now_millis())
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1230,6 +1263,9 @@ impl Pages {
             let filling = Filling::of(&contents);
             let mut opened = lock(&workspace);
             refill(&opened, &id, &path, &filling, disk)?;
+            if !crate::files::is_mycel(std::path::Path::new(&path)) {
+                links::replace_link_files(&opened.store, &id, &contents.files)?;
+            }
             if let Some((_, writable)) = opened.pages.get_mut(&id) {
                 *writable = false;
             }
@@ -1474,6 +1510,73 @@ fn linked_page(opened: &Opened, path: &str) -> Result<Option<String>, String> {
     let txn = opened.index.transact();
     let here = txn.get_map("pages").is_some_and(|pages| pages.get(&txn, &id).is_some());
     Ok(here.then_some(id))
+}
+
+/// Makes a page of the tree titled `title` at the end of the top level,
+/// `fill` giving its document what it holds; saves it and the index.
+/// Returns its id.
+fn make_page(
+    opened: &Opened,
+    title: &str,
+    fill: impl FnOnce(&Doc) -> Result<(), String>,
+    now: i64,
+) -> Result<String, String> {
+    let id = new_id()?;
+    let doc = ydoc::new_doc();
+    fill(&doc)?;
+    save(&opened.store, &opened.page_name(&id), &doc, &Snapshot::default())?;
+    let before = opened.index.transact().snapshot();
+    tree::create(&opened.index, &id, title, None, "page", now)?;
+    save_index(opened, &before)?;
+    record_links(opened, &id, page_links_of(&doc))?;
+    Ok(id)
+}
+
+/// A workspace page copied from the page of open workspace `workspace`
+/// linked to file `path`, as it is now (edits not saved to the file
+/// included, but not those the editor hasn't written yet): its blocks,
+/// template and files, linked to nothing. Returns its id.
+pub(crate) fn copy_linked(workspace: &Handle, path: &str) -> Result<String, String> {
+    let opened = lock(workspace);
+    let id = linked_page(&opened, path)?.ok_or_else(|| format!("{path} isn't open as a page"))?;
+    let loaded;
+    let from = match opened.pages.get(&id) {
+        Some((doc, _)) => doc,
+        None => {
+            loaded = opened.store.load(&opened.page_name(&id))?;
+            &loaded
+        }
+    };
+    let state = from.transact().encode_state_as_update_v1(&StateVector::default());
+    let title = {
+        let txn = opened.index.transact();
+        txn.get_map("pages")
+            .and_then(|pages| pages.get(&txn, &id))
+            .as_ref()
+            .and_then(meta_json)
+            .map_or_else(|| "Untitled".into(), |meta| info(&meta).title)
+    };
+    make_page(
+        &opened,
+        &title,
+        |doc| {
+            let update = Update::decode_v1(&state).map_err(|e| e.to_string())?;
+            doc.transact_mut().apply_update(update).map_err(|e| e.to_string())
+        },
+        now_millis(),
+    )
+}
+
+/// Runs `f` on the store with the id of the page of open workspace
+/// `workspace` linked to file `path`; an error when no page is.
+pub(crate) fn with_linked<T>(
+    workspace: &Handle,
+    path: &str,
+    f: impl FnOnce(&Store, &str) -> Result<T, String>,
+) -> Result<T, String> {
+    let opened = lock(workspace);
+    let id = linked_page(&opened, path)?.ok_or_else(|| format!("{path} isn't open as a page"))?;
+    f(&opened.store, &id)
 }
 
 /// Moves the link of the page linked to file `from` to `to` (the file was
@@ -1930,6 +2033,8 @@ struct Linked {
     /// the ones just read: the page's own, while it has unsaved changes and
     /// the file changed too.
     keep_known: Option<Option<Vec<u8>>>,
+    /// The page was made or refilled from the file just now.
+    filled: bool,
 }
 
 /// Finds or makes the page linked to file `path` (titled `title`, holding
@@ -1972,6 +2077,7 @@ fn link_file(
         return Ok(Linked {
             page_id,
             keep_known: None,
+            filled: true,
         });
     };
     // Pages linked before they left the tree join "Open files" now.
@@ -1981,6 +2087,7 @@ fn link_file(
         return Ok(Linked {
             page_id,
             keep_known: None,
+            filled: false,
         });
     }
     let loaded;
@@ -1997,13 +2104,27 @@ fn link_file(
         return Ok(Linked {
             page_id,
             keep_known: Some(link.disk),
+            filled: false,
         });
     }
     refill(opened, &page_id, path, filling, disk)?;
     Ok(Linked {
         page_id,
         keep_known: None,
+        filled: true,
     })
+}
+
+/// After [`link_file`] linked `.typ` file `path`: a page made or refilled
+/// from it knows the `files` it took as just read, so a save can tell an
+/// outside change from Mycel's own. A page that kept its content knows only
+/// what it knew: noting disk bytes it never read would let a save overwrite
+/// them without asking.
+fn note_taken_files(store: &Store, linked: &Linked, path: &str, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    if !linked.filled || crate::files::is_mycel(std::path::Path::new(path)) {
+        return Ok(());
+    }
+    links::replace_link_files(store, &linked.page_id, files)
 }
 
 /// Replaces linked page `page_id`'s content with `filling` (file `path`'s,
@@ -2271,6 +2392,94 @@ mod tests {
             Some("content.0.attrs.level")
         );
         assert_eq!(first_difference(&a, &a, ""), None);
+    }
+
+    #[test]
+    fn a_project_file_should_be_written_until_it_changes_outside_then_only_when_forced() {
+        let dir = std::env::temp_dir().join(format!("mycel-nsh-project-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let main = dir.join("main.typ");
+        std::fs::write(&main, "= Main").unwrap();
+        let path = main.to_str().unwrap().to_owned();
+        let opened = empty_workspace();
+        let id = link_file(&opened, &path, "main", &filling("= Main"), disk("= Main"), 1).unwrap().page_id;
+        let workspace: Handle = Arc::new(Mutex::new(opened));
+        let save = |rel: &str, data: &[u8], force: bool| crate::project::save_file_in(&workspace, &path, rel, data, force).unwrap();
+        assert_eq!(save("chapters/one.typ", b"One", false), "saved", "a new file");
+        std::fs::write(dir.join("refs.bib"), "never read").unwrap();
+        assert_eq!(save("refs.bib", b"mine", false), "changed", "a file Mycel never read");
+        std::fs::write(dir.join("chapters/one.typ"), "edited elsewhere").unwrap();
+        assert_eq!(save("chapters/one.typ", b"Two", false), "changed");
+        assert_eq!(std::fs::read(dir.join("chapters/one.typ")).unwrap(), b"edited elsewhere");
+        assert_eq!(save("chapters/one.typ", b"Two", true), "saved");
+        assert_eq!(std::fs::read(dir.join("chapters/one.typ")).unwrap(), b"Two");
+        let known = with_linked(&workspace, &path, links::link_files).unwrap();
+        assert_eq!(known, [("chapters/one.typ".to_owned(), b"Two".to_vec())]);
+        assert!(with_linked(&workspace, "/elsewhere.typ", links::link_files).is_err(), "{id} only");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Links `main.typ` in a fresh folder beside a `refs.bib` on disk; with
+    /// `relink`, links it a second time first, as a page linked before
+    /// Mycel kept its files (it keeps its content, so isn't filled). Returns
+    /// what saving other bytes to `refs.bib` answers.
+    fn save_over_refs_after_linking(name: &str, relink: bool) -> String {
+        let dir = std::env::temp_dir().join(format!("mycel-nsh-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.typ"), "= Main").unwrap();
+        std::fs::write(dir.join("refs.bib"), "theirs").unwrap();
+        let path = dir.join("main.typ").to_str().unwrap().to_owned();
+        let files = [("refs.bib".to_owned(), b"theirs".to_vec())];
+        let opened = empty_workspace();
+        let mut linked = link_file(&opened, &path, "main", &filling("= Main"), disk("= Main"), 1).unwrap();
+        if relink {
+            linked = link_file(&opened, &path, "main", &filling("= Main"), disk("= Main"), 2).unwrap();
+        }
+        note_taken_files(&opened.store, &linked, &path, &files).unwrap();
+        let workspace: Handle = Arc::new(Mutex::new(opened));
+        let answer = crate::project::save_file_in(&workspace, &path, "refs.bib", b"mine", false).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        answer
+    }
+
+    #[test]
+    fn a_page_filled_from_a_file_should_know_the_files_it_took() {
+        assert_eq!(save_over_refs_after_linking("filled", false), "saved");
+    }
+
+    #[test]
+    fn a_page_that_kept_its_content_should_not_take_the_files_on_disk_as_known() {
+        assert_eq!(save_over_refs_after_linking("kept", true), "changed");
+    }
+
+    #[test]
+    fn a_copy_into_the_workspace_should_be_an_unlinked_page_of_the_tree_with_the_files() {
+        let opened = empty_workspace();
+        let linked = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        let workspace: Handle = Arc::new(Mutex::new(opened));
+        let copy = copy_linked(&workspace, "/a.typ").unwrap();
+        let opened = lock(&workspace);
+        assert_ne!(copy, linked);
+        assert_eq!(page_source(&opened, &copy), "= Hi\n");
+        let doc = opened.store.load(&opened.page_name(&copy)).unwrap();
+        let mut files: Vec<String> = page_files(&opened.store, &doc).into_iter().map(|(path, _)| path).collect();
+        files.sort();
+        assert_eq!(files, ["ch1.typ", "pic.png"]);
+        assert_eq!(links::link(&opened.store, &copy).unwrap(), None, "linked to nothing");
+        let listed: Vec<PageInfo> = tree::opened_files(&opened.index);
+        assert_eq!(listed.len(), 1, "the copy isn't an open file");
+        assert!(tree::exists(&opened.index, &copy));
+    }
+
+    #[test]
+    fn an_imported_page_should_hold_its_source_and_files() {
+        let opened = empty_workspace();
+        let fill = filling("= Imported");
+        let id = make_page(&opened, "Imported", |doc| fill.write(&opened.store, doc), 1).unwrap();
+        assert_eq!(page_source(&opened, &id), "= Imported\n");
+        assert!(tree::exists(&opened.index, &id));
     }
 
     fn empty_workspace() -> Opened {

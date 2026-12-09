@@ -37,6 +37,9 @@ export interface WorkspaceBackend {
   closeFile: typeof files.closeFile
   revealInFolder: typeof files.revealInFolder
   copyIntoWorkspace: typeof files.copyIntoWorkspace
+  renameFile: typeof files.renameFile
+  importDialog: typeof files.importDialog
+  importPage: typeof workspace.importPage
   openRecent: typeof files.openRecent
   checkFile: typeof files.checkFile
   // Local folders
@@ -77,6 +80,9 @@ export const nativeBackend: WorkspaceBackend = {
   closeFile: files.closeFile,
   revealInFolder: files.revealInFolder,
   copyIntoWorkspace: files.copyIntoWorkspace,
+  renameFile: files.renameFile,
+  importDialog: files.importDialog,
+  importPage: workspace.importPage,
   openRecent: files.openRecent,
   checkFile: files.checkFile,
   localFolders: project.localFolders,

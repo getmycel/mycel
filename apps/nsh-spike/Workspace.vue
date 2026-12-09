@@ -22,7 +22,7 @@ import FileTitle from "./src/files/FileTitle.vue"
 import { PAGE_ENGINE, usePages } from "./src/pages/pages"
 import AppShell from "./src/shell/AppShell.vue"
 import DialogHost from "./src/dialogs/DialogHost.vue"
-import { useExportTarget } from "./src/dialogs/exports"
+import { fileStem, useExportTarget } from "./src/dialogs/exports"
 import { palettePagesOf, usePaletteSource } from "./src/dialogs/palette"
 import { useUnsavedGuard } from "./src/dialogs/unsaved"
 import UpdateNotice from "./src/dialogs/UpdateNotice.vue"
@@ -53,7 +53,8 @@ import IconButton from "./src/ui/IconButton.vue"
 import { nativeBackend } from "./src/workspace/backend"
 import { useWorkspaceCommands } from "./src/workspace/commands"
 import { askClose, confirmDelete, confirmDeleteWorkspace } from "./src/workspace/confirm"
-import { useLinkedFiles } from "./src/workspace/linked"
+import { exportToFolder } from "./src/workspace/exportFolder"
+import { pageFilesOf, useLinkedFiles } from "./src/workspace/linked"
 import { createWorkspaceStore } from "./src/workspace/store"
 import WorkspaceSidebar from "./src/workspace/WorkspaceSidebar.vue"
 
@@ -77,6 +78,7 @@ const store = createWorkspaceStore(props.backend ?? nativeBackend, {
   dirty: (id) => linked.dirty(id),
   askClose: (_id, name) => askClose(name),
   save: (id) => linked.save(id).then(() => undefined),
+  flush: () => pages.flush(),
   confirmDelete,
   confirmDeleteWorkspace,
 })
@@ -189,6 +191,27 @@ onUnmounted(
     "save",
     () => (page.value && linkedFile.value ? linked.save(page.value.id) : doc.save()),
     () => (page.value && linkedFile.value ? linked.dirty(page.value.id) : true),
+  ),
+)
+// Save As links the shown page to the file it writes (a workspace page leaves for Open files); without one, the document.
+onUnmounted(register("save-as", () => (page.value ? linked.saveAs(page.value.id) : doc.saveAs())))
+// Export to folder writes the shown page as `<name>/main.typ` with its files in a folder the user picks.
+onUnmounted(
+  register(
+    "export-to-folder",
+    async () => {
+      const id = page.value?.id
+      if (!id) return
+      pages.flush()
+      try {
+        const name = fileStem(store.get(id)?.title || "Untitled")
+        const main = await exportToFolder(name, pages.source.value, await pageFilesOf(id))
+        if (main) notify(`Exported to ${main}`)
+      } catch (error) {
+        notify(`Couldn't export to the folder: ${error instanceof Error ? error.message : String(error)}`, true)
+      }
+    },
+    () => page.value !== null,
   ),
 )
 

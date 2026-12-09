@@ -1,5 +1,6 @@
 // The page commands: New Page (Ctrl+N), New Folder, Star, Delete Page, the
-// open-file ones (Close File, Show in Folder, Copy into Workspace) and About.
+// open-file ones (Close File, Show in Folder, Copy into Workspace), Import… and
+// About.
 // Registered with the app's commands, so the menu, the palette, the shortcuts
 // and the header's star do one thing. They act on the page the window shows
 // (`current`); a command with nothing to act on is dimmed.
@@ -35,6 +36,7 @@ export function useWorkspaceCommands(store: WorkspaceStore, current: () => strin
   useCommand("close-file", () => store.closeFile(current()!), isFile)
   useCommand("show-in-folder", () => store.showInFolder(current()!), isFile)
   useCommand("copy-into-workspace", () => store.copyIntoWorkspace(current()!), isFile)
+  useCommand("import", () => store.importDocument())
   useCommand("about", () => {
     const v = appVersion()
     store.say(`Mycel ${v.version ?? "development"}${v.build !== null ? ` (${v.build})` : ""}, a Typst-native workspace.`)

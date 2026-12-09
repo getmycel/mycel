@@ -126,6 +126,56 @@ pub(crate) fn move_link(store: &Store, page_id: &str, path: &str) -> Result<(), 
         .map_err(|e| e.to_string())
 }
 
+/// What Mycel last read or wrote of linked page `page_id`'s other files (a
+/// folder project's chapters, bibliography, images), by path relative to
+/// the linked file's folder (main's `link_files`).
+#[expect(
+    clippy::let_and_return,
+    reason = "the statement must go before the connection guard"
+)]
+pub(crate) fn link_files(store: &Store, page_id: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let conn = store.conn();
+    let mut stmt = conn
+        .prepare("SELECT rel, disk FROM link_files WHERE page_id = ?1 ORDER BY rel")
+        .map_err(|e| e.to_string())?;
+    let files = stmt
+        .query_map([page_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string());
+    files
+}
+
+/// Notes that linked page `page_id`'s file `rel` is `disk` on disk now.
+pub(crate) fn set_link_file(store: &Store, page_id: &str, rel: &str, disk: &[u8]) -> Result<(), String> {
+    store
+        .conn()
+        .execute(
+            "INSERT INTO link_files (page_id, rel, disk) VALUES (?1, ?2, ?3)
+             ON CONFLICT (page_id, rel) DO UPDATE SET disk = excluded.disk",
+            params![page_id, rel, disk],
+        )
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Makes `files` all that is known of linked page `page_id`'s other files.
+pub(crate) fn replace_link_files(store: &Store, page_id: &str, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    let mut conn = store.conn();
+    let run = |conn: &mut rusqlite::Connection| -> rusqlite::Result<()> {
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM link_files WHERE page_id = ?1", [page_id])?;
+        for (rel, disk) in files {
+            tx.execute(
+                "INSERT INTO link_files (page_id, rel, disk) VALUES (?1, ?2, ?3)",
+                params![page_id, rel, disk],
+            )?;
+        }
+        tx.commit()
+    };
+    run(&mut conn).map_err(|e| e.to_string())
+}
+
 /// Removes page `page_id`'s link and what was known about its other files.
 pub(crate) fn remove_link(store: &Store, page_id: &str) -> Result<(), String> {
     let mut conn = store.conn();
@@ -184,6 +234,19 @@ mod tests {
         set_link(&store, "p", &link_to("/b.typ", "")).unwrap();
         assert_eq!(page_for_path(&store, "/a.typ").unwrap(), None);
         assert_eq!(link(&store, "p").unwrap().map(|l| l.path).as_deref(), Some("/b.typ"));
+    }
+
+    #[test]
+    fn link_files_should_be_replaced_and_updated_per_file() {
+        let store = Store::in_memory();
+        set_link(&store, "p", &link_to("/a/main.typ", "")).unwrap();
+        replace_link_files(&store, "p", &[("ch1.typ".into(), b"one".to_vec()), ("x.png".into(), b"png".to_vec())]).unwrap();
+        set_link_file(&store, "p", "ch1.typ", b"two").unwrap();
+        replace_link_files(&store, "q", &[]).unwrap();
+        assert_eq!(
+            link_files(&store, "p").unwrap(),
+            [("ch1.typ".to_owned(), b"two".to_vec()), ("x.png".to_owned(), b"png".to_vec())]
+        );
     }
 
     #[test]

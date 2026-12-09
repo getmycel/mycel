@@ -8,10 +8,9 @@
 // `linkOf`, `pageOfPath`, `openedPages`); `copyIntoWorkspace` makes an
 // unlinked page from it.
 import { Application } from "nsh/desktop"
-import { Files, Pages, type Opened, type Recent } from "mycel-native"
+import { Files, Pages, type ConvertedDocument as NativeConverted, type Opened, type Recent } from "mycel-native"
 import type { EngineId } from "./engine"
 import { toPageMeta, type PageMeta } from "./workspace"
-import { notNative } from "./not-native"
 
 export type { Opened, Recent }
 
@@ -180,9 +179,13 @@ export function linkPage(path: string): Promise<string> {
   return Pages.linkPage(path)
 }
 
-/** Makes a workspace page from opened file `path` (its text and files copied); resolves the page's id. */
+/**
+ * Makes an ordinary workspace page from the page linked to opened file `path`
+ * (its blocks, template and files, unsaved changes included: flush pending
+ * edits first); the file stays open. Resolves the new page's id.
+ */
 export function copyIntoWorkspace(path: string): Promise<string> {
-  return notNative("files.copyIntoWorkspace")
+  return Files.copyIntoWorkspace(path)
 }
 
 // ---------------------------------------------------------------------------
@@ -252,13 +255,21 @@ export function canConvert(name: string): boolean {
   return CONVERT_EXTENSIONS.some((ext) => lower.endsWith(ext))
 }
 
+function converted(document: NativeConverted): ConvertedDocument {
+  const { title, ...rest } = document
+  return title === null || title === undefined ? rest : { ...rest, title }
+}
+
 /**
- * Asks for a `.docx`, Markdown or `.typ` file with the system's dialog and
- * converts it (a `.typ` is read as it is), with the files it refers to that
- * are next to it; `null` when cancelled. Nothing is linked: it is a copy.
+ * Asks for a `.docx`, Markdown, `.typ` or `.mycel` file with the system's
+ * dialog and reads it (a `.docx` or Markdown file converted, a `.typ` as it
+ * is), with the files next to it that it refers to (a missing image becomes
+ * its alt text and a note); `null` when cancelled. Nothing is linked: it is a
+ * copy. `workspace.importPage` makes the page.
  */
-export function importDialog(): Promise<ConvertedDocument | null> {
-  return notNative("files.importDialog")
+export async function importDialog(): Promise<ConvertedDocument | null> {
+  const document = await Files.importDialog()
+  return document ? converted(document) : null
 }
 
 /**
@@ -266,8 +277,8 @@ export function importDialog(): Promise<ConvertedDocument | null> {
  * are the files next to it the caller has, so `references` lists only others.
  * Rejects for an unknown format or a broken file, with a message for people.
  */
-export function convertDocument(name: string, bytes: Uint8Array, present?: readonly string[]): Promise<ConvertedDocument> {
-  return notNative("files.convertDocument")
+export async function convertDocument(name: string, bytes: Uint8Array, present?: readonly string[]): Promise<ConvertedDocument> {
+  return converted(await Files.convert(name, bytes, present ? [...present] : null))
 }
 
 /**

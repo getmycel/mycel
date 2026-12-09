@@ -14,19 +14,67 @@
 import { computed, ref, watch } from "nsh-vue"
 import type { Notice } from "../files/document"
 import * as files from "../native/files"
+import * as project from "../native/project"
+import * as workspace from "../native/workspace"
 import { PAGE_ENGINE, type PagesState } from "../pages/pages"
+import { confirmOverwrite, confirmSaveAsFile } from "./confirm"
 import type { WorkspaceStore } from "./store"
 import { nameOf } from "./tree"
 
 /** The file calls open file pages use: Rust's, or a test's. */
 export type LinkedIo = Pick<typeof files, "checkFile" | "linkOf" | "reloadLinked" | "saveFile" | "watchFile">
 
+/** How a `.typ` file page's other files (a folder project's chapters, images) are written next to it: Rust's, or a test's. */
+export interface ProjectIo {
+  /** Page `id`'s files with their bytes. */
+  pageFiles(id: string): Promise<{ path: string; data: Uint8Array }[]>
+  saveProjectFile: typeof project.saveProjectFile
+  /** Whether to overwrite `names`, changed on disk since Mycel last read or wrote them. */
+  confirmOverwrite(names: readonly string[]): Promise<boolean>
+}
+
+const nativeProject: ProjectIo = {
+  async pageFiles(id) {
+    const listed = await workspace.listPageFiles(id)
+    const read = await Promise.all(listed.map(async ({ path }) => ({ path, data: await workspace.readPageFile(id, path) })))
+    return read.filter((file): file is { path: string; data: Uint8Array } => file.data !== null)
+  },
+  saveProjectFile: project.saveProjectFile,
+  confirmOverwrite,
+}
+
 export function useLinkedFiles(
   pages: Pick<PagesState, "page" | "source" | "flush" | "open">,
-  store: Pick<WorkspaceStore, "get" | "say">,
+  store: Pick<WorkspaceStore, "get" | "say" | "refresh">,
   io: LinkedIo = files,
+  projectIo: ProjectIo = nativeProject,
 ) {
   const { checkFile, linkOf, reloadLinked, saveFile, watchFile } = io
+
+  /**
+   * Writes page `id`'s other files next to its `.typ` file `file` (a `.mycel`
+   * carries them); one changed on disk since Mycel last read or wrote it is
+   * overwritten only when the user agrees. Whether every file was written.
+   */
+  async function writeFiles(id: string, file: string): Promise<boolean> {
+    try {
+      const changed: { path: string; data: Uint8Array }[] = []
+      for (const f of await projectIo.pageFiles(id)) {
+        if ((await projectIo.saveProjectFile(file, f.path, f.data)) === "changed") changed.push(f)
+      }
+      if (changed.length === 0) return true
+      const names = changed.map((f) => f.path)
+      if (!(await projectIo.confirmOverwrite(names))) {
+        store.say(`Saved ${nameOf(file)}, but not ${names.join(", ")}: changed on disk`)
+        return false
+      }
+      for (const f of changed) await projectIo.saveProjectFile(file, f.path, f.data, true)
+      return true
+    } catch (error) {
+      store.say(`Saved ${nameOf(file)}, but couldn't write its other files: ${String(error)}`)
+      return false
+    }
+  }
   /** The Typst each open file page had as last read from or written to its file. */
   const saved = ref<Record<string, string>>({})
   /** What the shown file page's file has done on disk, `null` when nothing. */
@@ -89,7 +137,8 @@ export function useLinkedFiles(
     }
     saved.value = { ...saved.value, [id]: text }
     notice.value = null
-    store.say(`Saved ${nameOf(file)}`)
+    // A .mycel file holds the page's files; a .typ has them written next to it.
+    if (file.toLowerCase().endsWith(".mycel") || (await writeFiles(id, file))) store.say(`Saved ${nameOf(file)}`)
     return true
   }
 
@@ -128,5 +177,40 @@ export function useLinkedFiles(
     dismiss: () => (notice.value = null),
   }
 
-  return { dirty, save, notice, reload, notices }
+  /**
+   * Save As for shown page `id` (main's `saveAs`): asks where, writes it there
+   * (a `.mycel` file with the page's files, a `.typ` with them beside it) and
+   * links the page to that file. A workspace page leaves the workspace for
+   * "Open files" once the user agrees; an open file's page moves to the new file.
+   */
+  async function saveAs(id: string): Promise<boolean> {
+    const meta = store.get(id)
+    if (!meta || pages.page.value?.id !== id) return false
+    if (meta.file === null && !(await confirmSaveAsFile(meta.title || "Untitled"))) return false
+    pages.flush()
+    const text = pages.source.value
+    try {
+      const opened = await files.saveFileAs(text, meta.title || "Untitled", meta.file, PAGE_ENGINE)
+      if (!opened) return false
+      await files.linkOpened(id, opened.path, text)
+      saved.value = { ...saved.value, [id]: text }
+      notice.value = null
+      await store.refresh()
+      // The files beside a .typ go through the same check as a save (main's
+      // `write`): one already there and different is replaced only when the
+      // user agrees, and the ones written are known as written.
+      if (opened.path.toLowerCase().endsWith(".mycel") || (await writeFiles(id, opened.path))) {
+        store.say(`Saved ${nameOf(opened.path)}`)
+      }
+      return true
+    } catch (error) {
+      store.say(`Couldn't save: ${String(error)}`)
+      return false
+    }
+  }
+
+  return { dirty, save, saveAs, notice, reload, notices }
 }
+
+/** Page `id`'s files with their bytes, from Rust. */
+export const pageFilesOf = (id: string) => nativeProject.pageFiles(id)

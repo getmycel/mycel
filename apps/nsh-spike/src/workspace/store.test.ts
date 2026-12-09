@@ -163,3 +163,30 @@ test("a facade stub that isn't native yet is a quiet word, not a failure", async
   expect(await store.addNode(null, "page")).toBeUndefined()
   expect(store.message.value).toBe("Make the page isn't available yet")
 })
+
+test("an imported document becomes a page of the tree, shown, with what the conversion left out said", async () => {
+  const opened: string[] = []
+  const backend = memoryBackend({
+    pages: seed,
+    imports: [{ source: "= Report", title: "Report", files: [], references: [], notes: ["1 footnote left out"] }, null],
+  })
+  const store = createWorkspaceStore(backend, { open: (id) => opened.push(id) })
+  await store.start()
+  const id = await store.importDocument()
+  expect(backend.log.imported).toEqual(["Report"])
+  expect(store.get(id!)?.file).toBeNull()
+  expect(opened.at(-1)).toBe(id)
+  expect(store.message.value).toBe("Imported Report. 1 footnote left out")
+  // Cancelled: nothing is made.
+  expect(await store.importDocument()).toBeUndefined()
+  expect(backend.log.imported).toEqual(["Report"])
+})
+
+test("renaming an open file keeps its extension, and its page follows the new name", async () => {
+  const { backend, store } = await started()
+  const id = (await store.openFile("/docs/a.typ"))!
+  expect(await store.renameFile(id, "b.typ")).toBe(true)
+  expect(store.get(id)?.file).toBe("/docs/b.typ")
+  expect(await store.renameFile(id, "b.mycel")).toBe(false)
+  expect(backend.pages().find((p) => p.id === id)?.file).toBe("/docs/b.typ")
+})

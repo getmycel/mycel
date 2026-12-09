@@ -48,3 +48,35 @@ export async function askClose(name: string): Promise<"save" | "discard" | "canc
   })
   return action === "save" ? "save" : action === "discard" ? "discard" : "cancel"
 }
+
+/** Saving a folder project's `names`, files changed on disk since Mycel last read or wrote them: `true` to overwrite. */
+export async function confirmOverwrite(names: readonly string[]): Promise<boolean> {
+  const list = names.join(", ")
+  const { action } = await AlertDialog.show({
+    title: "Files changed on disk",
+    description:
+      names.length === 1
+        ? `${list} changed on disk since Mycel last saved it. Overwrite it with this page's version?`
+        : `${names.length} files changed on disk since Mycel last saved them: ${list}. Overwrite them with this page's versions?`,
+    actions: [
+      { id: "keep", label: "Keep theirs", role: "cancel" },
+      { id: "overwrite", label: "Overwrite", role: "destructive" },
+    ],
+  })
+  return action === "overwrite"
+}
+
+/** Save As on workspace page `title`: it leaves the workspace for a file. `true` to go on. */
+export async function confirmSaveAsFile(title: string): Promise<boolean> {
+  const { action } = await AlertDialog.show({
+    title: "Save as file",
+    description:
+      `“${title}” will be saved as a file and leave the workspace: it is listed under Open files, and Ctrl+S saves ` +
+      "it to the file. To keep it in the workspace instead, use Export .mycel.",
+    actions: [
+      { id: "cancel", label: "Cancel", role: "cancel" },
+      { id: "save", label: "Save as file" },
+    ],
+  })
+  return action === "save"
+}

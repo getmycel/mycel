@@ -27,7 +27,7 @@ use typst_syntax::{SyntaxKind, SyntaxNode, ast};
 use crate::bundle::{self, File};
 
 /// Files bigger than this aren't taken along with a document.
-const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
 /// At most this many files are taken along with a document.
 const MAX_FILES: usize = 500;
 /// The most files the recent list keeps.
@@ -69,7 +69,7 @@ fn carried() -> &'static Mutex<HashMap<String, Carried>> {
 }
 
 /// Whether `path` names a `.mycel` file (else a `.typ` one).
-fn is_mycel(path: &Path) -> bool {
+pub(crate) fn is_mycel(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("mycel"))
 }
@@ -353,6 +353,139 @@ pub struct Recent {
     pub label: String,
 }
 
+/// A file of a document: a page's image, chapter or bibliography.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct DocumentFile {
+    /// Relative to the document (`media/image1.png`).
+    pub path: String,
+    pub data: Vec<u8>,
+}
+
+/// A document converted from another format (`.docx`, Markdown) or read
+/// for an import, ready to become a page.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ConvertedDocument {
+    /// The page's Typst source.
+    pub source: String,
+    /// The document's own title (`.docx` properties, Markdown front matter,
+    /// a `.mycel` file's), else the file's name for an imported file.
+    pub title: Option<String>,
+    /// The files the page takes along: those the document carries (a
+    /// `.docx`'s images) and those next to it that it refers to.
+    pub files: Vec<DocumentFile>,
+    /// Files next to the document that it refers to, relative to it,
+    /// whether or not they were found.
+    pub references: Vec<String>,
+    /// What wasn't converted, for the user (`2 footnotes left out`).
+    pub notes: Vec<String>,
+}
+
+/// The formats an import reads.
+const IMPORT_EXTENSIONS: [&str; 5] = ["docx", "md", "markdown", "typ", "mycel"];
+
+/// Converts `.docx` or Markdown `data` (named `name`) with `mycel-convert`;
+/// `present` are the files next to it there are (`None`: keep every image).
+fn convert_bytes(name: &str, data: &[u8], present: Option<&[String]>) -> Result<ConvertedDocument, String> {
+    let format = mycel_convert::Format::from_name(name).ok_or_else(|| format!("{name} isn't a .docx or Markdown file"))?;
+    let converted = mycel_convert::convert(format, data, mycel_convert::Options { present }).map_err(|e| e.to_string())?;
+    let source = mycel_doc_model::to_typst(&converted.doc)
+        .map_err(|e| e.to_string())?
+        .source;
+    Ok(ConvertedDocument {
+        source,
+        title: converted.title,
+        files: converted
+            .files
+            .into_iter()
+            .map(|file| DocumentFile {
+                path: file.path,
+                data: file.data,
+            })
+            .collect(),
+        references: converted.references,
+        notes: converted.notes,
+    })
+}
+
+/// The files of `rels` next to `path` (inside its folder, regular, at most
+/// [`MAX_FILE_BYTES`]); the others are left out.
+fn read_beside(path: &Path, rels: &[String]) -> Vec<DocumentFile> {
+    let Some(root) = path.parent().and_then(|dir| std::fs::canonicalize(dir).ok()) else {
+        return Vec::new();
+    };
+    rels.iter()
+        .filter_map(|rel| {
+            let resolved = std::fs::canonicalize(inside(&root, rel)?).ok()?;
+            // Links are followed only when they lead to a file in the folder.
+            relative(&root, &resolved)?;
+            let meta = std::fs::metadata(&resolved).ok()?;
+            if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+                return None;
+            }
+            Some(DocumentFile {
+                path: rel.clone(),
+                data: std::fs::read(&resolved).ok()?,
+            })
+        })
+        .collect()
+}
+
+/// File `path` read for an import: a `.typ` as it is with the files next to
+/// it that it refers to, a `.mycel` file unpacked, a `.docx` or Markdown
+/// file converted with the files next to it that it refers to (an image
+/// that isn't there becomes its alt text and a note). Nothing is linked.
+fn import_file(path: &Path) -> Result<ConvertedDocument, String> {
+    let shown = path.display().to_string();
+    let data = std::fs::read(path).map_err(|e| format!("{shown}: {e}"))?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if is_mycel(path) {
+        let bundle = bundle::unpack(&shown, &data)?;
+        let packages = format!("{}/", mycel_world::BUNDLED_PACKAGES);
+        return Ok(ConvertedDocument {
+            source: bundle.source,
+            title: Some(bundle.title),
+            files: bundle
+                .files
+                .into_iter()
+                .filter(|(rel, _)| !rel.starts_with(&packages))
+                .map(|(path, data)| DocumentFile { path, data })
+                .collect(),
+            ..ConvertedDocument::default()
+        });
+    }
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("typ")) {
+        let source = String::from_utf8(data).map_err(|_| format!("{shown} is not a UTF-8 text file"))?;
+        let root = path.parent().unwrap_or(Path::new("/"));
+        let references = referenced_files(root, &name, &source);
+        return Ok(ConvertedDocument {
+            files: read_beside(path, &references),
+            source,
+            title: Some(stem),
+            references,
+            notes: Vec::new(),
+        });
+    }
+    let first = convert_bytes(&name, &data, None)?;
+    let found = read_beside(path, &first.references);
+    let mut converted = if found.len() < first.references.len() {
+        // Converted again knowing which are missing: they become alt text.
+        let present: Vec<String> = found.iter().map(|f| f.path.clone()).collect();
+        convert_bytes(&name, &data, Some(&present))?
+    } else {
+        first
+    };
+    converted.title = converted.title.or(Some(stem));
+    converted.files.extend(found);
+    Ok(converted)
+}
+
 /// `.typ` and `.mycel` files: opening, saving, the recent list and outside
 /// changes.
 #[module]
@@ -375,6 +508,46 @@ impl Files {
             return Ok(None);
         };
         open(&path).map(Some)
+    }
+
+    /// Asks for a `.docx`, Markdown, `.typ` or `.mycel` file with the
+    /// system's dialog and reads it for an import (a copy: nothing is
+    /// linked, and it isn't added to the recent list); `null` when the user
+    /// cancels. A `.docx` or Markdown file is converted, and the files next
+    /// to it that it refers to come along; one that isn't there becomes its
+    /// alt text and a note.
+    pub async fn import_dialog() -> Result<Option<ConvertedDocument>, String> {
+        let picked = pick_paths(
+            OpenDialog::files()
+                .filter(FileFilter::new("Documents", IMPORT_EXTENSIONS))
+                .filter(FileFilter::new("Word", ["docx"]))
+                .filter(FileFilter::new("Markdown", ["md", "markdown"]))
+                .filter(FileFilter::new("Mycel and Typst", ["mycel", "typ"]))
+                .button_label("Import"),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        let Some(path) = picked.and_then(|paths| paths.into_iter().next()) else {
+            return Ok(None);
+        };
+        blocking(move || import_file(&path).map(Some))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+
+    /// Converts `.docx` or Markdown document `name` (`data`, a dropped
+    /// file) into Typst; `present` are the files next to it the caller has
+    /// (a Markdown image not among them becomes its alt text), and `null`
+    /// keeps every image. An error, with a message for people, for an
+    /// unknown format or a broken file.
+    pub async fn convert(
+        name: String,
+        data: Vec<u8>,
+        present: Option<Vec<String>>,
+    ) -> Result<ConvertedDocument, String> {
+        blocking(move || convert_bytes(&name, &data, present.as_deref()))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     /// Opens file `path` the system handed the app (the command line, the
@@ -487,9 +660,16 @@ impl Files {
         .map_err(|e| e.to_string())?
     }
 
-    /// Shows opened file `path` in the system's file manager (its folder).
-    pub async fn reveal(path: String) -> Result<(), String> {
-        known(&path)?;
+    /// Shows opened file `path`, or a file in a folder added to Mycel (a
+    /// folder project's), in the system's file manager (its folder).
+    pub async fn reveal(path: String, sys: System) -> Result<(), String> {
+        crate::project::locate(&sys);
+        if known(&path).is_err() {
+            let real = std::fs::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
+            if !crate::project::is_granted(&real) {
+                return Err(format!("{path} wasn't opened in Mycel"));
+            }
+        }
         reveal_path(path).await
     }
 
@@ -509,6 +689,18 @@ impl Files {
         .map_err(|e| e.to_string())?
     }
 
+    /// Makes an ordinary workspace page from the page linked to opened file
+    /// `path`: its blocks, template and files as the page holds them now,
+    /// unsaved changes included (flush the editor's pending edits first);
+    /// the file stays open. Resolves the new page's id.
+    pub async fn copy_into_workspace(path: String, sys: System) -> Result<String, String> {
+        known(&path)?;
+        let workspace = crate::workspace::handle(&sys)?;
+        blocking(move || crate::workspace::copy_linked(&workspace, &path))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+
     /// Stops tracking opened file `path`: it may no longer be saved, checked
     /// or read (the file stays on disk; a watch stops with its own `Stop`).
     pub fn close(path: String) {
@@ -519,10 +711,11 @@ impl Files {
     /// Asks where to save `source`, titled `title`, with the system's
     /// dialog, saves it there and opens that file; `null` when the user
     /// cancels. The name picked decides the format: a `.mycel` file takes
-    /// the page's files along (those of opened file `from`, when there is
-    /// one) and the packages engine `engine_id` used; a `.typ` file saved
-    /// from a `.mycel` one gets its files next to it, where there are none
-    /// of those names yet.
+    /// the page's files along (those of opened file `from`, else those of
+    /// the workspace page open in engine `engine_id`) and the packages that
+    /// engine used; a `.typ` file saved from a `.mycel` one or a workspace
+    /// page gets its files next to it, where there are none of those names
+    /// yet.
     pub async fn save_as(
         source: String,
         title: String,
@@ -553,16 +746,19 @@ impl Files {
         if path.extension().is_none() {
             path.set_extension(extension);
         }
+        let workspace = crate::workspace::handle(&sys).ok();
         blocking(move || {
-            let files = match &from {
-                Some(from) => files_of(from, &source)?,
-                None => Arc::default(),
+            let files = match (&from, &workspace) {
+                (Some(from), _) => files_of(from, &source)?,
+                // A workspace page leaving for a file takes its files along.
+                (None, Some(workspace)) => Arc::new(crate::workspace::engine_page_files(workspace, engine_id)?),
+                (None, None) => Arc::default(),
             };
             if is_mycel(&path) {
                 write_atomically(&path, &pack(engine_id, &title, &source, &files)?)?;
             } else {
                 write_atomically(&path, source.as_bytes())?;
-                if from.as_deref().is_some_and(|f| is_mycel(Path::new(f))) {
+                if from.as_deref().is_none_or(|f| is_mycel(Path::new(f))) {
                     unpack_beside(&path, &files);
                 }
             }
@@ -729,7 +925,7 @@ fn save_document(
 
 /// Reads the `.typ` or `.mycel` file at `path`, remembers it as opened and
 /// puts it first in the recent list.
-fn open(path: &Path) -> Result<Opened, String> {
+pub(crate) fn open(path: &Path) -> Result<Opened, String> {
     let path = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let key = path.display().to_string();
@@ -776,7 +972,7 @@ fn open(path: &Path) -> Result<Opened, String> {
 
 /// `title` as a file name's stem: without a `.typ` or `.mycel` it already
 /// ends with, and without characters no file name may hold.
-fn title_stem(title: &str) -> String {
+pub(crate) fn title_stem(title: &str) -> String {
     let stem = title.trim_end_matches(".typ").trim_end_matches(".mycel");
     let clean: String = stem
         .chars()
@@ -895,7 +1091,7 @@ fn disk_state(known: Option<&[u8]>, now: Option<&[u8]>) -> &'static str {
 }
 
 /// The bytes of `path`, or `None` when it doesn't exist.
-fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -905,7 +1101,7 @@ fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, String> {
 
 /// Writes `data` to `path` through a temporary file in the same folder, so
 /// a crash never leaves half a file.
-fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -926,7 +1122,7 @@ fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
 
 /// `rel` joined onto `root`, if it stays inside `root` (lexically: `..` may
 /// not climb out, and absolute paths are refused).
-fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let mut parts: Vec<&std::ffi::OsStr> = Vec::new();
     for component in Path::new(rel).components() {
         match component {
@@ -957,7 +1153,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 
 /// Every string literal in Typst `source` (code and markup): the paths in
 /// `image("photo.png")`, `bibliography("refs.bib")`, `include "ch1.typ"`.
-fn string_literals(source: &str) -> Vec<String> {
+pub(crate) fn string_literals(source: &str) -> Vec<String> {
     fn walk(node: &SyntaxNode, out: &mut Vec<String>) {
         if node.kind() == SyntaxKind::Str
             && let Some(s) = node.cast::<ast::Str>()
@@ -979,7 +1175,7 @@ fn string_literals(source: &str) -> Vec<String> {
 /// start with `/`. Only existing regular files inside `root` count, at most
 /// [`MAX_FILES`] of up to [`MAX_FILE_BYTES`] each: opening
 /// `~/Downloads/x.typ` mustn't take all of Downloads along.
-fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String> {
+pub(crate) fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String> {
     let Ok(root) = std::fs::canonicalize(root) else {
         return Vec::new();
     };
@@ -1035,7 +1231,7 @@ static RECENT_FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// Finds where the recent list is kept: the app's data folder, which only a
 /// call from JS knows (its `System`), so the calls that may touch the list
 /// do this first.
-fn locate_recent(sys: &System) {
+pub(crate) fn locate_recent(sys: &System) {
     RECENT_FILE.get_or_init(|| sys.data_dir.as_ref().map(|dir| dir.join("recent.json")));
 }
 
@@ -1121,6 +1317,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn an_imported_markdown_file_should_take_the_images_beside_it_and_note_the_missing() {
+        let dir = folder("import-md");
+        std::fs::write(dir.join("pic.png"), [0x89, b'P', b'N', b'G']).unwrap();
+        let md = dir.join("notes.md");
+        std::fs::write(&md, "# Notes\n\n![here](pic.png)\n\n![gone](lost.png)\n").unwrap();
+        let imported = import_file(&md).unwrap();
+        assert_eq!(imported.title.as_deref(), Some("notes"));
+        assert_eq!(
+            imported.files,
+            [DocumentFile {
+                path: "pic.png".into(),
+                data: vec![0x89, b'P', b'N', b'G'],
+            }]
+        );
+        assert!(imported.source.contains("pic.png"), "{}", imported.source);
+        assert!(!imported.source.contains("lost.png"), "the missing image is its alt text: {}", imported.source);
+        assert!(!imported.notes.is_empty(), "the missing image is noted");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_imported_typ_file_should_come_as_it_is_with_its_files_and_nothing_opened() {
+        let dir = folder("import-typ");
+        std::fs::write(dir.join("ch1.typ"), "= One").unwrap();
+        let main = dir.join("paper.typ");
+        std::fs::write(&main, "#include \"ch1.typ\"").unwrap();
+        let imported = import_file(&main).unwrap();
+        assert_eq!(imported.source, "#include \"ch1.typ\"");
+        assert_eq!(imported.title.as_deref(), Some("paper"));
+        assert_eq!(imported.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["ch1.typ"]);
+        assert!(known(&main.display().to_string()).is_err(), "a copy, never an opened file");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn converting_an_unknown_format_should_say_so() {
+        let error = convert_bytes("notes.odt", b"x", None).unwrap_err();
+        assert!(error.contains("isn't a .docx or Markdown file"), "{error}");
     }
 
     #[test]

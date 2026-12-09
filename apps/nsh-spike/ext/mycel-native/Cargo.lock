@@ -1857,6 +1857,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 
 [[package]]
+name = "mycel-convert"
+version = "0.3.0"
+dependencies = [
+ "flate2",
+ "mycel-doc-model",
+ "pulldown-cmark",
+ "quick-xml 0.42.0",
+ "serde_json",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
 name = "mycel-doc-model"
 version = "0.3.0"
 dependencies = [
@@ -1877,6 +1890,7 @@ dependencies = [
  "include_dir",
  "libc",
  "log",
+ "mycel-convert",
  "mycel-doc-model",
  "mycel-world",
  "notify-debouncer-mini",
@@ -2392,6 +2406,17 @@ checksum = "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622"
 dependencies = [
  "ar_archive_writer",
  "cc",
+]
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.13.2",
+ "memchr",
+ "unicase",
 ]
 
 [[package]]
@@ -3814,6 +3839,12 @@ dependencies = [
  "syn 2.0.119",
  "unic-langid-impl",
 ]
+
+[[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
 name = "unicode-bidi"
