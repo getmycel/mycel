@@ -28,7 +28,12 @@ export interface SlashItem {
   /** More words the filter matches. */
   keywords: string
   /** What turns the (emptied) paragraph into the block. */
-  command: RichCommand
+  command?: RichCommand
+  /**
+   * Instead of `command`, for an item that needs more than one command (a dialog, a document
+   * attribute, an import): it owns the `/query` text at `range`, and takes it out itself.
+   */
+  run?: (editor: RichEditorSession, range: { from: number; to: number }, menu: { suppress(text: string): void }) => void
 }
 
 /** The blocks the menu offers, in order. */
@@ -113,7 +118,7 @@ export interface SlashState {
 
 /** The command running `item` in place of the query at `from..to`: one undo step. */
 export function slashCommand(item: SlashItem, from: number, to: number): RichCommand {
-  return chain([deleteRange({ from, to }), item.command])
+  return item.command ? chain([deleteRange({ from, to }), item.command]) : deleteRange({ from, to })
 }
 
 /** The plugin taking the menu's keys while it is open. Its `capturing` follows the menu. */
@@ -143,12 +148,36 @@ export function slashText(editor: RichEditorSession): SlashText | undefined {
   return query === undefined ? undefined : { query, text, from: at.start, to: at.end }
 }
 
-/** The menu for `found`, keeping the highlight of `previous` while the query stays. */
-export function slashMenu(found: SlashText, doc: RichNodeJSON, previous: SlashState | undefined): SlashState | undefined {
-  const items = filterItems(found.query, [...SLASH_ITEMS, ...usedFunctions(doc).map(functionItem)])
+/**
+ * The menu for `found`, keeping the highlight of `previous` while the query stays. `extra` are
+ * more items after the built-in ones (the template's functions, plugin commands, Image), filtered
+ * with them; functions already used in the page come last, unless `extra` has one by that id.
+ */
+export function slashMenu(
+  found: SlashText,
+  doc: RichNodeJSON,
+  previous: SlashState | undefined,
+  extra: readonly SlashItem[] = [],
+): SlashState | undefined {
+  const ids = new Set(extra.map((item) => item.id))
+  const used = usedFunctions(doc).map(functionItem).filter((item) => !ids.has(item.id))
+  return menuOf(found, filterItems(found.query, [...SLASH_ITEMS, ...extra, ...used]), previous)
+}
+
+/** The menu of `items` for `found` (already filtered), or `undefined` when there are none. */
+export function menuOf(found: SlashText, items: readonly SlashItem[], previous: SlashState | undefined): SlashState | undefined {
   if (!items.length) return undefined
   const active = previous?.query === found.query ? Math.min(previous.active, items.length - 1) : 0
   return { query: found.query, items, active, from: found.from, to: found.to }
+}
+
+/**
+ * Another trigger that opens the same menu (`@` for references, `[[` for pages): `find` reads the
+ * query at the caret, `items` are the choices for it, each owning the text it replaces (`run`).
+ */
+export interface SlashTrigger {
+  find(editor: RichEditorSession): SlashText | undefined
+  items(found: SlashText): readonly SlashItem[]
 }
 
 /** A highlight moved by `by` rows, wrapping around. */

@@ -7,6 +7,7 @@ import { Text, View } from "nsh"
 import { Radio, RadioGroup } from "nsh/base"
 import { computed } from "vue"
 import { WASH } from "./motion"
+import Thumbnail from "./Thumbnail.vue"
 import { FOCUS } from "./styles"
 import type { RadioOption } from "./types"
 
@@ -39,7 +40,8 @@ const card = computed(
       :class="card"
       @change="emit('update:modelValue', o.value)"
     >
-      <View v-if="o.swatch" class="h-12 flex-row gap-1 overflow-hidden rounded-(--radius-sm) border border-border" accessibilityElementsHidden>
+      <Thumbnail v-if="o.thumbnail" :name="o.label" :src="o.thumbnail?.src" :width="120" />
+      <View v-else-if="o.swatch" class="h-12 flex-row gap-1 overflow-hidden rounded-(--radius-sm) border border-border" accessibilityElementsHidden>
         <View v-for="bar in bars(o.swatch ?? [])" :key="bar.key" :style="bar.style" />
       </View>
       <View

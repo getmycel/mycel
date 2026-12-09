@@ -10,6 +10,8 @@ import { Input, type RichNodeViewProps } from "nsh/base"
 import { Typst } from "mycel-native"
 import { computed, ref, watch } from "vue"
 import SourceField from "../source/SourceField.vue"
+import { refsById } from "./refs/registry"
+import ReferenceChip from "./refs/ReferenceChip.vue"
 
 const props = defineProps<RichNodeViewProps>()
 
@@ -46,6 +48,12 @@ const shown = computed(() => {
     default: return source.value
   }
 })
+
+/** A `@key` reference: shown as what it points at (`refs/`), until it is selected for editing. */
+/** The references the editor was set up with (`extras.ts` puts them in this atom's options). */
+const refs = () => refsById(props.extension.options.refsId)
+const reference = computed(() => (props.node.type === "rawInline" ? refs()?.resolve(source.value) : undefined))
+const chip = computed(() => reference.value !== undefined && !props.selected)
 
 const draft = ref("")
 /** Whether the draft is a call the block model reads as one (a call only). */
@@ -91,7 +99,7 @@ function done() {
 </script>
 
 <template>
-  <View :class="[
+  <View :class="chip ? '' : [
     'rounded border bg-muted',
     inline ? 'px-1' : 'my-1 px-3 py-2',
     props.selected ? (invalid ? 'border-destructive' : 'border-primary') : 'border-transparent',
@@ -115,6 +123,7 @@ function done() {
       @submit="done"
       @keyPress="(e) => e.key === 'Escape' && done()"
     />
+    <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" />
     <Text v-else class="font-mono text-sm text-foreground">{{ shown }}</Text>
   </View>
 </template>

@@ -10,6 +10,7 @@ import { Text, View } from "nsh"
 import { Typst } from "mycel-native"
 import { computed, onUnmounted, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
+import { setPageOpener } from "./src/editor/links/pages"
 import { ENGINE, useDocument } from "./src/files/document"
 import { useFileCommands } from "./src/files/fileCommands"
 import { useOpenFromOutside } from "./src/files/outside"
@@ -105,6 +106,8 @@ usePaneCommands({ pageOf: () => page.value?.id ?? null })
 void startPanePrefs()
 void startPanes()
 setPreviewHooks({ openPage: (id) => void pages.open(id) })
+// A link to a page in the editor (Ctrl/Cmd-click, the link bubble) opens it the same way.
+setPageOpener((id) => showPage(id, false))
 
 /** The engine pane `key` compiles in: the open document's or page's for the first, its own for the second. */
 const engineOf = (key: string) => (key === "b" ? secondPaneEngine() : page.value ? PAGE_ENGINE : ENGINE)
@@ -208,6 +211,8 @@ const sourceB = sourceModeOf("b")
                 v-for="generation in [pages.generation.value]"
                 :key="generation"
                 :content="blocks"
+                :pageId="page?.id ?? null"
+                ownsOptions
                 :editable="readOnly === null"
                 @ready="pages.ready"
                 @session="sourceA.attach"
@@ -233,6 +238,7 @@ const sourceB = sourceModeOf("b")
               v-for="generation in [pages.generation.value]"
               :key="generation"
               :content="blocks"
+              :pageId="page?.id ?? null"
               :editable="readOnly === null && mirrors"
               @session="sourceB.attach"
               @change="(b) => relayEdit('b', b, pages.edit)"
