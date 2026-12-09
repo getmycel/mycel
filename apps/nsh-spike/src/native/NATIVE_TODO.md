@@ -151,3 +151,7 @@ Other native code on main: `menu.rs` → ✔ `app.applicationMenu` / `onMenuComm
 
 Done (lane R, 2026-12-09): `files.linkPage`, `workspace.followContent`, `files.exportBundle` (a workspace page's
 files are those of the page open in `engineId`).
+
+| Facade | Rust | Main |
+|---|---|---|
+| `engine.previewMain` (lane B3) | `Typst::preview_main(engine_id: u32) -> Result<String, String>` (async): the engine's main text, `e.world.main_text()`, which `compile` sets from `preview::main`; an error before the first compile. The editor's one-column layout (`editor/oneColumn.ts`) swaps its `#include "/doc.typ"` for `/layout.typ` and passes it to `layoutRegions`; until then rendered blocks keep the preview's crops | `web/engine-host.ts` `previewMain` (used by `oneColumnLayout`) |

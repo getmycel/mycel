@@ -8,7 +8,7 @@
 // bubble over selected text, the link bubble at a link, the context menu
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
-import { View, type ContextMenuEvent, type GestureResponderEvent, type ViewRef } from "nsh"
+import { Text, View, type ContextMenuEvent, type GestureResponderEvent, type ViewProps, type ViewRef } from "nsh"
 import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
@@ -27,6 +27,16 @@ import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
+import { useHeadingNumbers } from "./headingNumbers"
+import { COLUMN_GUTTER, clampEditorZoom, columnGutter, editorZoom, sizedText, zoomKeysPlugin } from "./zoom"
+import { COLUMN_SETTLE_MS, columnPoints } from "./oneColumn"
+import { wheelFactor } from "../preview/zoom"
+import { addImageFiles, dropPosition, imageFilesOf, imageResolver, type GivenFile } from "./images/imageFiles"
+import { notify } from "../dialogs/toasts"
+import { isNotNative } from "../native/not-native"
+
+/** What a view hears when files are dropped on it (`onFileDrop`). */
+type FileDropEvent = Parameters<NonNullable<ViewProps["onFileDrop"]>>[0]
 import { previewIn } from "../preview/registry"
 import Backlinks from "./links/Backlinks.vue"
 import FrontMatter from "./frontmatter/FrontMatter.vue"
@@ -58,6 +68,8 @@ const emit = defineEmits<{
 /** What this editor shares with its atoms' node views. */
 const shared = openEditorContext()
 onUnmounted(shared.close)
+// Image blocks show the page's file their `src` names (`images/imageFiles.ts`).
+shared.context.resolveImage = imageResolver(() => props.pageId ?? null)
 const extras = createEditorExtras({ pageId: () => props.pageId ?? null, editor: shared.context })
 const slash = createSlashMenu(extras.slash)
 /** Typst source pasted as blocks, Mod-Shift-V as plain text. */
@@ -67,13 +79,25 @@ const atomKeys = createAtomKeys()
 /** Mod-K opens the link editor for the selection or the link at the caret. */
 const linkKey = new RichEditorPlugin("mycelLinkKey").captureKeys(["Mod-k"], () => startLinkEdit())
 linkKey.capturing = true
+/** Ctrl/⌘ +, − and 0 zoom the editor (`zoom.ts`). */
+const zoomKeys = zoomKeysPlugin()
+void editorZoom.load()
+/** The window's editor zoom, which this editor's text, column and rendered blocks scale by. */
+const zoom = computed(() => editorZoom.get())
+watch(zoom, (value) => (shared.context.zoom.value = value), { immediate: true })
+
+/** Ctrl/⌘ + wheel zooms; any wheel may have scrolled the editor. */
+function onWheel(event: { delta: { y: number }; deltaMode: "points" | "lines"; modifiers: { control: boolean; platform: boolean } }) {
+  if (event.modifiers.control || event.modifiers.platform) editorZoom.set(clampEditorZoom(Math.round(zoom.value * wheelFactor(event.delta.y, event.deltaMode) * 100) / 100))
+  measureSoon()
+}
 
 const editor = createRichEditor({
   extensions: [
     ...mycelExtensions({ editorId: shared.id }),
     ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
-    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin] }),
+    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin, zoomKeys] }),
   ],
   content: props.content,
   format: "json",
@@ -204,6 +228,14 @@ watch(
 
 const tick = editorTick(editor)
 const format = computed(() => (tick.value, formatState(editor)))
+/** Moves with each layout of the document, after which places in it are read again. */
+const laidOut = ref(0)
+
+/** Headings as the template sets them: their looks, and their numbers drawn in the content layer (`headingNumbers.ts`). */
+const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, (level) =>
+  // The heading's typography without its margin: the number sits on its first line.
+  ["font-bold text-foreground", headingSize(level)].join(" "),
+)
 
 // ---- Links ----------------------------------------------------------------
 
@@ -256,6 +288,31 @@ function toggle(mark: FormatMark) {
 function color(value: string | null) {
   editor.run(setColor(value))
   editor.focus()
+}
+
+// ---- Image files pasted or dropped ----------------------------------------------
+
+/** Stores the pictures among `files` with the page and inserts them at `at` (between blocks), else at the selection. */
+async function addImages(files: readonly GivenFile[], at: number | null) {
+  if (!imageFilesOf(files).length || !editor.isEditable) return
+  const id = props.pageId
+  if (!id) return notify("Images are kept with a page: open or make one first.", true)
+  try {
+    await addImageFiles(editor, id, files, at)
+    shared.context.files.value++
+  } catch (error) {
+    notify(isNotNative(error) ? "Adding images isn't available in this build yet." : `Couldn't add the image: ${error instanceof Error ? error.message : String(error)}`, true)
+  }
+}
+
+/** Files dropped from a file manager: the pictures go after the block under the pointer. */
+async function droppedFiles(event: FileDropEvent) {
+  const read = await Promise.all(
+    event.files.map(async (file): Promise<GivenFile[]> => (file.status === "read" && file.file ? [{ name: file.name, mime: file.type, data: new Uint8Array(await file.file.arrayBuffer()) }] : [])),
+  )
+  const files = read.flat()
+  const pos = event.pagePosition ? editor.posAtPageCoords(event.pagePosition) : null
+  await addImages(files, dropPosition(editor, pos))
 }
 
 // ---- The context menu and the block handle ------------------------------------
@@ -311,25 +368,66 @@ function dropBlock() {
   dragging.value = false
 }
 
-/** The room around the text: `px-10 py-8`, and above and below it the front matter's and the linked-from list's. */
+/** The room around the text: `py-8` and at least `px-10`, more to centre the column; above and below it the front matter's and the linked-from list's. */
 const TEXT_ROOM = 32
 const headerHeight = ref(0)
 const footerHeight = ref(0)
-const contentRoom = computed(() => ({ paddingTop: headerHeight.value + TEXT_ROOM, paddingBottom: footerHeight.value + TEXT_ROOM }))
+/** The editor's width, which the column is centred in. */
+const paneWidth = ref(0)
+/** The room each side of the column (`zoom.ts`). */
+const gutter = computed(() => columnGutter(paneWidth.value, zoom.value))
+const contentRoom = computed(() => ({
+  paddingTop: headerHeight.value + TEXT_ROOM,
+  paddingBottom: footerHeight.value + TEXT_ROOM,
+  paddingLeft: gutter.value,
+  paddingRight: gutter.value,
+}))
+/** The front matter and the linked-from list line up with the column (they hold `px-10` of their own). */
+const besideColumn = computed(() => ({ left: gutter.value - COLUMN_GUTTER, right: gutter.value - COLUMN_GUTTER }))
+/**
+ * The column's width in points at the editor's scale, which rendered blocks
+ * are laid out to (`oneColumn.ts`), as main's `useEditorWidth`: in steps,
+ * once a resize settles (at once the first time), and not while hidden.
+ */
+const columnPt = computed(() => columnPoints(paneWidth.value - 2 * gutter.value, zoom.value))
+let columnTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  columnPt,
+  (width) => {
+    clearTimeout(columnTimer)
+    if (width <= 0 || width === shared.context.column.value) return
+    const wait = shared.context.column.value ? COLUMN_SETTLE_MS : 0
+    columnTimer = setTimeout(() => (shared.context.column.value = width), wait)
+  },
+  { immediate: true },
+)
+onUnmounted(() => clearTimeout(columnTimer))
 
-const classes = {
-  content: "px-10 py-8",
+/** The editor's own text sizes at 100%, as `[size, leading]` in points: Tailwind's `text-base leading-relaxed`, `text-sm`, `text-3xl`… */
+const TEXT = { body: [16, 26], code: [14, 20] } as const
+const HEADING_TEXT: Record<number, readonly [number, number]> = { 1: [30, 36], 2: [24, 32], 3: [20, 28] }
+/** A heading level's size classes at the zoom. */
+const headingSize = (level: number): string => {
+  const size = HEADING_TEXT[level]
+  return size ? sizedText(size[0], size[1], zoom.value) : sizedText(TEXT.body[0], TEXT.body[1], zoom.value)
+}
+
+const classes = computed(() => ({
+  content: "py-8",
   nodes: {
     heading: "font-bold text-foreground mt-4",
-    "heading[level=1]": "text-3xl",
-    "heading[level=2]": "text-2xl",
-    "heading[level=3]": "text-xl",
-    paragraph: "text-base text-foreground leading-relaxed",
+    "heading[level=1]": headingSize(1),
+    "heading[level=2]": headingSize(2),
+    "heading[level=3]": headingSize(3),
+    "heading[level=4]": headingSize(4),
+    "heading[level=5]": headingSize(5),
+    "heading[level=6]": headingSize(6),
+    paragraph: `${sizedText(TEXT.body[0], TEXT.body[1], zoom.value)} text-foreground`,
     bulletList: "pl-6",
     orderedList: "pl-6",
     taskList: "pl-6",
     blockquote: "border-l-4 border-border pl-4 text-muted-foreground",
-    codeBlock: "font-mono text-sm bg-muted p-3 rounded-md",
+    codeBlock: `font-mono ${sizedText(TEXT.code[0], TEXT.code[1], zoom.value)} bg-muted p-3 rounded-md`,
     functionBlock: "border border-border rounded-md p-3",
     tableHeader: "font-semibold",
   },
@@ -346,7 +444,7 @@ const classes = {
   taskCheckmark: "text-primary-foreground",
   selectedCell: "bg-primary/10",
   tableGrip: "bg-muted-foreground/60 rounded-full",
-}
+}))
 </script>
 
 <template>
@@ -354,17 +452,19 @@ const classes = {
     ref="root"
     class="flex-1"
     @contextMenu="openContextMenu"
-    @wheel="measureSoon"
-    @layout="(e) => { box.setViewport(e.bounds.size.height); measureSoon() }"
+    @wheel="(e) => onWheel(e)"
+    @layout="(e) => { box.setViewport(e.bounds.size.height); paneWidth = e.bounds.size.width; laidOut++; measureSoon() }"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
+    @fileDrop="(e) => void droppedFiles(e)"
   >
     <RichEditor
       :editor="editor"
       :classes="classes"
-      :styles="{ marks: marksLook, content: contentRoom }"
+      :styles="{ marks: marksLook, content: contentRoom, nodes: headingNumbers.nodeStyles.value }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
-      @contentSizeChange="(e) => { box.setContent(e.contentSize.height); measureSoon() }"
+      @contentSizeChange="(e) => { box.setContent(e.contentSize.height); laidOut++; measureSoon() }"
+      @pasteFiles="(e) => void addImages(e.paste.files, null)"
       testID="editor"
       class="flex-1"
     >
@@ -392,8 +492,18 @@ const classes = {
       </template>
       <template #contentLayer>
         <View ref="marker" class="absolute left-0 size-px" :style="{ top: markerTop }" />
+        <!-- Each heading's number, over the spacer before its text (`headingNumbers.ts`). -->
+        <View
+          v-for="shown in headingNumbers.numbers.value"
+          :key="shown.from"
+          class="absolute"
+          :style="{ left: shown.left, top: shown.top }"
+          @layout="(e) => headingNumbers.measured(shown.from, e.bounds.size.width)"
+        >
+          <Text testID="heading-number" :class="shown.className" :style="shown.style">{{ shown.number }}</Text>
+        </View>
         <!-- The front matter and the linked-from list scroll with the document: in the layer over it, in the room its padding leaves. -->
-        <View class="absolute inset-x-0 top-0" @layout="(e) => (headerHeight = e.bounds.size.height)">
+        <View class="absolute top-0" :style="besideColumn" @layout="(e) => (headerHeight = e.bounds.size.height)">
           <FrontMatter
             v-if="template"
             :template="template!"
@@ -402,7 +512,7 @@ const classes = {
             @openOptions="() => showDialog('options')"
           />
         </View>
-        <View class="absolute inset-x-0 bottom-0" @layout="(e) => (footerHeight = e.bounds.size.height)">
+        <View class="absolute bottom-0" :style="besideColumn" @layout="(e) => (footerHeight = e.bounds.size.height)">
           <Backlinks :pageId="props.pageId ?? null" />
         </View>
         <View

@@ -196,3 +196,17 @@ test("the format bubble's colour menu colours the selection, None takes it off",
   await app.press("None")
   await app.waitUntil(() => /\n\nword\n$/.test(source(app)))
 })
+
+test("Ctrl + and Ctrl − zoom the editor's text, Ctrl 0 puts it back", async () => {
+  const app = await atEnd()
+  const size = (text: string) => Math.round(app.spanStyle(`id:editor >> text:${text}`).fontSize * 10) / 10
+  expect(size("Hello")).toBe(16)
+  await app.keyboard.press("mod+=")
+  await app.waitUntil(() => size("Hello") === 17.6)
+  expect(size("Notes")).toBe(33)
+  await app.keyboard.press("mod+-")
+  await app.keyboard.press("mod+-")
+  await app.waitUntil(() => size("Hello") === 14.4)
+  await app.keyboard.press("mod+0")
+  await app.waitUntil(() => size("Hello") === 16)
+})
