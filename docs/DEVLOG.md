@@ -1291,3 +1291,16 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **The dev server didn't see new theme files:** `themes/` is outside the app, so a file added while `bun run dev` ran stayed out of the glob even after a browser reload (a cache-busted fetch had it). `watchThemes` in `vite.config.ts` adds the folder to the watcher, invalidates `themes.ts` and reloads the page; checked by adding and removing a probe file (in, then out, without a restart).
 - **Dimmed preview pages** (asked for: dim the preview's white background as an option in dark themes). A Settings checkbox, kept with the theme choice (`dimPreview`). `useTheme` sets `--preview-dim` to 0.15 only while the theme is dark; each preview page has an `::after` layer of `rgb(0 0 0 / var(--preview-dim))` with `pointer-events: none`. A layer instead of `filter: brightness()`: a filter on a page-sized SVG can force a re-raster on scroll. Checked in Chromium: under Mocha the layer is `rgba(0,0,0,0.15)` and `elementFromPoint` still lands in the page; under Latte with the option on it is transparent.
 - **The dimming is a slider** (asked for). Off to 50% in 5% steps (`previewDim`, a percent; `MAX_PREVIEW_DIM`). 50% stops where black text on the dimmed paper is still 5.3:1 (the test checks it stays at 4.5 or more). An on/off `dimPreview: true` stored by the first version reads as 15%. Checked in Chromium: the old setting showed 15%, three Right arrows made it 30% (layer `rgba(0,0,0,0.3)`, stored 30), Home turned it Off.
+
+## 2026-12-09: Desktop memory blow-up when resizing (AppImage on NVIDIA)
+
+- **Reported:** the desktop app is slower than the web app, and WebKit's memory climbs when a split is dragged repeatedly.
+- **Cause, measured:** the AppImage bundles the build host's WebKitGTK (2.52.6, from Ubuntu 24.04). On the NVIDIA driver, its DMA-BUF renderer allocates GPU buffers on every resize. The same editor/preview drag peaked at:
+  - AppImage: 7.5 GB of web process memory and +5.6 GB of VRAM, with 1–2.6 GiB/s uploaded to the GPU.
+  - The same AppImage with `WEBKIT_DISABLE_DMABUF_RENDERER=1`: 0.96 GB, no VRAM rise.
+  - System WebKitGTK 2.54.4 (Arch): 0.91 GB, +0.5 GB.
+  - The AppImage's binary inside the GNOME 51 Flatpak runtime (WebKitGTK 2.54.3): 0.83 GB, +1.1 GB.
+- **Ruled out:** the page code. Holding preview pages at a fixed width during a drag made it slower and saved nothing; it was reverted.
+- **Fix:** `webkit::disable_dmabuf_in_appimage_on_nvidia()` (`src-tauri/src/webkit.rs`), called first in `run()` on Linux. It sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` only when `APPIMAGE` is set and `/sys/module/nvidia` exists, and never over a value the user set. Checked: a launch with `APPIMAGE` set passes the variable to the web process; a plain launch doesn't.
+- **The narrower switch didn't help:** `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` (shared memory, compositing kept) still peaked at 4.0–4.9 GB and filled the VRAM. So the AppImage pays with no GPU compositing on NVIDIA. With the variable set, 2.48–2.52 also crash on `document.startViewTransition()` (WebKit bug 324730): no view transitions while the AppImage ships this WebKit. A README note says how to turn it back on (`=0`).
+- **Next:** ship Linux as a Flatpak on the GNOME runtime (current WebKit kept up to date by the runtime, matching NVIDIA GL extension). Not started.
