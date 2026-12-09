@@ -266,5 +266,5 @@ export function convertDocument(name: string, bytes: Uint8Array, present?: reado
  * the opened file whose files go along, `null` for a workspace page.
  */
 export function exportBundle(source: string, title: string, from: string | null, engineId: EngineId): Promise<Uint8Array> {
-  return notNative("files.exportBundle")
+  return Files.bundle(source, title, from, engineId)
 }

@@ -228,6 +228,34 @@ pub(crate) fn forget_engine(engine_id: u32) {
     lock(loaded()).remove(&engine_id);
 }
 
+/// Gives engine `engine_id` one more file (`rel`, at `/` + `rel`), or
+/// replaces it, as [`give`] would.
+pub(crate) fn give_one(engine_id: u32, rel: &str, bytes: Vec<u8>) -> Result<(), String> {
+    let engine = crate::engine(engine_id);
+    lock(&engine)
+        .world
+        .set_file(&format!("/{rel}"), bytes)
+        .map_err(|e| e.to_string())?;
+    lock(loaded())
+        .entry(engine_id)
+        .or_default()
+        .insert(rel.to_owned());
+    Ok(())
+}
+
+/// Takes file `rel` away from engine `engine_id`.
+pub(crate) fn take_one(engine_id: u32, rel: &str) -> Result<(), String> {
+    let engine = crate::engine(engine_id);
+    lock(&engine)
+        .world
+        .remove_file(&format!("/{rel}"))
+        .map_err(|e| e.to_string())?;
+    if let Some(given) = lock(loaded()).get_mut(&engine_id) {
+        given.remove(rel);
+    }
+    Ok(())
+}
+
 /// Page `source` titled `title`, with `files`, as a `.mycel` file: the
 /// packages engine `engine_id`'s last compile used go along, and its first
 /// page as the thumbnail.
@@ -387,6 +415,41 @@ impl Files {
                 crate::workspace::note_saved(&path, &data, &source)?;
             }
             Ok(outcome)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// Page `source` titled `title` as a `.mycel` file's bytes, for Export:
+    /// with the files of opened file `from` (a linked page's own, when it
+    /// has one), else those of the workspace page open in engine
+    /// `engine_id`; the packages that engine's last compile used, and a
+    /// thumbnail of its first page. Nothing is written or linked.
+    pub async fn bundle(
+        source: String,
+        title: String,
+        from: Option<String>,
+        engine_id: u32,
+        sys: System,
+    ) -> Result<Vec<u8>, String> {
+        if let Some(from) = &from {
+            known(from)?;
+        }
+        let workspace = crate::workspace::handle(&sys).ok();
+        blocking(move || {
+            let linked = match (&workspace, &from) {
+                (Some(workspace), Some(from)) => crate::workspace::linked_bundle(workspace, from)?,
+                _ => None,
+            };
+            let files = match (linked, &from, &workspace) {
+                (Some((_, files)), _, _) => files,
+                (None, Some(from), _) => files_of(from, &source)?.to_vec(),
+                (None, None, Some(workspace)) => {
+                    crate::workspace::engine_page_files(workspace, engine_id)?
+                }
+                (None, None, None) => Vec::new(),
+            };
+            pack(engine_id, &title, &source, &files)
         })
         .await
         .map_err(|e| e.to_string())?

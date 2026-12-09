@@ -54,6 +54,10 @@ Doc changes the UI lanes should know:
 Done (lane R, 2026-12-09): every `engine` P1 stub but `fontFaces` (regions, crops, snippets, texts, project files,
 package functions, used packages, template starters and files, plugin manifests, built-in plugins), and the file links.
 `templateStarter`, `packageFunctions` and `pluginManifest` fetch the packages they need from Typst Universe first.
+The five page-file calls (`listPageFiles`, `readPageFile`, `writePageFile`, `renamePageFile`, `removePageFile`) and
+`workspace.collectAssets` (P2) are done too. `collectAssets` keeps every asset key any stored document names (every
+workspace's pages and index, so library packages and fonts), and runs under the workspace's lock; an asset put with
+`putAsset` but not yet in a page counts as unused, as on main without `keep`.
 Left:
 
 | Facade stub | Rust to add | Ports |
@@ -73,11 +77,6 @@ Left:
 | `library.removeLibraryFont` | `Library::remove_font(key: String, sys) -> Result<(), String>` | `store/index.ts` `removeFont` (466) |
 | `library.onLibraryChanged` | `Library::on(event: String, listener: Callback<()>, sys) -> Stop` | `store/index.ts` `observeLibrary` / `observePermissions` (503, 514) |
 | `engine.fontFaces` | `Typst::font_faces(family: String) -> Result<Vec<Vec<u8>>, String>` (async; the files the engines' `FontBook` resolves `family` to: system, library) | `web/document-fonts.ts` (loads a document's fonts into the editor) |
-| `workspace.listPageFiles` | `Pages::files(id: String, sys) -> Result<Vec<PageFile>, String>` (`{ path, kind: "asset"/"source", size }`) | `store/index.ts` `OpenPage.files` / `sources`; `web/composables/usePageFiles.ts` |
-| `workspace.readPageFile` | `Pages::read_file(id: String, path: String, sys) -> Result<Option<Vec<u8>>, String>` (async) | `store/index.ts` `OpenPage.files` + `AssetStore.get` |
-| `workspace.writePageFile` | `Pages::write_file(id: String, path: String, data: Vec<u8>, sys) -> Result<(), String>` (async; text < 1 MiB to `sources`, else an asset; the open page's engine gets it) | `store/sources.ts` `sourceText`; `store/assets.ts` |
-| `workspace.renamePageFile` | `Pages::rename_file(id, from: String, to: String, sys) -> Result<bool, String>` | `store/assets.ts` `freePath`; `web/composables/usePageFiles.ts` |
-| `workspace.removePageFile` | `Pages::remove_file(id, path: String, sys) -> Result<(), String>` | `web/composables/usePageFiles.ts` |
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
@@ -108,7 +107,6 @@ Left:
 | `workspace.setWorkspaceSettings` | `Workspaces::set_settings(settings: WorkspaceSettings, sys) -> Result<(), String>` | `web/composables/useWorkspace.ts` `update` |
 | `workspace.linksFrom` | `Pages::links_from(id: String, sys) -> Result<Vec<PageInfo>, String>` (`mycel://page/` links in the fragment) | `store/index.ts` `linksFrom` (400), `pageLinksIn` |
 | `workspace.linkedFrom` | `Pages::linked_from(id: String, sys) -> Result<Vec<PageInfo>, String>` | `store/index.ts` `linkedFrom` (408) |
-| `workspace.collectAssets` | `Pages::collect_assets(sys) -> Result<u32, String>` (async; every workspace's used keys kept) | `store/index.ts` `collectAssets` (722); `tauri/store.rs` `store_asset_keys`/`store_asset_delete` |
 | `engine.exportHtml` | `Typst::html(engine_id: u32) -> Result<HtmlOutput, String>` (async) | `tauri/engine.rs` `engine_html` (419) |
 | `library.cachedPackages` | `Library::cached_packages(sys) -> Result<Vec<CachedPackage>, String>`; `settle.rs` `package()` keeps archives under the app's data folder | `engine/index.ts` `cachedPackages` (Cache API on main) |
 | `library.clearPackageCache` | `Library::clear_package_cache(sys) -> Result<(), String>` | new |
@@ -133,7 +131,7 @@ counterpart on NSH.
 | `engine_package_paths`, `engine_package_file` | inside (`bundle.rs` packs the used packages) |
 | `store_doc_load`, `store_doc_append`, `store_doc_compact` | inside (`store.rs`, `ydoc.rs`; pages via `workspace.openPage`/`editPage` ✔) |
 | `store_doc_remove` | inside ✔ `workspace.deletePage` |
-| `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | ✔ `workspace.putAsset` / `getAsset`; stub `collectAssets` |
+| `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | ✔ `workspace.putAsset` / `getAsset` / `collectAssets` |
 | `store_meta`, `store_set_meta` | inside (index state); the menu-bar flag is in NSH `Storage` (`app.setMenuBarHidden` ✔) |
 | `file_open_dialog` | ✔ `files.openDialog`; `forImport`: stub `files.importDialog` |
 | `file_take_opened` (+ `files-opened` event) | ✔ `files.onOpenFiles` (`Application.on("openFiles")`) + stub `files.openPath` |
@@ -157,8 +155,7 @@ Other native code on main: `menu.rs` → ✔ `app.applicationMenu` / `onMenuComm
 `watch.rs` → ✔ `Files.on`; `thumbnail.rs` → inside `bundle.rs`; `migrate.rs` (IndexedDB copy), `webkit.rs`, `ipc.rs`,
 `export.rs` (mobile) → n/a.
 
-## Still open, added by the UI lanes
+## Added by the UI lanes
 
-| Facade stub | Rust to add | Ports |
-| --- | --- | --- |
-| `files.exportBundle` | `Files::bundle(source: String, title: String, from: Option<String>, engine_id: u32, sys) -> Result<Vec<u8>, String>` (async): the bytes `bundle.rs` writes for Save As `.mycel`, without a file or a link (Export `.mycel` saves them with `saveBytesDialog`) | `web/utils/exportBundle`; `ext/bundle.rs` |
+Done (lane R, 2026-12-09): `files.linkPage`, `workspace.followContent`, `files.exportBundle` (a workspace page's
+files are those of the page open in `engineId`).
