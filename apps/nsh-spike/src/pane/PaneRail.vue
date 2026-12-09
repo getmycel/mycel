@@ -4,6 +4,7 @@
 // which of them the last compile read from the pane's preview. The fold is
 // the remembered one, except beside a narrow editor side, where it shows
 // folded unless the user opened it there.
+import { View } from "nsh"
 import { computed, onUnmounted, watch } from "vue"
 import { previewFor } from "../preview/registry"
 import type { PaneContext } from "../shell/layout"
@@ -50,16 +51,20 @@ function fold(next: boolean) {
 </script>
 
 <template>
-  <DocumentRail
-    :outline="rail.outline.value"
-    :active="rail.active()"
-    :entries="props.files ?? []"
-    :includes="session.compile.details.value?.includes ?? []"
-    :used="session.compile.used.value"
-    :current="props.current ?? null"
-    :folded="folded"
-    @jump="(entry) => void rail.jump(entry)"
-    @show="(path) => emit('show', path)"
-    @fold="fold"
-  />
+  <!-- In a View: nsh-vue reads a root component's props where this rail is drawn,
+       so a change of its outline would draw the slot, and a new rail, again. -->
+  <View class="flex-row">
+    <DocumentRail
+      :outline="rail.outline.value"
+      :active="rail.active()"
+      :entries="props.files ?? []"
+      :includes="session.compile.details.value?.includes ?? []"
+      :used="session.compile.used.value"
+      :current="props.current ?? null"
+      :folded="folded"
+      @jump="(entry) => void rail.jump(entry)"
+      @show="(path) => emit('show', path)"
+      @fold="fold"
+    />
+  </View>
 </template>

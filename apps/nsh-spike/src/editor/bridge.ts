@@ -7,7 +7,8 @@
 // nothing; `onScroll` is heard when the viewport or the content changes size.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
-import { chain, scrollIntoView, setTextSelection, type RichEditorSession, type RichNodeJSON } from "nsh/base"
+import { chain, scrollIntoView, setTextSelection, type RichDecoration, type RichEditorSession, type RichNodeJSON } from "nsh/base"
+import { DURATION, REVEAL_FADE } from "../ui/motion"
 import type { BlockPlace, CaretLocation, EditorBridge, EditorScroll, Stop } from "../pane/editor-bridge"
 import { blockAt, nodeSize, rangeAt, topBlocks } from "./blocks"
 
@@ -91,6 +92,25 @@ export function blockPlaces(editor: RichEditorSession): BlockPlace[] {
   return places
 }
 
+/** The key of the revealed block's highlight. */
+const REVEAL_KEY = "mycelReveal"
+/** How long a revealed block stays highlighted before it fades (main's flash is 1.6 s in all). */
+export const REVEAL_HOLD = 1200
+
+/** The highlight on a revealed block `from..to`: lit, then fading. */
+export function revealDecoration(from: number, to: number, fading: boolean): RichDecoration {
+  const look = fading ? `bg-transparent ${REVEAL_FADE}` : "bg-primary/25"
+  return { from, to, kind: "node", attrs: { class: `rounded-(--radius-sm) ${look}` } }
+}
+
+/** Highlights the block `from..to` briefly, as main's `highlightBlock` flashes it. */
+function flashBlock(editor: RichEditorSession, from: number, to: number): void {
+  editor.setDecorations(REVEAL_KEY, [revealDecoration(from, to, false)])
+  // Decorations map through edits; the positions here are where they started.
+  setTimeout(() => editor.setDecorations(REVEAL_KEY, [revealDecoration(from, to, true)]), REVEAL_HOLD)
+  setTimeout(() => editor.setDecorations(REVEAL_KEY, []), REVEAL_HOLD + DURATION.slow)
+}
+
 /** Selects the block at `path` (its text after `prefix`, an atom as a whole) and scrolls to it. Whether it was there. */
 export function revealPath(editor: RichEditorSession, path: readonly number[], prefix = ""): boolean {
   const block = rangeAt(editor.getJSON(), path)
@@ -103,6 +123,7 @@ export function revealPath(editor: RichEditorSession, path: readonly number[], p
     const end = (editor.resolve(text) as { end: number }).end
     editor.run(chain([setTextSelection(Math.min(text + textLength(prefix), end)), scrollIntoView()]))
   }
+  flashBlock(editor, block.from, block.to)
   editor.focus()
   return true
 }

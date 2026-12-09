@@ -196,3 +196,12 @@ the palette's.
 | Highlighting arrives, errors are underlined | instant: they follow the text as it is typed, a fade would flicker at every pause | — | tested (decorations, diagnostics as data) |
 | A source notice appears (text kept open, edits lost on a switch) | instant, as the file notices | — | tested (notice text) |
 | An atom's source field opens or closes (select, Escape, Ctrl+Enter) | instant swap of the chip and the field, the selection border's colour as before | — | not tested headless (node views) |
+
+## Block editor: motion inventory
+
+`src/editor/`: the document's blocks, their rendered crops, the bubbles and menus around them.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| A block the preview revealed (a click in the preview) | node decoration: lit at `bg-primary/25`, held 1.2 s, then `REVEAL_FADE` (colour, `slow`, ease-out) | the fade is cut (`motion-reduce:transition-none`); the highlight still holds and goes | tested (decorations as data); fade not watched |
+| An atom's source field opens (Enter, a press) or closes (Escape, Ctrl+Enter) | instant swap of the chip and the field | — | tested (`editor.test.tsx`) |

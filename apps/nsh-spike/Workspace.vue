@@ -192,6 +192,7 @@ const sourceB = sourceModeOf("b")
                 <Text class="text-sm text-muted-foreground">{{ notice }}</Text>
               </View>
               <Editor
+                :pane="pane.key"
                 v-for="generation in [pages.generation.value]"
                 :key="generation"
                 :content="blocks"
@@ -204,6 +205,7 @@ const sourceB = sourceModeOf("b")
             <!-- A file: a new editor for each one opened, so undo stays within it. -->
             <View v-else class="flex-1">
               <Editor
+                :pane="pane.key"
                 v-for="generation in [doc.generation.value]"
                 :key="generation"
                 :content="Typst.toBlocks(doc.source.value)"
@@ -217,6 +219,7 @@ const sourceB = sourceModeOf("b")
         <View v-else-if="showsPage(pane.key)" testID="side-page" class="flex-1">
           <SourcePane :pane="pane" :editable="readOnly === null && mirrors" :name="page?.title ?? ''">
             <Editor
+              :pane="pane.key"
               v-for="generation in [pages.generation.value]"
               :key="generation"
               :content="blocks"

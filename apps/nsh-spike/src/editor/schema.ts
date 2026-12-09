@@ -6,6 +6,7 @@ import {
   Bold,
   HorizontalRule,
   Italic,
+  RichEditorPlugin,
   RichTableCell,
   RichTableHeader,
   StarterKit,
@@ -152,6 +153,15 @@ const MycelStrike = Strike.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-x"
 /** The divider, whose `---` is `typing.ts`'s: NSH's rule would split a table around it. */
 const MycelHorizontalRule = HorizontalRule.extend({ addInputRules: () => [] })
 
+/** The keys of the decorations the app sets on a document (`editor.setDecorations` needs a plugin of each). */
+export const DECORATION_KEYS = ["mycelReveal", "mycelDiagnostics"] as const
+
+/** A plugin per decoration key: the revealed block's flash, the compile's problems on their blocks. */
+const MycelDecorations = defineExtension({
+  name: "mycelDecorations",
+  addProseMirrorPlugins: () => DECORATION_KEYS.map((key) => new RichEditorPlugin(key)),
+})
+
 /** The editor's extensions. */
 export function mycelExtensions(): RichExtension[] {
   return [
@@ -194,5 +204,6 @@ export function mycelExtensions(): RichExtension[] {
     mycelCell(RichTableCell, "cell", "td"),
     mycelCell(RichTableHeader, "header_cell", "th"),
     MycelAttributes,
+    MycelDecorations,
   ]
 }

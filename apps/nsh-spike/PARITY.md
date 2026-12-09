@@ -201,7 +201,7 @@ Rendered blocks and look:
 - [ ] Rendered crops swap without a blank frame — `block-render.ts` — type elsewhere, crops never disappear (smoke: "must swap without a blank frame")
 - [ ] Raw blocks that draw nothing read as a note (comments) or "uses …" (imports) — `editor/raw-kind.ts` — a `//` comment is a muted aside
 - [ ] Diagnostics on the block they point at (error/warning class, message after) — `editor/diagnostics.ts` — smoke: "its error shows on the block"
-- [ ] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C
+- [x] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C — spike: `editor/bridge.ts: revealPath` selects and flashes (node decoration, `REVEAL_FADE`); the editors register their bridge with their pane (`Workspace.vue`), tested (`bridge.test.ts`, the preview's jump tests)
 - [ ] Headings look like the template (number, font, size, colour) — `editor/heading-look.ts` — thesis template heading shows "2.1" in its font
 - [ ] Images in the editor resolve to the stored picture; pasted and dropped image files stored with the page — `editor/image.ts: ImageFiles`, `usePageFiles.ts` — smoke: "Paste an image file, then drop one"
 - [ ] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails
