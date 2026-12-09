@@ -11,6 +11,7 @@ import AboutDialog from "./AboutDialog.vue"
 import CommandPalette from "./CommandPalette.vue"
 import { useDialogCommands } from "./dialogCommands"
 import ExportDialog from "./ExportDialog.vue"
+import SourceDialog from "../editor/refs/SourceDialog.vue"
 import PromptDialog from "./PromptDialog.vue"
 import SettingsDialog from "./SettingsDialog.vue"
 import ShortcutsDialog from "./ShortcutsDialog.vue"
@@ -33,6 +34,7 @@ useDialogCommands()
     <UpdateDialog />
     <StarterDialog />
     <PromptDialog />
+    <SourceDialog />
     <ToastStack />
   </View>
 </template>

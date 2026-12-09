@@ -33,6 +33,8 @@ export interface SlashMenu {
   choose(index: number): void
   /** Closes the menu, keeping the text (Escape). */
   dismiss(): void
+  /** Keeps the menu closed while the text is `text` or grows from it: for an item that puts its typed text back (a cancelled dialog). */
+  suppress(text: string): void
 }
 
 /** What else the block menu offers: more items, and more triggers for the same list. */
@@ -96,7 +98,7 @@ export function createSlashMenu(options: SlashOptions = {}): SlashMenu {
       const open = state.value
       const item = open?.items[index]
       if (!editor || !open || !item) return
-      if (item.run) item.run(editor, { from: open.from, to: open.to })
+      if (item.run) item.run(editor, { from: open.from, to: open.to }, menu)
       else editor.run(slashCommand(item, open.from, open.to))
       if (item.id === "table") {
         // `columns: 3`, as the table imports from Typst (main sets it too).
@@ -105,6 +107,11 @@ export function createSlashMenu(options: SlashOptions = {}): SlashMenu {
       }
       editor.focus()
       refresh()
+    },
+    suppress(text) {
+      dismissed = text
+      state.value = undefined
+      plugin.capturing = false
     },
     dismiss() {
       dismissed = queryText

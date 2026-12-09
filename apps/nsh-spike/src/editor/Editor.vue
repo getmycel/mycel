@@ -51,7 +51,7 @@ linkKey.capturing = true
 
 const editor = createRichEditor({
   extensions: [
-    ...mycelExtensions(),
+    ...extras.configure(mycelExtensions()),
     ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
     defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey] }),

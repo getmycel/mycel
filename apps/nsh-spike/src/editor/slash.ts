@@ -33,7 +33,7 @@ export interface SlashItem {
    * Instead of `command`, for an item that needs more than one command (a dialog, a document
    * attribute, an import): it owns the `/query` text at `range`, and takes it out itself.
    */
-  run?: (editor: RichEditorSession, range: { from: number; to: number }) => void
+  run?: (editor: RichEditorSession, range: { from: number; to: number }, menu: { suppress(text: string): void }) => void
 }
 
 /** The blocks the menu offers, in order. */

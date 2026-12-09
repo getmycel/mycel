@@ -9,6 +9,8 @@
 import type { RichEditorSession, RichExtension } from "nsh/base"
 import { createTemplateState, type TemplateState } from "./frontmatter/templateState"
 import { createPageLinks, type PageLinks } from "./links/controller"
+import { createReferences, type References } from "./refs/controller"
+import { registerRefs } from "./refs/registry"
 import { templateFunctionItem } from "./insert/items"
 import { pluginItems } from "./insert/plugins"
 import type { SlashOptions } from "./menus"
@@ -23,10 +25,14 @@ export interface ExtrasContext {
 export interface EditorExtras {
   /** Goes into the editor's extensions (the plugins its decorations belong to). */
   readonly extensions: RichExtension[]
+  /** The core extensions, with what the references need put in the atoms that show them. */
+  configure(extensions: RichExtension[]): RichExtension[]
   /** For `createSlashMenu`. */
   readonly slash: SlashOptions
   /** Starts following `editor`: call once, right after it is made. */
   attach(editor: RichEditorSession): void
+  /** References: the `@` menu and what `@key` chips show. */
+  readonly refs: References
   /** Page links: the `[[` menu, missing marks, opening a page. */
   readonly links: PageLinks
   /** The template state, once attached. */
@@ -36,6 +42,8 @@ export interface EditorExtras {
 /** The extras of one editor. */
 export function createEditorExtras(context: ExtrasContext): EditorExtras {
   const links = createPageLinks({ pageId: context.pageId })
+  const refs = createReferences({ pageId: context.pageId })
+  const refsId = registerRefs(refs)
   let template: TemplateState | undefined
 
   const extra = (): readonly SlashItem[] => {
@@ -45,12 +53,15 @@ export function createEditorExtras(context: ExtrasContext): EditorExtras {
   }
 
   return {
-    slash: { extra, triggers: [links.trigger] },
+    configure: (extensions) => extensions.map((ext) => (ext.name === "rawInline" ? ext.configure({ refsId }) : ext)),
+    slash: { extra, triggers: [links.trigger, refs.trigger] },
+    refs,
     links,
     extensions: [links.extension],
     attach(editor) {
       template = createTemplateState(editor)
       links.attach(editor)
+      refs.attach(editor)
     },
     get template() {
       if (!template) throw new Error("the extras aren't attached to an editor yet")
