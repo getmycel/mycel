@@ -149,7 +149,7 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [x] Raw Typst block and inline (`rawTypst`, `rawInline`) — `editor/schema.ts: RawTypst`, `RawInline` — same
 - [x] Call without a body as `functionCall` atom — `editor/schema.ts: FunctionBlock` (no body) — `#repo-card("typst/typst")` shown as its source
 - [ ] Function block with a body: header with name and arguments, editable body, form for name and arguments — `editor/function-view.ts` — deferred (waiting on nsh content node views); smoke: "function block editing works"
-- [ ] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — not in the spike schema; smoke: "tables work"
+- [x] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — `spike/src/editor/schema.test.ts` round-trips a table with colspan/rowspan
 - [x] Marks that round-trip: bold, italic, underline, strike, code, link — StarterKit marks — schema test
 - [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — in the schema and round-trip; no colouring or styling in the editor (only smallcaps has a class)
 - [x] Block attributes `id`, `tight`, `label`; document `template` attribute — `editor/schema.ts: BlockAttributes`, `doc-attrs.ts` — schema test fails without them
@@ -157,9 +157,9 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
 
 Typing and shortcuts (`ShortcutsDialog.vue` is the list):
-- [ ] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work"
-- [ ] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them)
-- [ ] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
+- [~] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work" — spike: `=`, `+`, `*x*`, `_x_`, `$x$`, `$$ `, `---` tested (`editor.test.tsx`); `- `, `[ ] `, fenced code are StarterKit's, untested
+- [~] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them) — spike: Ctrl+Shift+X bound; Ctrl+B tested
+- [x] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
 - [ ] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block
 - [ ] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list
 - [x] Undo and redo, atom edits one step each — `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` — PORT.md: atom edits are undoable; menu Undo/Redo items are not wired (see E)
@@ -168,16 +168,16 @@ Typing and shortcuts (`ShortcutsDialog.vue` is the list):
 - [ ] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple
 - [ ] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works"
 - [ ] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block"
-- [ ] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
+- [x] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
 - [ ] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)"
 
 Block menu, reference menu, page links:
-- [ ] `/` or `#` in an empty paragraph opens a filterable block menu; arrows, Enter or Tab choose, Escape keeps the text — `editor/slash.ts`, `SlashMenu.vue` — smoke: "slash menu works"
-- [ ] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block
-- [ ] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
+- [x] `/` or `#` in an empty paragraph opens a filterable block menu; arrows, Enter or Tab choose, Escape keeps the text — `editor/slash.ts`, `SlashMenu.vue` — smoke: "slash menu works"
+- [~] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block — spike: all in `slash.ts`; Heading 2 and Table tested
+- [x] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
 - [ ] Item: Function call (opens the call form) — `editor/slash.ts: functionItem` — deferred with function blocks
 - [ ] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item"
-- [ ] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]`
+- [~] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]` — spike: used functions only, no template functions
 - [ ] Items: plugin commands (import and call as raw Typst) — `editor/slash.ts: pluginCommandItem` — the GitHub card command inserts import and call (smoke: "plugins work")
 - [ ] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work"
 - [ ] "Add a source…" dialog: form (Journal article, Book, Conference paper, Book chapter, Web page, Thesis, Report, Other) or paste BibTeX / DOI lookup; key check — `SourceDialog.vue` — smoke: "adding a source works"
@@ -186,14 +186,14 @@ Block menu, reference menu, page links:
 - [ ] "Linked from N pages" under the document — `PageBacklinks.vue` — listed, clicking opens
 
 Bubbles and menus:
-- [ ] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
-- [ ] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection
-- [ ] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
-- [ ] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts
-- [ ] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked
-- [ ] "Format…": Bold, Italic, Underline, Strikethrough, Highlight, Code, Colour…, Link…/Edit link…, Clear formatting — `EditorContextMenu.vue` — marks toggle
-- [ ] "Table…": Insert row above/below, Insert column left/right, Header row, Delete row, Delete column, Delete table — `EditorContextMenu.vue` — smoke: "Table… → Insert column right"
-- [ ] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
+- [x] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
+- [~] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection — spike: built, untested
+- [x] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
+- [~] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts — spike: right-click and the block handle; no Cut/Copy/Paste, no Shift+F10 or Menu key
+- [x] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked
+- [~] "Format…": Bold, Italic, Underline, Strikethrough, Highlight, Code, Colour…, Link…/Edit link…, Clear formatting — `EditorContextMenu.vue` — marks toggle — spike: built, untested
+- [x] "Table…": Insert row above/below, Insert column left/right, Header row, Delete row, Delete column, Delete table — `EditorContextMenu.vue` — smoke: "Table… → Insert column right" — spike: all built; Insert column right tested
+- [x] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
 
 Rendered blocks and look:
 - [ ] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render"

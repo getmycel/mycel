@@ -32,6 +32,10 @@ target/
 /src/shell/fixture/MountProbe.tsx
 /src/shell/fixture/ShellFixture.tsx
 /src/ui/gallery/Gallery.tsx
+/src/editor/fixture/EditorFixture.tsx
+/src/editor/FormatBubble.tsx
+/src/editor/LinkBubble.tsx
+/src/ui/OptionList.tsx
 /src/preview/PreviewPane.tsx
 /src/preview/FollowToggle.tsx
 /src/preview/ZoomBar.tsx

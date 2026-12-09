@@ -3,28 +3,199 @@
 // `content` is read once, when the editor is made; `ready` reports the
 // document as the editor shows it then (its schema may have filled in
 // defaults), and every edit reports the document.
-import { RichEditor, createRichEditor } from "nsh/base"
-import { watch } from "vue"
+//
+// Around the document: the block menu under the caret (`/`, `#`), the format
+// bubble over selected text, the link bubble at a link, the context menu
+// (right click, Shift+F10, the Menu key) and the block handle beside the
+// caret's block, which opens the same menu and drags the block.
+import { View, type ContextMenuEvent, type GestureResponderEvent } from "nsh"
+import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo } from "nsh/base"
+import { openUrl } from "nsh"
+import { computed, onMounted, onUnmounted, ref, watch } from "vue"
+import { registerEditorBridge } from "../pane/editor-bridge"
+import { register } from "../shell/commands"
+import type { PaneKey } from "../shell/layout"
+import { createEditorBridge, measuredBox, onDocChange } from "./bridge"
+import ActionMenu from "../ui/ActionMenu.vue"
+import OptionList from "../ui/OptionList.vue"
+import { popupMenu } from "../ui/menu"
+import { menuEntries, menuTarget, runMenuEntry } from "./blockMenu"
+import { topBlockAt } from "./blocks"
+import FormatBubble from "./FormatBubble.vue"
+import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
+import LinkBubble from "./LinkBubble.vue"
+import { createSlashMenu, editorTick } from "./menus"
 import { mycelExtensions } from "./schema"
+import { watchTypedRules } from "./typing"
 
-const props = withDefaults(defineProps<{ content: string; editable?: boolean }>(), { editable: true })
+/** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
+const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey }>(), { editable: true, pane: undefined })
 const emit = defineEmits<{ change: [blocks: string]; ready: [blocks: string] }>()
 
+const slash = createSlashMenu()
+/** Mod-K opens the link editor for the selection or the link at the caret. */
+const linkKey = new RichEditorPlugin("mycelLinkKey").captureKeys(["Mod-k"], () => startLinkEdit())
+linkKey.capturing = true
+
 const editor = createRichEditor({
-  extensions: mycelExtensions(),
+  extensions: [
+    ...mycelExtensions(),
+    // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
+    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey] }),
+  ],
   content: props.content,
   format: "json",
   editable: props.editable,
 })
+slash.attach(editor)
+
+// What the pane's preview and rail ask of this editor.
+const box = measuredBox()
+const bridge = createEditorBridge(editor, box)
+// Once mounted: registering during setup would change what the parent is rendering.
+let unregister: (() => void) | undefined
+onMounted(() => {
+  if (props.pane) unregister = registerEditorBridge(props.pane, bridge)
+})
+// Edit > Undo and Redo act on the editor that last had the keyboard.
+let commandStops: (() => void)[] = []
+function claimCommands() {
+  commandStops.forEach((stop) => stop())
+  commandStops = [
+    register("undo", () => editor.run(undo()), () => editor.can(undo())),
+    register("redo", () => editor.run(redo()), () => editor.can(redo())),
+  ]
+}
+editor.on("focus", claimCommands)
+onUnmounted(() => {
+  unregister?.()
+  bridge.dispose()
+  commandStops.forEach((stop) => stop())
+})
+
+/**
+ * What the empty paragraph with the caret suggests (main's `empty-line.ts`):
+ * only that one, at the top level, so never in a table cell. By type, as
+ * `placeholder` alone shows in an empty document only.
+ */
+const EMPTY_LINE_HINT = "Type / for blocks, # for Typst functions"
 
 const blocks = () => JSON.stringify(editor.getJSON())
-editor.on("revision", () => emit("change", blocks()))
+onDocChange(editor, (json) => emit("change", json))
+watchTypedRules(editor)
 // After setup, once whoever made this listens.
 queueMicrotask(() => emit("ready", blocks()))
 watch(
   () => props.editable,
   (editable) => editor.setEditable(editable ?? true),
 )
+
+const tick = editorTick(editor)
+const format = computed(() => (tick.value, formatState(editor)))
+
+// ---- Links ----------------------------------------------------------------
+
+/** The link editor is open (Mod-K, the bubble's Link, the menus' Edit link). */
+const linkEditing = ref(false)
+function startLinkEdit() {
+  const now = formatState(editor)
+  if (now.canFormat || now.href !== null) linkEditing.value = true
+}
+function saveLink(href: string) {
+  applyLink(editor, href)
+  linkEditing.value = false
+  editor.focus()
+}
+/** Opens the link at the caret (http(s) and mail through the system). */
+function openLink() {
+  if (format.value.href) void openUrl(format.value.href)
+}
+function cancelLink() {
+  linkEditing.value = false
+  editor.focus()
+}
+// The link editor belongs to the selection it opened for.
+watch(
+  () => (tick.value, editor.selection.anchor),
+  () => {
+    if (linkEditing.value && !formatState(editor).canFormat && formatState(editor).href === null) linkEditing.value = false
+  },
+)
+
+/** What floats by the caret: the block menu, else the link editor or bubble, else the format bubble. */
+const bubble = computed<"slash" | "link" | "format" | null>(() => {
+  tick.value
+  if (slash.state.value) return "slash"
+  if (linkEditing.value || (format.value.href !== null && !format.value.canFormat)) return "link"
+  // Not only while the editor has the focus: a press on the bubble takes it.
+  if (format.value.canFormat) return "format"
+  return null
+})
+const slashOptions = computed(() =>
+  (slash.state.value?.items ?? []).map((item) => ({ key: item.id, label: item.label, hint: item.hint })),
+)
+
+function toggle(mark: FormatMark) {
+  editor.run(toggleFormat(mark))
+  editor.focus()
+}
+function color(value: string | null) {
+  editor.run(setColor(value))
+  editor.focus()
+}
+
+// ---- The context menu and the block handle ------------------------------------
+
+/** The block menu's entries at the selection. */
+const entries = computed(() => (tick.value, menuEntries(menuTarget(editor))))
+
+/** Runs a menu entry on the caret's block. */
+function choose(id: string) {
+  runMenuEntry(editor, id, editor.selection.head ?? 0, { editLink: startLinkEdit })
+  editor.focus()
+}
+
+/** A right click puts the caret where it was (outside the selection), then opens the menu there. */
+function openContextMenu(event: ContextMenuEvent) {
+  if (!editor.isEditable) return
+  if (event.pointerType !== null) {
+    const pos = editor.posAtPageCoords(event.pagePosition)
+    const selection = editor.selection
+    const from = Math.min(selection.anchor ?? 0, selection.head ?? 0)
+    const to = Math.max(selection.anchor ?? 0, selection.head ?? 0)
+    if (pos !== null && (pos < from || pos > to)) editor.dispatch({ steps: [], selection: { type: "text", anchor: pos, head: pos } })
+  }
+  void popupMenu(menuEntries(menuTarget(editor)), choose, event.pagePosition)
+}
+
+type Rect = { x: number; y: number; width: number; height: number }
+/** Where the caret's top-level block is, for its handle; `null` when none shows. */
+const handle = computed<{ start: number; rect: Rect } | null>(() => {
+  tick.value
+  if (!editor.isEditable) return null
+  const block = topBlockAt(editor.getJSON(), editor.selection.head ?? 0)
+  const rect = block ? (editor.nodeRect(block.from) as Rect | null) : null
+  return block && rect ? { start: block.from, rect } : null
+})
+
+/** The handle in the block's left margin, at its first line. */
+const handleStyle = computed(() => (handle.value ? { left: handle.value.rect.x - 32, top: handle.value.rect.y } : {}))
+
+/** The handle's drag: a move past a few points takes the block (a press opens the menu). */
+const dragging = ref(false)
+function grabBlock(event: GestureResponderEvent) {
+  const start = handle.value?.start
+  if (start === undefined) return
+  dragging.value = true
+  editor.dragBlock(start, { x: event.pageX, y: event.pageY })
+}
+function moveBlock(event: GestureResponderEvent) {
+  editor.dragTo({ x: event.pageX, y: event.pageY })
+}
+function dropBlock() {
+  editor.endDrag()
+  dragging.value = false
+}
 
 const classes = {
   content: "px-10 py-8",
@@ -40,6 +211,7 @@ const classes = {
     blockquote: "border-l-4 border-border pl-4 text-muted-foreground",
     codeBlock: "font-mono text-sm bg-muted p-3 rounded-md",
     functionBlock: "border border-border rounded-md p-3",
+    tableHeader: "font-semibold",
   },
   marks: {
     bold: "font-bold",
@@ -49,13 +221,63 @@ const classes = {
     code: "font-mono bg-muted",
     link: "text-primary underline",
     smallcaps: "uppercase text-sm",
+    highlight: "bg-warn/30",
   },
   listMarker: "text-muted-foreground",
   taskCheckbox: "mt-1 mr-2 size-4 rounded border border-muted-foreground checked:bg-primary checked:border-primary",
   taskCheckmark: "text-primary-foreground",
+  selectedCell: "bg-primary/10",
+  tableGrip: "bg-muted-foreground/60 rounded-full",
 }
 </script>
 
 <template>
-  <RichEditor :editor="editor" :classes="classes" testID="editor" class="flex-1" />
+  <View class="flex-1" @contextMenu="openContextMenu" @layout="(e) => box.setViewport(e.bounds.size.height)">
+    <RichEditor
+      :editor="editor"
+      :classes="classes"
+      :placeholders="{ paragraph: EMPTY_LINE_HINT }"
+      bubbleMenuPlacement="bottom"
+      @contentSizeChange="(e) => box.setContent(e.contentSize.height)"
+      testID="editor"
+      class="flex-1"
+    >
+      <template #bubbleMenu>
+        <OptionList
+          v-if="bubble === 'slash'"
+          testID="slash-menu"
+          label="Insert a block"
+          :options="slashOptions"
+          :active="slash.state.value?.active ?? 0"
+          @pick="(index) => slash.choose(index)"
+        />
+        <LinkBubble
+          v-else-if="bubble === 'link'"
+          :href="format.href"
+          :editing="linkEditing"
+          @open="openLink"
+          @edit="linkEditing = true"
+          @remove="removeLink(editor)"
+          @save="saveLink"
+          @cancel="cancelLink"
+        />
+        <FormatBubble v-else-if="bubble === 'format'" :format="format" @toggle="toggle" @color="color" @link="startLinkEdit" />
+      </template>
+      <template #contentLayer>
+        <View
+          v-if="handle"
+          class="absolute"
+          :style="handleStyle"
+          :onMoveShouldSetResponder="(_e: unknown, g: { dx: number; dy: number }) => Math.hypot(g.dx, g.dy) > 4"
+          :onResponderTerminationRequest="() => false"
+          @responderGrant="grabBlock"
+          @responderMove="moveBlock"
+          @responderRelease="dropBlock"
+          @responderTerminate="dropBlock"
+        >
+          <ActionMenu testID="block-handle" :items="entries" label="Block actions (drag to move)" icon="grip" size="sm" @select="choose" />
+        </View>
+      </template>
+    </RichEditor>
+  </View>
 </template>
