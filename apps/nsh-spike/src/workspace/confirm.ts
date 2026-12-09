@@ -65,3 +65,18 @@ export async function confirmOverwrite(names: readonly string[]): Promise<boolea
   })
   return action === "overwrite"
 }
+
+/** Save As on workspace page `title`: it leaves the workspace for a file. `true` to go on. */
+export async function confirmSaveAsFile(title: string): Promise<boolean> {
+  const { action } = await AlertDialog.show({
+    title: "Save as file",
+    description:
+      `“${title}” will be saved as a file and leave the workspace: it is listed under Open files, and Ctrl+S saves ` +
+      "it to the file. To keep it in the workspace instead, use Export .mycel.",
+    actions: [
+      { id: "cancel", label: "Cancel", role: "cancel" },
+      { id: "save", label: "Save as file" },
+    ],
+  })
+  return action === "save"
+}

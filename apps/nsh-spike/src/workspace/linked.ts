@@ -17,7 +17,7 @@ import * as files from "../native/files"
 import * as project from "../native/project"
 import * as workspace from "../native/workspace"
 import { PAGE_ENGINE, type PagesState } from "../pages/pages"
-import { confirmOverwrite } from "./confirm"
+import { confirmOverwrite, confirmSaveAsFile } from "./confirm"
 import type { WorkspaceStore } from "./store"
 import { nameOf } from "./tree"
 
@@ -45,7 +45,7 @@ const nativeProject: ProjectIo = {
 
 export function useLinkedFiles(
   pages: Pick<PagesState, "page" | "source" | "flush" | "open">,
-  store: Pick<WorkspaceStore, "get" | "say">,
+  store: Pick<WorkspaceStore, "get" | "say" | "refresh">,
   io: LinkedIo = files,
   projectIo: ProjectIo = nativeProject,
 ) {
@@ -177,5 +177,37 @@ export function useLinkedFiles(
     dismiss: () => (notice.value = null),
   }
 
-  return { dirty, save, notice, reload, notices }
+  /**
+   * Save As for shown page `id` (main's `saveAs`): asks where, writes it there
+   * (a `.mycel` file with the page's files, a `.typ` with them beside it) and
+   * links the page to that file. A workspace page leaves the workspace for
+   * "Open files" once the user agrees; an open file's page moves to the new file.
+   */
+  async function saveAs(id: string): Promise<boolean> {
+    const meta = store.get(id)
+    if (!meta || pages.page.value?.id !== id) return false
+    if (meta.file === null && !(await confirmSaveAsFile(meta.title || "Untitled"))) return false
+    pages.flush()
+    const text = pages.source.value
+    try {
+      const opened = await files.saveFileAs(text, meta.title || "Untitled", meta.file, PAGE_ENGINE)
+      if (!opened) return false
+      await files.linkOpened(id, opened.path, text)
+      // The files written beside a .typ are known as written.
+      if (!opened.path.toLowerCase().endsWith(".mycel")) await project.noteProjectFiles(opened.path, opened.files)
+      saved.value = { ...saved.value, [id]: text }
+      notice.value = null
+      await store.refresh()
+      store.say(`Saved ${nameOf(opened.path)}`)
+      return true
+    } catch (error) {
+      store.say(`Couldn't save: ${String(error)}`)
+      return false
+    }
+  }
+
+  return { dirty, save, saveAs, notice, reload, notices }
 }
+
+/** Page `id`'s files with their bytes, from Rust. */
+export const pageFilesOf = (id: string) => nativeProject.pageFiles(id)

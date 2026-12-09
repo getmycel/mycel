@@ -34,6 +34,7 @@ const meta: PageMeta = { id: "p1", kind: "page", parentId: null, order: 1, starr
 const store = {
   get: (id: string) => (id === meta.id ? meta : undefined),
   say: (text: string) => note(text),
+  refresh: async () => {},
 }
 
 let fire: ((state: "changed" | "missing") => void) | undefined
