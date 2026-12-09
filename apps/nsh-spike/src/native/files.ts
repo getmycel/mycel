@@ -197,3 +197,13 @@ export function importDialog(): Promise<ConvertedDocument | null> {
 export function convertDocument(name: string, bytes: Uint8Array, present?: readonly string[]): Promise<ConvertedDocument> {
   return notNative("files.convertDocument")
 }
+
+/**
+ * The page as a `.mycel` file's bytes (a zip of `main.typ`, the page's files,
+ * the packages engine `engineId`'s last compile used, `mycel.json` and the
+ * thumbnail), for Export (the dialog then asks where to save it). `from` is
+ * the opened file whose files go along, `null` for a workspace page.
+ */
+export function exportBundle(source: string, title: string, from: string | null, engineId: EngineId): Promise<Uint8Array> {
+  return notNative("files.exportBundle")
+}
