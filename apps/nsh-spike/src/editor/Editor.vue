@@ -26,15 +26,19 @@ import { applyLink, formatState, removeLink, setColor, toggleFormat, type Format
 import LinkBubble from "./LinkBubble.vue"
 import { createEditorExtras } from "./extras"
 import Backlinks from "./links/Backlinks.vue"
+import FrontMatter from "./frontmatter/FrontMatter.vue"
+import { showDialog } from "../dialogs/dialogs"
+import { useTemplateOptions } from "../library/optionsSource"
 import { createSlashMenu, editorTick } from "./menus"
 import { mycelExtensions } from "./schema"
 import { watchTypedRules } from "./typing"
 
 /** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
-const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey; pageId?: string | null }>(), {
+const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey; pageId?: string | null; ownsOptions?: boolean }>(), {
   editable: true,
   pane: undefined,
   pageId: null,
+  ownsOptions: false,
 })
 const emit = defineEmits<{
   change: [blocks: string]
@@ -63,6 +67,18 @@ const editor = createRichEditor({
 })
 slash.attach(editor)
 extras.attach(editor)
+/** The template line and arguments above the document (`frontmatter/`). */
+const template = computed(() => extras.template.template.value)
+// The editor that owns the page's template gives the Template options dialog its source.
+if (props.ownsOptions) {
+  const state = extras.template
+  useTemplateOptions({
+    template: () => state.optionsTemplate.value,
+    signature: () => state.optionsSignature.value,
+    ownLayout: () => state.ownLayout.value,
+    save: (args) => state.saveArgs(args),
+  })
+}
 
 // What the pane's preview and rail ask of this editor.
 const box = measuredBox()
@@ -258,6 +274,13 @@ const classes = {
     @layout="(e) => box.setViewport(e.bounds.size.height)"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
   >
+    <FrontMatter
+      v-if="template"
+      :template="template!"
+      @save="(args) => extras.template.saveArgs(args)"
+      @saveSetup="(setup) => extras.template.saveSetup(setup)"
+      @openOptions="() => showDialog('options')"
+    />
     <RichEditor
       :editor="editor"
       :classes="classes"

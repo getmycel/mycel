@@ -212,6 +212,7 @@ const sourceB = sourceModeOf("b")
                 :key="generation"
                 :content="blocks"
                 :pageId="page?.id ?? null"
+                ownsOptions
                 :editable="readOnly === null"
                 @ready="pages.ready"
                 @session="sourceA.attach"

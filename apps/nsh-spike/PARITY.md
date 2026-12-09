@@ -208,9 +208,9 @@ Rendered blocks and look:
 - [ ] Editor tells the engine its column width so rendered blocks fit — `useEditorWidth.ts` — math block wraps like the editor text
 
 Front matter:
-- [ ] Template arguments as fields above the document (title, author, abstract, …); content fields as rich text — `FrontMatter.vue`, `ContentField.vue`, `editor/front-matter.ts` — smoke: "front matter works"
-- [ ] Line naming the template (`charged-ieee 0.1.4`), "Template options" opener — `FrontMatter.vue` — opens the options dialog
-- [ ] Setup lines before, between and after the template call, edited as code — `FrontMatter.vue`, `editor/slash.ts: templateSetup` — saves rewrite the preamble
+- [x] Template arguments as fields above the document (title, author, abstract, …); content fields as rich text — `FrontMatter.vue`, `ContentField.vue`, `editor/front-matter.ts` — smoke: "front matter works" (B2: window test types into a field and reads the argument back; the content field's typing isn't driven, its round trip is tested)
+- [~] Line naming the template (`charged-ieee 0.1.4`), "Template options" opener — `FrontMatter.vue` — opens the options dialog (B2: the opener is pressed in a window; that it opens lane E's dialog needs the full app)
+- [~] Setup lines before, between and after the template call, edited as code — `FrontMatter.vue`, `editor/slash.ts: templateSetup` — saves rewrite the preamble (B2: opens and shows the lines in a code field; an edit of them isn't window-tested)
 
 ## C: preview and panes
 
