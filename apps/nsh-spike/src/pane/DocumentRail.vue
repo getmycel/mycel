@@ -13,6 +13,7 @@ import type { IconName } from "../ui/icons"
 import ContentsList from "./ContentsList.vue"
 import FilesList from "./FilesList.vue"
 import { fileGroups, unusedRows } from "./fileGroups"
+import type { PickedBytes } from "../library/pick"
 import type { PageFileEntry } from "./pageFiles"
 import type { OutlineEntry } from "./outline"
 import { railTab, railWidth, type RailTab } from "./prefs"
@@ -35,6 +36,9 @@ const emit = defineEmits<{
   jump: [entry: OutlineEntry]
   show: [path: string | null]
   fold: [folded: boolean]
+  add: [files: PickedBytes[]]
+  remove: [paths: string[]]
+  failed: [message: string]
 }>()
 
 const hasContents = computed(() => props.outline.length >= 2)
@@ -104,6 +108,9 @@ const choose = (next: RailTab) => {
       :used="props.used"
       :current="props.current"
       @show="(path) => emit('show', path)"
+      @add="(files) => emit('add', files)"
+      @remove="(paths) => emit('remove', paths)"
+      @failed="(message) => emit('failed', message)"
     />
   </View>
   </View>

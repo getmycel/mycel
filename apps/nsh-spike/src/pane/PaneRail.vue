@@ -6,12 +6,14 @@
 // folded unless the user opened it there.
 import { View } from "nsh"
 import { computed, onUnmounted, shallowRef, watch } from "vue"
+import { notify } from "../dialogs/toasts"
+import type { PickedBytes } from "../library/pick"
 import { previewFor } from "../preview/registry"
 import type { PaneContext } from "../shell/layout"
 import { editorSideWidth } from "../shell/sizes"
 import DocumentRail from "./DocumentRail.vue"
 import { editorBridge } from "./editor-bridge"
-import type { PageFileEntry } from "./pageFiles"
+import { addPageFiles, removePageFiles, type PageFileEntry } from "./pageFiles"
 import { headingNumbers, withNumbers } from "./numbers"
 import { railFolded } from "./prefs"
 import { glideNextLayout } from "../ui/motion"
@@ -23,8 +25,14 @@ const props = defineProps<{
   files?: readonly PageFileEntry[]
   /** The file shown, `null` for the main document. */
   current?: string | null
+  /** The page the files belong to; without it the rail only lists them. */
+  pageId?: string | null
 }>()
-const emit = defineEmits<{ show: [path: string | null] }>()
+const emit = defineEmits<{
+  show: [path: string | null]
+  /** Files were added or removed: the page's list changed, load it again. */
+  changed: []
+}>()
 
 const rail = createRail()
 const { session } = previewFor(props.pane.key)
@@ -46,6 +54,30 @@ async function renumber() {
 }
 watch([() => session.compile.details.value, () => rail.outline.value], () => void renumber())
 const numbered = computed(() => withNumbers(rail.outline.value, numbers.value))
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+async function addFiles(picked: PickedBytes[]) {
+  if (!props.pageId) return
+  try {
+    const added = await addPageFiles(props.pageId, picked, (props.files ?? []).map((file) => file.path))
+    notify(added.length === 1 ? `Added ${added[0]}` : `Added ${plural(added.length, "file")}`)
+  } catch (error) {
+    notify(`Couldn't add the files: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  emit("changed")
+}
+async function removeFiles(paths: string[]) {
+  if (!props.pageId) return
+  // A deleted file can't stay shown: the pane goes back to the main document.
+  if (props.current != null && paths.includes(props.current)) emit("show", null)
+  try {
+    await removePageFiles(props.pageId, paths)
+    notify(`Deleted ${paths.length === 1 ? paths[0] : plural(paths.length, "file")}`)
+  } catch (error) {
+    notify(`Couldn't delete the files: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  emit("changed")
+}
 
 const narrow = computed(() => {
   const width = editorSideWidth(props.pane.key)
@@ -77,6 +109,9 @@ function fold(next: boolean) {
       @jump="(entry) => void rail.jump(entry)"
       @show="(path) => emit('show', path)"
       @fold="fold"
+      @add="(picked) => void addFiles(picked)"
+      @remove="(paths) => void removeFiles(paths)"
+      @failed="notify"
     />
   </View>
 </template>
