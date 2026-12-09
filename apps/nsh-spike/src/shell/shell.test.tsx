@@ -133,3 +133,9 @@ test("a click in the first pane's editor gives it the focus, so the view mode ac
   await app.waitUntil(() => !app.shows("id:pane:a:preview"))
   expect(app.shows("id:pane-empty")).toBe(true)
 })
+
+test("the menu bar has each menu once: NSH adds no Edit or Quit beside the registry's", async () => {
+  const app = await open("../../App.tsx", DESKTOP)
+  await app.waitFor("Welcome to Mycel")
+  for (const title of ["File", "Edit", "View", "Page", "Help"]) expect(app.count(title)).toBe(1)
+})

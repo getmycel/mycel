@@ -300,14 +300,17 @@ export function applicationMenu(): DesktopMenuItem[] {
         ids("library"),
         ids("save", "save-as", "export"),
         // The system's own on macOS (⌘W, ⌘Q); elsewhere the UI's, through the unsaved-changes guard.
-        mac ? [{ role: "close" }] : ids("close-window", "quit"),
+        // Quit is the role, too: NSH adds its own Quit to a File menu that has none. The role asks
+        // through the quit request, which the unsaved-changes guard answers (`windowCommands.ts`).
+        mac ? [{ role: "close" }] : [...ids("close-window"), { role: "quit" }],
       ]),
     ),
     top(
       "Edit",
       grouped([
         ids("undo", "redo"),
-        mac ? [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] : [],
+        // Always the roles: a menu without them gets NSH's own Edit menu added beside this one.
+        [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
         mac ? [] : ids("settings"),
       ]),
     ),

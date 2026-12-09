@@ -119,9 +119,9 @@ test("the menus are main's: menu.rs's items in its order and groups", () => {
     "Open…", "Open Recent", "Import…", "-",
     "Library…", "-",
     "Save", "Save As…", "Export…", "-",
-    "Close Window", "Quit",
+    "Close Window", "(quit)",
   ])
-  expect(layout("Edit")).toEqual(["Undo", "Redo", "-", "Settings…"])
+  expect(layout("Edit")).toEqual(["Undo", "Redo", "-", "(cut)", "(copy)", "(paste)", "(selectAll)", "-", "Settings…"])
   expect(layout("View")).toEqual([
     "Editor Only", "Editor and Preview", "Preview Only", "-",
     "Toggle Sidebar", "Show Caret in Preview", "-",
@@ -224,4 +224,11 @@ test("a shortcut the platform keeps is left unbound without a warning, anything 
   expect(reserved).toBeDefined()
   expect(isReserved(reserved)).toBe(true)
   expect(isReserved(new TypeError('keymap.bind: unknown key "banana"'))).toBe(false)
+})
+
+test("each top-level menu is there once", () => {
+  const labels = applicationMenu().map((item) => ("label" in item ? item.label : undefined))
+  expect(labels.filter((label) => label !== undefined).length).toBe(labels.length)
+  expect(new Set(labels).size).toBe(labels.length)
+  expect(labels).toEqual(["File", "Edit", "View", "Page", "Help"])
 })
