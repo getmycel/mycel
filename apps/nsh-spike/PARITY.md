@@ -29,7 +29,7 @@ Engine (`tauri/engine.rs`, 31 commands):
 - [x] Preview click and caret to source/preview position — `engine_jump_from_click`, `engine_jump_from_cursor` — click text in the preview, its block is selected (smoke: "Click-to-block") (`engine.jumpFromClick` / `jumpFromCursor`, `serialize` for block spans, `compileDetails.pageSizes` for the PNG's scale; `native.test.ts`)
 - [x] Block spans for editor and preview — `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts` — diagnostics land on blocks; heading numbers and looks reach the editor
 - [x] One block rendered on its own — `engine_render_snippet` — math/raw block shows its rendering in the editor
-- [x] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions
+- [~] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions (`engine.packageFunctions` tested on a built-in plugin, offline; `templateStarter` / `templateFile` fetch from Typst Universe and have no test yet)
 - [x] PDF export — `engine_pdf` — Export PDF writes a valid PDF named after the page (smoke: "PDF export downloads the last compile") (`engine.exportPdf` + `files.saveBytesDialog`; the menu item is lane E's)
 - [ ] HTML export — `engine_html` — Export HTML writes Typst's HTML with a stylesheet (smoke: "HTML export")
 - [x] Highlight Typst for source fields — `engine_highlight` — source editor and atom fields are coloured by Typst's own parser (smoke: "Typst's own highlighter") (`engine.highlight`: tokens with UTF-16 offsets, not HTML)
@@ -51,7 +51,7 @@ Files on disk (`tauri/files.rs`, 18 commands):
 - [ ] Which referenced files are missing — `file_missing` — open a page whose image is gone, the notice names it
 - [ ] Write a new file next to the linked file, never replacing one — `file_write_new` — save a page with an added image; the image appears beside the .typ
 - [ ] Show in the file manager — `file_reveal` — "Show in folder" opens the folder with the file selected
-- [~] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — Rust links a page to its file (`files.linkOpened` / `linkOf` / `pageOfPath` / `openedPages`, the SQLite `links` table as on main) and checks, keeps and reloads by path; the UI doesn't open files as linked pages yet
+- [~] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — Rust links a page to its file (`files.linkOpened` / `linkOf` / `pageOfPath` / `openedPages`, the SQLite `links` table as on main) and checks, keeps and reloads by path; the UI doesn't open files as linked pages yet. Missing: after a restart a linked page's path isn't an opened file until it is opened again (`files::known` is per run), so `saveFile`, `checkFile` and `watchFile` refuse it
 - [ ] Rename the linked file — `link_rename` — click the file name in the header, type a name, the file is renamed on disk (keeps extension)
 - [ ] Remove the link — `link_remove` — Close file leaves the file on disk
 

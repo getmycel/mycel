@@ -30,6 +30,8 @@ import {
   removeEngineFile,
   usedPackages,
   builtinPlugins,
+  pluginManifest,
+  packageFunctions,
   fontFaces,
   pageOfPath,
   serialize,
@@ -248,4 +250,12 @@ test("the built-in plugins carry their manifests", async () => {
 
 test("a path no file was opened from is refused a page", async () => {
   expect(await pageOfPath("/never/opened.typ").catch((e: unknown) => String(e))).toContain("wasn't opened")
+})
+
+test("a built-in plugin's manifest and functions are found without the network", async () => {
+  const [first] = await builtinPlugins()
+  expect(await pluginManifest(first!.spec)).toEqual(first!)
+  const functions = await packageFunctions(99, first!.spec)
+  expect(functions.length).toBeGreaterThan(0)
+  await closeEngine(99)
 })

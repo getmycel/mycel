@@ -141,7 +141,7 @@ counterpart on NSH.
 | `file_reveal` | stub `files.revealInFolder` |
 | `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile` / `reloadFile`; keep = `saveFile(…, force: true)` |
 | `link_rename`, `link_remove` | stubs `files.renameFile` / `closeFile` |
-| `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it |
+| `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. **To do (lane R):** seed `files::known` from the `links` table (`disk`) when the workspace opens, so a linked page's file can be saved, checked and watched after a restart; make `Pages.linkOpened`/`linkOf`/`pageOfPath`/`openedPages` async (they read SQLite on the calling thread) |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |
 | `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | stubs in `project` |
 | `update_check`, `update_download`, `update_install` | ✔ `app.checkUpdate` / `downloadUpdate` / `installUpdate` (`nsh/updater`) |
