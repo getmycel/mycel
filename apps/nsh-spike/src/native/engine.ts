@@ -595,7 +595,7 @@ export function templateFile(spec: string, path: string): Promise<Uint8Array | n
  * does; empty when the engines have none of that name.
  */
 export function fontFaces(family: string): Promise<Uint8Array[]> {
-  return notNative("engine.fontFaces")
+  return Typst.fontFaces(family)
 }
 
 // ---------------------------------------------------------------------------

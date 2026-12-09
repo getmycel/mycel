@@ -92,6 +92,27 @@ async fn with_engine<T: Send + 'static>(
         .map_err(|e| format!("the engine stopped: {e}"))
 }
 
+/// The engine [`Typst::font_faces`] reads fonts from when no page has made
+/// one yet.
+const FONT_ENGINE: u32 = u32::MAX;
+
+/// The files of `world`'s faces of family `family` (any case), each once.
+fn font_files(world: &mycel_world::MycelWorld, family: &str) -> Vec<Vec<u8>> {
+    use sha2::Digest as _;
+    use typst_library::World as _;
+    let family = family.to_lowercase();
+    let mut seen = std::collections::HashSet::new();
+    world
+        .book()
+        .select_family(&family)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .filter_map(|index| world.font(index))
+        .map(|font| font.data().to_vec())
+        .filter(|data| seen.insert(sha2::Sha256::digest(data)))
+        .collect()
+}
+
 /// Byte ranges as the engine takes them: each `[start, end]`.
 fn byte_ranges(ranges: &[Vec<u32>]) -> Result<Vec<(usize, usize)>, String> {
     ranges
@@ -389,6 +410,19 @@ impl Typst {
         mycel_doc_model::to_typst(&doc)
             .map(|s| s.source)
             .map_err(|e| e.to_string())
+    }
+
+    /// The font files the engines use for family `family` (any case), one
+    /// per file (a collection's faces share one), so the editor can show a
+    /// page's font as the preview does; empty when there is no such family.
+    pub async fn font_faces(family: String) -> Result<Vec<Vec<u8>>, String> {
+        // Every engine has the same fonts; any one will do.
+        let id = lock(engines())
+            .keys()
+            .min()
+            .copied()
+            .unwrap_or(FONT_ENGINE);
+        with_engine(id, move |engine| font_files(&engine.world, &family)).await
     }
 
     /// The Typst source of `blocks` (the editor's document JSON) with each
@@ -735,3 +769,23 @@ const SAMPLES: &[(&str, &str)] = &[
         include_str!("../../../../web/src/preview-checkboxes.typ"),
     ),
 ];
+
+#[cfg(test)]
+mod font_tests {
+    use super::*;
+
+    #[test]
+    fn a_family_s_faces_should_come_back_once_per_file() {
+        let mut world = mycel_world::MycelWorld::new();
+        assert!(font_files(&world, "no such family").is_empty());
+        // A machine without fonts has nothing more to check.
+        let Some(file) = system_fonts().first() else {
+            return;
+        };
+        let data = std::fs::read(&file.path).unwrap();
+        world.add_font(data.clone());
+        world.add_font(data.clone());
+        let found = font_files(&world, &file.info.family.to_uppercase());
+        assert_eq!(found, [data]);
+    }
+}

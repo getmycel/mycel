@@ -35,6 +35,7 @@ import {
   fontFaces,
   pageOfPath,
   linkPage,
+  listWorkspaces,
   serialize,
   locateDiagnostics,
   NotNative,
@@ -49,9 +50,9 @@ import {
 } from "./index"
 
 test("a stub rejects with NotNative naming the facade function", async () => {
-  const error = await fontFaces("Libertinus Serif").catch((e: unknown) => e)
+  const error = await listWorkspaces().catch((e: unknown) => e)
   expect(isNotNative(error)).toBe(true)
-  expect((error as NotNative).function).toBe("engine.fontFaces")
+  expect((error as NotNative).function).toBe("workspace.listWorkspaces")
 })
 
 test("a listener stub throws NotNative at once", () => {
@@ -263,4 +264,8 @@ test("a built-in plugin's manifest and functions are found without the network",
 
 test("only an opened file becomes a linked page", async () => {
   expect(await linkPage("/never/opened.typ").catch((e: unknown) => String(e))).toContain("wasn't opened")
+})
+
+test("a family no engine has gives no font files", async () => {
+  expect(await fontFaces("no such family at all")).toEqual([])
 })

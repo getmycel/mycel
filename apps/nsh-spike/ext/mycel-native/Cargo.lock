@@ -1886,6 +1886,7 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "typst-layout",
+ "typst-library",
  "typst-render",
  "typst-syntax",
  "typst-utils",

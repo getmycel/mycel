@@ -51,7 +51,7 @@ Doc changes the UI lanes should know:
 
 ## P1: rendered blocks, templates, plugins, the library, page files
 
-Done (lane R, 2026-12-09): every `engine` P1 stub but `fontFaces` (regions, crops, snippets, texts, project files,
+Done (lane R, 2026-12-09): every `engine` P1 stub (`fontFaces` from the engines' font book, deduplicated by file; regions, crops, snippets, texts, project files,
 package functions, used packages, template starters and files, plugin manifests, built-in plugins), and the file links.
 `templateStarter`, `packageFunctions` and `pluginManifest` fetch the packages they need from Typst Universe first.
 The five page-file calls (`listPageFiles`, `readPageFile`, `writePageFile`, `renamePageFile`, `removePageFile`) and
@@ -76,7 +76,6 @@ Left:
 | `library.addLibraryFont` | `Library::add_font(file_name: String, data: Vec<u8>, sys) -> Result<LibraryFont, String>` (async; asset + every engine's `add_font`) | `web/composables/useLibrary.ts`; `tauri/engine.rs` `engine_add_font`, `engine_alias_family` |
 | `library.removeLibraryFont` | `Library::remove_font(key: String, sys) -> Result<(), String>` | `store/index.ts` `removeFont` (466) |
 | `library.onLibraryChanged` | `Library::on(event: String, listener: Callback<()>, sys) -> Stop` | `store/index.ts` `observeLibrary` / `observePermissions` (503, 514) |
-| `engine.fontFaces` | `Typst::font_faces(family: String) -> Result<Vec<Vec<u8>>, String>` (async; the files the engines' `FontBook` resolves `family` to: system, library) | `web/document-fonts.ts` (loads a document's fonts into the editor) |
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
