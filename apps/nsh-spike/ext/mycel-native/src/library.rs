@@ -81,11 +81,14 @@ pub(crate) fn load(store: &Store, index: &Doc) -> Result<(), String> {
 }
 
 /// Forgets the library of the workspace closed: a new engine gets only the
-/// next one's fonts (engines made already keep theirs).
-pub(crate) fn forget() {
+/// next one's fonts. Returns whether it had fonts, which the engines made
+/// already hold (Typst can't unload a font).
+pub(crate) fn forget() -> bool {
     let mut loaded = lock(&LOADED);
+    let had_fonts = !loaded.fonts.is_empty();
     loaded.fonts.clear();
     loaded.hosts.clear();
+    had_fonts
 }
 
 /// The library's font files, for a new engine.

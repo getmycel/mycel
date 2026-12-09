@@ -118,7 +118,11 @@ fn workspace(sys: &System) -> Result<Handle, String> {
 /// running on the one closed finish there.
 pub(crate) fn reopen(data_dir: &std::path::Path, entry: crate::workspaces::WorkspaceEntry) -> Result<(), String> {
     let opened = Opened::new(open_store(data_dir)?, entry)?;
-    crate::library::forget();
+    // Engines can't drop a font: ones holding the old library's start
+    // afresh (without it), before the new library's fonts reach them all.
+    if crate::library::forget() {
+        crate::renew_engines();
+    }
     crate::library::load(&opened.store, &opened.index)?;
     *lock(&WORKSPACE) = Some(Arc::new(Mutex::new(opened)));
     lock(listeners()).retain(|listener| listener.send(()).is_ok());
