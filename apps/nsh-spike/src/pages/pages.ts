@@ -18,6 +18,8 @@ const WRITE_DELAY = 300
 export interface PagesOptions {
   /** The page index changed (a page was written: its title and time follow). */
   changed?(): void
+  /** The engine the page compiles in (asked for when a page opens); the window's own by default. */
+  engine?(): number
 }
 
 export function usePages(options: PagesOptions = {}) {
@@ -68,6 +70,17 @@ export function usePages(options: PagesOptions = {}) {
     page.value = null
   }
 
+  /**
+   * Lets go of the open page without closing it in Rust: another owner has
+   * opened the same page (Rust keeps one document per page, no count), so
+   * closing it here would take it from them.
+   */
+  const forget = () => {
+    wanted = null
+    flush()
+    page.value = null
+  }
+
   const open = (id: string) => {
     close()
     wanted = id
@@ -76,7 +89,7 @@ export function usePages(options: PagesOptions = {}) {
       if (wanted !== id) return
       try {
         error.value = null
-        const opened = await Pages.open(id, PAGE_ENGINE)
+        const opened = await Pages.open(id, options.engine?.() ?? PAGE_ENGINE)
         if (wanted !== id) {
           attempt(() => Pages.close(id))
           return
@@ -111,7 +124,7 @@ export function usePages(options: PagesOptions = {}) {
     timer = setTimeout(flush, WRITE_DELAY)
   }
 
-  return { page, source, readOnly, generation, error, open, close, ready, edit, flush }
+  return { page, source, readOnly, generation, error, open, close, ready, edit, flush, forget }
 }
 
 export type PagesState = ReturnType<typeof usePages>

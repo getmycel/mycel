@@ -2,9 +2,13 @@
 // preview and the rail ask of it (blocks, caret, block places) and what they
 // make it do (reveal a block, take the focus, take another pane's edit).
 //
-// The editor scrolls itself and NSH's RichEditor reports no scroll offset and
-// takes no scroll command, so `scroll()` reports offset 0 and `scrollTo` does
-// nothing; `onScroll` is heard when the viewport or the content changes size.
+// The editor scrolls itself, and NSH's RichEditor neither reports its scroll
+// nor takes a scroll command. The view (`Editor.vue`) works both out and gives
+// them to the bridge through the box: the offset from where the first block
+// lies on the page against where it lies in the content (measured after a
+// wheel, a caret move or a resize), and a scroll by revealing a marker placed
+// in the content. `onScroll` is heard when the offset, the viewport or the
+// content changes.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { chain, scrollIntoView, setTextSelection, type RichEditorSession, type RichNodeJSON } from "nsh/base"
@@ -17,19 +21,36 @@ export interface EditorBox {
   viewport(): number
   /** The laid-out document's height, in points. */
   content(): number
-  /** Heard when either changes. */
+  /** How far the content is scrolled, in points (0 until the view has measured it). */
+  offset(): number
+  /** Scrolls the content so `offset` is at the viewport's top (as far as the content allows). */
+  scrollTo(offset: number, animated: boolean): void
+  /** Heard when the offset, the viewport or the content changes. */
   onResize(listener: () => void): Stop
 }
 
-/** A box's measure, `content` and `viewport` set by the view's layout events. */
-export function measuredBox(): EditorBox & { setViewport(height: number): void; setContent(height: number): void } {
+/** What the view tells a box: set by its layout events and its measuring. */
+export interface BoxFeed {
+  setViewport(height: number): void
+  setContent(height: number): void
+  setOffset(offset: number): void
+  /** The view's way to scroll: reveals a point `offset` into the content. */
+  onScrollTo(scrollTo: (offset: number, animated: boolean) => void): void
+}
+
+/** A box's measure, set by the view's layout events and its measuring of the scroll. */
+export function measuredBox(): EditorBox & BoxFeed {
   let viewport = 0
   let content = 0
+  let offset = 0
+  let scrollTo: (offset: number, animated: boolean) => void = () => undefined
   const listeners = new Set<() => void>()
   const changed = () => listeners.forEach((listener) => listener())
   return {
     viewport: () => viewport,
     content: () => content,
+    offset: () => offset,
+    scrollTo: (to, animated) => scrollTo(to, animated),
     onResize(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -43,6 +64,14 @@ export function measuredBox(): EditorBox & { setViewport(height: number): void; 
       if (height === content) return
       content = height
       changed()
+    },
+    setOffset(next) {
+      if (next === offset) return
+      offset = next
+      changed()
+    },
+    onScrollTo(handler) {
+      scrollTo = handler
     },
   }
 }
@@ -151,11 +180,11 @@ export function createEditorBridge(editor: RichEditorSession, box: EditorBox): E
         }),
       ),
     revealBlock: (path, prefix) => Promise.resolve(revealPath(editor, path, prefix)),
-    scroll: (): EditorScroll => ({ offset: 0, viewport: box.viewport(), content: box.content() }),
+    scroll: (): EditorScroll => ({ offset: box.offset(), viewport: box.viewport(), content: box.content() }),
     onScroll: (listener) => listen(box.onResize(listener)),
     places: () => Promise.resolve(blockPlaces(editor)),
     focus: () => editor.focus(),
-    scrollTo: () => {},
+    scrollTo: (offset, animated) => box.scrollTo(offset, animated ?? false),
     setBlocks: (blocks) => replaceBlocks(editor, blocks),
     dispose: () => stops.splice(0).forEach((stop) => stop()),
   }

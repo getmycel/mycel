@@ -11,6 +11,7 @@ import {
   COMMANDS,
   isChecked,
   isEnabled,
+  isReserved,
   isRegistered,
   PALETTE,
   paletteCommands,
@@ -118,9 +119,9 @@ test("the menus are main's: menu.rs's items in its order and groups", () => {
     "Open…", "Open Recent", "Import…", "-",
     "Library…", "-",
     "Save", "Save As…", "Export…", "-",
-    "Close Window", "Quit",
+    "Close Window", "(quit)",
   ])
-  expect(layout("Edit")).toEqual(["Undo", "Redo", "-", "Settings…"])
+  expect(layout("Edit")).toEqual(["Undo", "Redo", "-", "(cut)", "(copy)", "(paste)", "(selectAll)", "-", "Settings…"])
   expect(layout("View")).toEqual([
     "Editor Only", "Editor and Preview", "Preview Only", "-",
     "Toggle Sidebar", "Show Caret in Preview", "-",
@@ -211,4 +212,23 @@ test("a stored layout is read back within its limits", () => {
   expect(read.panes.a.mode).toBe("split")
   // The second pane can't have the focus while there is one.
   expect(parseLayout(JSON.stringify({ split: false, focused: "b" })).focused).toBe("a")
+})
+
+test("a shortcut the platform keeps is left unbound without a warning, anything else still warns", () => {
+  let reserved: unknown
+  try {
+    keymap.bind(platform.os === "macos" || platform.os === "ios" ? "mod+q" : "ctrl+q", () => undefined)
+  } catch (error) {
+    reserved = error
+  }
+  expect(reserved).toBeDefined()
+  expect(isReserved(reserved)).toBe(true)
+  expect(isReserved(new TypeError('keymap.bind: unknown key "banana"'))).toBe(false)
+})
+
+test("each top-level menu is there once", () => {
+  const labels = applicationMenu().map((item) => ("label" in item ? item.label : undefined))
+  expect(labels.filter((label) => label !== undefined).length).toBe(labels.length)
+  expect(new Set(labels).size).toBe(labels.length)
+  expect(labels).toEqual(["File", "Edit", "View", "Page", "Help"])
 })
