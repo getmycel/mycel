@@ -5,13 +5,14 @@
 // the remembered one, except beside a narrow editor side, where it shows
 // folded unless the user opened it there.
 import { View } from "nsh"
-import { computed, onUnmounted, watch } from "vue"
+import { computed, onUnmounted, shallowRef, watch } from "vue"
 import { previewFor } from "../preview/registry"
 import type { PaneContext } from "../shell/layout"
 import { editorSideWidth } from "../shell/sizes"
 import DocumentRail from "./DocumentRail.vue"
 import { editorBridge } from "./editor-bridge"
 import type { PageFileEntry } from "./pageFiles"
+import { headingNumbers, withNumbers } from "./numbers"
 import { railFolded } from "./prefs"
 import { glideNextLayout } from "../ui/motion"
 import { createRail, NARROW_SIDE, openedWhileNarrow, setOpenedWhileNarrow, shownFolded } from "./rail"
@@ -35,6 +36,17 @@ watch(
 )
 onUnmounted(() => rail.dispose())
 
+/** The numbers the last compile printed before the headings, by `entryKey`. */
+const numbers = shallowRef<ReadonlyMap<string, string> | null>(null)
+async function renumber() {
+  const bridge = editorBridge(props.pane.key)
+  const compile = session.compile
+  if (!bridge || !compile.ok.value) return
+  numbers.value = (await headingNumbers(rail.outline.value, bridge.blocks(), compile.compiled.value, session.engine())) ?? numbers.value
+}
+watch([() => session.compile.details.value, () => rail.outline.value], () => void renumber())
+const numbered = computed(() => withNumbers(rail.outline.value, numbers.value))
+
 const narrow = computed(() => {
   const width = editorSideWidth(props.pane.key)
   return width !== null && width < NARROW_SIDE
@@ -55,7 +67,7 @@ function fold(next: boolean) {
        so a change of its outline would draw the slot, and a new rail, again. -->
   <View class="flex-row">
     <DocumentRail
-      :outline="rail.outline.value"
+      :outline="numbered"
       :active="rail.active()"
       :entries="props.files ?? []"
       :includes="session.compile.details.value?.includes ?? []"
