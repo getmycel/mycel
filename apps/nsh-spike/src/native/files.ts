@@ -108,7 +108,7 @@ export function saveFileAs(source: string, title: string, from: string | null, e
 
 /** Asks where to save `data` (an export), suggesting `name`; resolves the path, or `null` when cancelled. */
 export function saveBytesDialog(name: string, data: Uint8Array): Promise<string | null> {
-  return notNative("files.saveBytesDialog")
+  return Files.saveBytes(name, data)
 }
 
 // ---------------------------------------------------------------------------

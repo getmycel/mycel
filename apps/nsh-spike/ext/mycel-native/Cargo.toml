@@ -29,3 +29,7 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 notify-debouncer-mini = "0.8"
 include_dir = "0.7"
 tokio = { version = "1", features = ["sync"] }
+getrandom = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

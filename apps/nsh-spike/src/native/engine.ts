@@ -251,8 +251,10 @@ export interface HtmlOutput {
 /**
  * A highlighted token of Typst source: `[start, end)` in UTF-16 code units of
  * the string given (so `source.slice(start, end)` is its text), and Typst's
- * highlighter tag (`keyword`, `string`, `math-delimiter`, …; main's `typ-…`
- * class without the prefix).
+ * highlighter tag: main's `typ-…` CSS class without the prefix (`key`, `str`,
+ * `func`, `num`, `math-delim`, `math-op`, `heading`, `strong`, …). Spans are
+ * in order and never overlap; a run inside a tagged node carries the
+ * innermost tag, as main's nested spans show it.
  */
 export interface HighlightSpan {
   start: number
@@ -277,8 +279,8 @@ export function allocateEngineId(): EngineId {
 }
 
 /** Frees engine `engineId` and what it holds (its pane closed). */
-export function closeEngine(engineId: EngineId): Promise<void> {
-  return notNative("engine.closeEngine")
+export async function closeEngine(engineId: EngineId): Promise<void> {
+  Typst.close(engineId)
 }
 
 /** Gives engine `engineId` a file at `path` (`/assets/photo.png`), replacing one there; later compiles read it. */
@@ -314,8 +316,16 @@ export async function compileBlocks(engineId: EngineId, blocks: BlockJson, width
  * "rendered" message): page sizes, page keys, the files it read and included,
  * what it gave up fetching.
  */
-export function compileDetails(engineId: EngineId): Promise<CompileDetails> {
-  return notNative("engine.compileDetails")
+export async function compileDetails(engineId: EngineId): Promise<CompileDetails> {
+  const details = Typst.details(engineId)
+  return {
+    pageSizes: details.pageSizes.map(({ width, height }) => ({ width, height })),
+    pageKeys: [...details.pageKeys],
+    filesRead: [...details.filesRead],
+    includes: [...details.includes],
+    unresolved: [...details.unresolved],
+    millis: details.millis,
+  }
 }
 
 /** `Compiled.problems` as main's `Diagnostic`s (hints split back out of the message). */
@@ -349,8 +359,17 @@ export async function toTypst(blocks: BlockJson): Promise<string> {
 }
 
 /** The Typst source of `blocks` with each block's span in it, for jumps and located diagnostics. */
-export function serialize(blocks: BlockJson): Promise<Serialized> {
-  return notNative("engine.serialize")
+export async function serialize(blocks: BlockJson): Promise<Serialized> {
+  const serialized = Typst.serialize(blocks)
+  return {
+    source: serialized.source,
+    spans: serialized.spans.map((span) => ({
+      path: [...span.path],
+      id: span.id ?? null,
+      start: span.start,
+      end: span.end,
+    })),
+  }
 }
 
 /** `blocks` parsed; throws a `SyntaxError` for JSON that isn't a document. */
@@ -372,13 +391,28 @@ export function stringifyBlocks(doc: BlockDoc): BlockJson {
 // ---------------------------------------------------------------------------
 
 /** Where a click on page `page` (zero-based) at `x`/`y` points leads, in engine `engineId`'s last compile. */
-export function jumpFromClick(engineId: EngineId, page: number, x: number, y: number): Promise<Jump | null> {
-  return notNative("engine.jumpFromClick")
+export async function jumpFromClick(engineId: EngineId, page: number, x: number, y: number): Promise<Jump | null> {
+  const jump = await Typst.jumpFromClick(engineId, page, x, y)
+  if (jump == null) return null
+  switch (jump.kind) {
+    case "file":
+      if (jump.file != null && jump.offset != null) return { type: "file", file: jump.file, offset: jump.offset }
+      break
+    case "url":
+      if (jump.url != null) return { type: "url", url: jump.url }
+      break
+    case "position":
+      if (jump.page != null && jump.x != null && jump.y != null) {
+        return { type: "position", page: jump.page, x: jump.x, y: jump.y }
+      }
+      break
+  }
+  throw new TypeError(`a jump Rust sent is incomplete: ${JSON.stringify(jump)}`)
 }
 
 /** Where byte `offset` of file `path` (`/doc.typ`) is on the pages; empty when it isn't shown. */
-export function jumpFromCursor(engineId: EngineId, path: string, offset: number): Promise<PagePoint[]> {
-  return notNative("engine.jumpFromCursor")
+export async function jumpFromCursor(engineId: EngineId, path: string, offset: number): Promise<PagePoint[]> {
+  return (await Typst.jumpFromCursor(engineId, path, offset)).map(({ page, x, y }) => ({ page, x, y }))
 }
 
 /** Where each byte range of file `path` is on the pages, padded by `pad` points. */
@@ -486,7 +520,7 @@ export function fontFaces(family: string): Promise<Uint8Array[]> {
 
 /** Engine `engineId`'s last successful compile as PDF. */
 export function exportPdf(engineId: EngineId): Promise<Uint8Array> {
-  return notNative("engine.exportPdf")
+  return Typst.pdf(engineId)
 }
 
 /** Engine `engineId`'s sources compiled for Typst's HTML target. */
@@ -495,8 +529,8 @@ export function exportHtml(engineId: EngineId): Promise<HtmlOutput> {
 }
 
 /** Typst `source` as highlighted tokens (`math`: the inside of an equation). */
-export function highlight(source: string, math = false): Promise<HighlightSpan[]> {
-  return notNative("engine.highlight")
+export async function highlight(source: string, math = false): Promise<HighlightSpan[]> {
+  return Typst.highlight(source, math).map(({ start, end, tag }) => ({ start, end, tag }))
 }
 
 // ---------------------------------------------------------------------------

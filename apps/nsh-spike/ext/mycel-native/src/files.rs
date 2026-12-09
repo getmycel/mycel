@@ -133,6 +133,11 @@ pub(crate) fn give(
     Ok(given)
 }
 
+/// Forgets what [`give`] gave engine `engine_id` (it closed).
+pub(crate) fn forget_engine(engine_id: u32) {
+    lock(loaded()).remove(&engine_id);
+}
+
 /// Page `source` titled `title`, with `files`, as a `.mycel` file: the
 /// packages engine `engine_id`'s last compile used go along, and its first
 /// page as the thumbnail.
@@ -325,6 +330,27 @@ impl Files {
         .await
         .map_err(|e| e.to_string())?
         .map(Some)
+    }
+
+    /// Asks where to save `data` (an export: a PDF, a `.zip`) with the
+    /// system's dialog, suggesting file name `name`, and writes it there;
+    /// returns the path, or `null` when the user cancels. The file isn't
+    /// opened: Mycel doesn't track it.
+    pub async fn save_bytes(name: String, data: Vec<u8>) -> Result<Option<String>, String> {
+        let mut dialog = SaveDialog::new().file_name(name.clone());
+        if let Some(extension) = Path::new(&name).extension().and_then(|e| e.to_str()) {
+            dialog = dialog.filter(FileFilter::new(extension.to_uppercase(), [extension]));
+        }
+        let picked = pick_save_path(dialog).await.map_err(|e| e.to_string())?;
+        let Some(path) = picked else {
+            return Ok(None);
+        };
+        blocking(move || {
+            write_atomically(&path, &data)?;
+            Ok(Some(path.to_string_lossy().into_owned()))
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// How opened file `path` compares with what Mycel last read or wrote:
