@@ -12,7 +12,7 @@ import { register } from "../shell/commands"
 import { showDialog, toggleDialog } from "./dialogs"
 import { loadLastFormat, startExportCommands } from "./exports"
 import { notify } from "./toasts"
-import { startMenuBar, MENU_BAR_HIDDEN_NOTICE } from "./menuBar"
+import { startMenuBar, MENU_BAR_HIDDEN_NOTICE } from "../shell/menuBar"
 import { checkForUpdates, startUpdates } from "./updates"
 import { useWindowCommands } from "./windowCommands"
 

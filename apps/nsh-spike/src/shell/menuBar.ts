@@ -10,7 +10,7 @@
 import { platform } from "nsh"
 import { shallowRef } from "nsh-vue"
 import { loadSetting, restoreMenuBar, setMenuBarHidden } from "../native/app"
-import { register } from "../shell/commands"
+import { register } from "./commands"
 
 /** Where the choice is kept: the key `native/app.ts` writes. */
 export const MENU_BAR_KEY = "mycel:menu-bar-hidden"

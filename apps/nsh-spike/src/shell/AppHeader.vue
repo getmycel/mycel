@@ -13,7 +13,7 @@ import AppMenuBar from "../ui/AppMenuBar.vue"
 import IconButton from "../ui/IconButton.vue"
 import Segmented from "../ui/Segmented.vue"
 import type { SegmentedOption } from "../ui/types"
-import { menuBarHidden } from "../dialogs/menuBar"
+import { menuBarHidden } from "./menuBar"
 import { COMMANDS, run, shortcutOf } from "./commands"
 import { focusedMode, layout, type ViewMode } from "./layout"
 
