@@ -258,18 +258,18 @@ Document rail and files:
 
 ## D: source mode
 
-- [ ] Blocks | Typst switch in the editor strip; Ctrl+Alt+S; palette `toggle-source` — `SourceSwitch.vue`, `useSourceMode.ts`, `commands.ts: toggle-source` — smoke: "Blocks | Typst switch shows the source and goes back"
-- [ ] Source editor with line numbers, Typst highlighting, search, bracket matching, own undo, Tab indents — `SourceEditor.vue`, `source/codemirror.ts` — smoke: "the field is CodeMirror"
-- [ ] Compile as typed; after a pause the changed blocks are replaced; caret stays — `useSourceMode.ts`, `source/sync.ts` — type in source, preview and blocks follow (smoke: "The live update leaves the caret where it was")
-- [ ] Errors underlined with a lint gutter — `SourceEditor.vue: lintGutter` — error shows at the right place
-- [ ] Edits from another pane reach the open source editor — `SourceEditor.vue: applyEdit` — second pane typing shows in source
-- [~] Math and raw Typst atoms edited as source — `editor/source-view.ts` — spike has an `Input` per atom, no highlighting, no CodeMirror fields
-- [ ] Source fields: highlight, inline field flows in the line, long source scrolls (~20 lines), Tab indents two spaces, visible caret — `source/field.ts: codeMirrorFields` — smoke: "long source scrolls inside its field"
+- [x] Blocks | Typst switch in the editor strip; Ctrl+Alt+S; palette `toggle-source` — `SourceSwitch.vue`, `useSourceMode.ts`, `commands.ts: toggle-source` — smoke: "Blocks | Typst switch shows the source and goes back" — `spike/src/source/SourceSwitch.vue`, `command.ts`; `source.test.tsx` presses the switch and the shortcut
+- [~] Source editor with line numbers, Typst highlighting, search, bracket matching, own undo, Tab indents — `SourceEditor.vue`, `source/codemirror.ts` — smoke: "the field is CodeMirror" — `spike/src/source/SourceEditor.vue` on NSH's `Editor` (`ui/CodeEditor.vue`): line numbers, brackets, own undo, Tab indents two spaces. Missing: highlighting waits on `engine.highlight` (NotNative; decorations are built and tested), and there is no find bar (the `Editor`'s `search` prop is the app's to drive)
+- [x] Compile as typed; after a pause the changed blocks are replaced; caret stays — `useSourceMode.ts`, `source/sync.ts` — type in source, preview and blocks follow (smoke: "The live update leaves the caret where it was") — `spike/src/source/sync.ts`, `sourceMode.ts` (the preview compiles the typed text; 500 ms after typing the changed top-level blocks are replaced in one transaction; the text is never rewritten); `sync.test.ts`, `sourceMode.test.ts`, `source.test.tsx`
+- [x] Errors underlined with a lint gutter — `SourceEditor.vue: lintGutter` — error shows at the right place — the preview's problems in `/doc.typ` as the `Editor`'s `diagnostics`, plus a gutter mark per line (`SourceEditor.vue`); `text.test.ts`, `sourceMode.test.ts` compile a broken page
+- [~] Edits from another pane reach the open source editor — `SourceEditor.vue: applyEdit` — second pane typing shows in source — `sourceMode.ts: changedElsewhere` (any transaction without source mode's meta: block-editor undo, another pane) applies the one changed stretch through `EditorRef.edit`; `sourceMode.test.ts`. Pane b shows no page yet, and that edit enters the source editor's undo (the web app kept it out; `Editor` has no such option)
+- [~] Math and raw Typst atoms edited as source — `editor/source-view.ts` — block atoms (math, raw Typst, call, image) edit in `spike/src/source/SourceField.vue` (a code field); inline math and inline Typst keep their `Input`
+- [~] Source fields: highlight, inline field flows in the line, long source scrolls (~20 lines), Tab indents two spaces, visible caret — `source/field.ts: codeMirrorFields` — smoke: "long source scrolls inside its field" — `SourceField.vue`: highlighted as the page (math as math) once `engine.highlight` lands, grows to 20 rows then scrolls, Tab indents two spaces, Escape and Ctrl+Enter (Enter in a one-line call) return to the editor. Inline fields aren't code fields (an `Editor` doesn't flow in a line of text); not checked by eye
 - [ ] A rendered call edits as source: becomes a raw block, render stays above, live updates, Escape restores — `editor/function-view.ts`, `source-view.ts` — smoke: "rendered calls edit as source"
 - [ ] Clicking a rendered `#table(..)` opens it as a table block, or as source when it can't be held — `editor/table.ts` — see B Table
 - [ ] Text files of the page (.bib, data, .typ not included) as plain text bound to a Y.Text; edits merge — `SourceFileView.vue` — smoke: "source files work"
 - [ ] Bibliography entries list beside a .bib ("N entries", key, text, "No entries yet.") — `SourceFileView.vue`, `editor/bibtex.ts` — typing adds one; rail count follows
-- [ ] Source mode applies to block documents only (main or a chapter), not text or asset files — `PageView.vue: sourceShown` — switch disabled on a .bib
+- [~] Source mode applies to block documents only (main or a chapter), not text or asset files — `PageView.vue: sourceShown` — switch disabled on a .bib — the switch is dimmed without an editable block document (a page still being checked, or read-only); text and asset files don't open in the spike yet
 
 ## E: library, settings and chrome
 
