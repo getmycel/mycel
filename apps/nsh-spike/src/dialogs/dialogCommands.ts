@@ -16,9 +16,9 @@ import { startMenuBar, MENU_BAR_HIDDEN_NOTICE } from "../shell/menuBar"
 import { checkForUpdates, startUpdates } from "./updates"
 import { useWindowCommands } from "./windowCommands"
 
-/** Opens the Library on `tab`, its lists read again first. */
-function openLibrary(tab: LibraryTab): void {
-  setLibraryTab(tab)
+/** Opens the Library on `tab`, or on the tab used last, its lists read again first. */
+function openLibrary(tab?: LibraryTab): void {
+  if (tab) setLibraryTab(tab)
   void refreshLibrary()
   showDialog("library")
 }
@@ -29,7 +29,7 @@ export function useDialogCommands(): void {
     register("command-palette", () => toggleDialog("palette")),
     register("shortcuts", () => showDialog("shortcuts")),
     register("settings", () => showDialog("settings")),
-    register("library", () => openLibrary("templates")),
+    register("library", () => openLibrary()),
     register("fonts", () => openLibrary("fonts")),
     register("plugins", () => openLibrary("plugins")),
     register("about", () => showDialog("about")),
