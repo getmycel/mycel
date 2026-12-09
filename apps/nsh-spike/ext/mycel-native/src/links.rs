@@ -79,6 +79,43 @@ pub(crate) fn set_link(store: &Store, page_id: &str, link: &Link) -> Result<(), 
     run(&mut conn).map_err(|e| e.to_string())
 }
 
+/// Every stored link.
+#[expect(
+    clippy::let_and_return,
+    reason = "the statement must go before the connection guard"
+)]
+pub(crate) fn all(store: &Store) -> Result<Vec<Link>, String> {
+    let conn = store.conn();
+    let mut stmt = conn
+        .prepare("SELECT path, disk, saved FROM links")
+        .map_err(|e| e.to_string())?;
+    let links = stmt
+        .query_map([], |row| {
+            Ok(Link {
+                path: row.get(0)?,
+                disk: row.get(1)?,
+                saved: row.get(2)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string());
+    links
+}
+
+/// Notes that Mycel wrote `disk` to linked file `path`, from page source
+/// `saved`; a path no page is linked to is left alone.
+pub(crate) fn note_written(store: &Store, path: &str, disk: &[u8], saved: &str) -> Result<(), String> {
+    store
+        .conn()
+        .execute(
+            "UPDATE links SET disk = ?2, saved = ?3 WHERE path = ?1",
+            params![path, disk, saved],
+        )
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
 /// Removes page `page_id`'s link and what was known about its other files.
 pub(crate) fn remove_link(store: &Store, page_id: &str) -> Result<(), String> {
     let mut conn = store.conn();
@@ -137,5 +174,22 @@ mod tests {
         set_link(&store, "p", &link_to("/b.typ", "")).unwrap();
         assert_eq!(page_for_path(&store, "/a.typ").unwrap(), None);
         assert_eq!(link(&store, "p").unwrap().map(|l| l.path).as_deref(), Some("/b.typ"));
+    }
+
+    #[test]
+    fn a_write_should_update_the_link_of_its_path_only() {
+        let store = Store::in_memory();
+        set_link(&store, "p", &link_to("/a.typ", "= Hi")).unwrap();
+        note_written(&store, "/a.typ", b"= Bye", "= Bye").unwrap();
+        note_written(&store, "/b.typ", b"x", "x").unwrap();
+        let all = all(&store).unwrap();
+        assert_eq!(
+            all,
+            [Link {
+                path: "/a.typ".into(),
+                disk: Some(b"= Bye".to_vec()),
+                saved: "= Bye".into(),
+            }]
+        );
     }
 }

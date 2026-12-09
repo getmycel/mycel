@@ -86,16 +86,16 @@ test("Export opens on PDF, takes another format, remembers it and says why a for
   await app.press("id:export")
   await app.waitFor("Web page (.html)")
   await app.waitFor("Typst source (.typ)")
-  await app.press("id:export-format:export-mycel")
+  await app.press("id:export-format:export-html")
   await app.press("id:export-go")
   await app.waitUntil(() => !app.shows("id:export-go"))
-  expect(JSON.parse(app.storage()[EXPORT_KEY] ?? "null")).toBe("export-mycel")
-  // Until the native side writes `.mycel`, the failure is said in a toast, not thrown.
+  expect(JSON.parse(app.storage()[EXPORT_KEY] ?? "null")).toBe("export-html")
+  // Until the native side makes HTML, the failure is said in a toast, not thrown.
   await app.waitFor("Export isn't available yet.")
 
   await app.press("id:export")
   await app.waitFor("Web page (.html)")
-  expect(app.accessibility("id:export-format:export-mycel")?.checked).toBe("true")
+  expect(app.accessibility("id:export-format:export-html")?.checked).toBe("true")
 })
 
 test("closing with an unsaved document asks first, and Keep editing leaves the window", async () => {

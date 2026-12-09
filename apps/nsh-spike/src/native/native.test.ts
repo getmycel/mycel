@@ -34,6 +34,9 @@ import {
   packageFunctions,
   fontFaces,
   pageOfPath,
+  linkPage,
+  openPath,
+  listWorkspaces,
   serialize,
   locateDiagnostics,
   NotNative,
@@ -48,13 +51,14 @@ import {
 } from "./index"
 
 test("a stub rejects with NotNative naming the facade function", async () => {
-  const error = await fontFaces("Libertinus Serif").catch((e: unknown) => e)
+  const error = await listWorkspaces().catch((e: unknown) => e)
   expect(isNotNative(error)).toBe(true)
-  expect((error as NotNative).function).toBe("engine.fontFaces")
+  expect((error as NotNative).function).toBe("workspace.listWorkspaces")
 })
-
-test("a listener stub throws NotNative at once", () => {
-  expect(() => onLibraryChanged(() => {})).toThrow("library.onLibraryChanged")
+test("a library listener starts and stops", () => {
+  const stop = onLibraryChanged(() => {})
+  expect(typeof stop).toBe("function")
+  stop()
 })
 
 test("blocks go to Typst and back through the facade", async () => {
@@ -258,4 +262,16 @@ test("a built-in plugin's manifest and functions are found without the network",
   const functions = await packageFunctions(99, first!.spec)
   expect(functions.length).toBeGreaterThan(0)
   await closeEngine(99)
+})
+
+test("only an opened file becomes a linked page", async () => {
+  expect(await linkPage("/never/opened.typ").catch((e: unknown) => String(e))).toContain("wasn't opened")
+})
+
+test("a family no engine has gives no font files", async () => {
+  expect(await fontFaces("no such family at all")).toEqual([])
+})
+
+test("only a .typ or .mycel path the system hands over opens", async () => {
+  expect(await openPath("/etc/passwd").catch((e: unknown) => String(e))).toContain("isn't a .typ or .mycel file")
 })

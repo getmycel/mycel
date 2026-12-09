@@ -17,6 +17,7 @@ mod editor_doc;
 mod files;
 mod highlight;
 mod inspect;
+mod library;
 mod links;
 mod pages;
 mod plugins;
@@ -37,7 +38,8 @@ fn native(registry: &mut Registry) {
         .module::<Typst>()
         .module::<Samples>()
         .module::<files::Files>()
-        .module::<workspace::Pages>();
+        .module::<workspace::Pages>()
+        .module::<library::Library>();
 }
 
 /// The fonts installed on this machine, scanned once per run.
@@ -70,6 +72,9 @@ fn engine(id: u32) -> Shared {
     Arc::clone(lock(engines()).entry(id).or_insert_with(|| {
         let mut engine = Engine::new();
         engine.world.add_font_files(system_fonts());
+        for font in library::engine_fonts() {
+            engine.world.add_font(font);
+        }
         // The page `current-page()` gives, as the web app's engine host sets it.
         engine
             .world
@@ -78,6 +83,15 @@ fn engine(id: u32) -> Shared {
         engine.set_reuse_pages(true);
         Arc::new(Mutex::new(engine))
     }))
+}
+
+/// Runs `f` on every engine made so far, one at a time (each waits for its
+/// engine's compile to end).
+fn each_engine(f: impl Fn(&mut Engine)) {
+    let all: Vec<Shared> = lock(engines()).values().cloned().collect();
+    for engine in all {
+        f(&mut lock(&engine));
+    }
 }
 
 /// Runs `f` with engine `engine_id` locked, on a blocking thread: a compile
@@ -90,6 +104,27 @@ async fn with_engine<T: Send + 'static>(
     blocking(move || f(&mut lock(&engine)))
         .await
         .map_err(|e| format!("the engine stopped: {e}"))
+}
+
+/// The engine [`Typst::font_faces`] reads fonts from when no page has made
+/// one yet.
+const FONT_ENGINE: u32 = u32::MAX;
+
+/// The files of `world`'s faces of family `family` (any case), each once.
+fn font_files(world: &mycel_world::MycelWorld, family: &str) -> Vec<Vec<u8>> {
+    use sha2::Digest as _;
+    use typst_library::World as _;
+    let family = family.to_lowercase();
+    let mut seen = std::collections::HashSet::new();
+    world
+        .book()
+        .select_family(&family)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .filter_map(|index| world.font(index))
+        .map(|font| font.data().to_vec())
+        .filter(|data| seen.insert(sha2::Sha256::digest(data)))
+        .collect()
 }
 
 /// Byte ranges as the engine takes them: each `[start, end]`.
@@ -389,6 +424,19 @@ impl Typst {
         mycel_doc_model::to_typst(&doc)
             .map(|s| s.source)
             .map_err(|e| e.to_string())
+    }
+
+    /// The font files the engines use for family `family` (any case), one
+    /// per file (a collection's faces share one), so the editor can show a
+    /// page's font as the preview does; empty when there is no such family.
+    pub async fn font_faces(family: String) -> Result<Vec<Vec<u8>>, String> {
+        // Every engine has the same fonts; any one will do.
+        let id = lock(engines())
+            .keys()
+            .min()
+            .copied()
+            .unwrap_or(FONT_ENGINE);
+        with_engine(id, move |engine| font_files(&engine.world, &family)).await
     }
 
     /// The Typst source of `blocks` (the editor's document JSON) with each
@@ -735,3 +783,23 @@ const SAMPLES: &[(&str, &str)] = &[
         include_str!("../../../../web/src/preview-checkboxes.typ"),
     ),
 ];
+
+#[cfg(test)]
+mod font_tests {
+    use super::*;
+
+    #[test]
+    fn a_family_s_faces_should_come_back_once_per_file() {
+        let mut world = mycel_world::MycelWorld::new();
+        assert!(font_files(&world, "no such family").is_empty());
+        // A machine without fonts has nothing more to check.
+        let Some(file) = system_fonts().first() else {
+            return;
+        };
+        let data = std::fs::read(&file.path).unwrap();
+        world.add_font(data.clone());
+        world.add_font(data.clone());
+        let found = font_files(&world, &file.info.family.to_uppercase());
+        assert_eq!(found, [data]);
+    }
+}
