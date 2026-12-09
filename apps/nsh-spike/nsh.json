@@ -45,7 +45,7 @@
     }
   },
   "capabilities": {
-    "network": { "hosts": ["packages.typst.org"] },
+    "network": { "hosts": ["*"] },
     "picker": true,
     "clipboard": true,
     "application": true,
