@@ -38,7 +38,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// The workspace's database and its index, opened on first use.
-struct Opened {
+pub(crate) struct Opened {
     store: Store,
     index: Doc,
     /// The pages opened, by id: their documents and whether edits are
@@ -46,11 +46,14 @@ struct Opened {
     pages: HashMap<String, (Doc, bool)>,
 }
 
-static WORKSPACE: Mutex<Option<Arc<Mutex<Opened>>>> = Mutex::new(None);
+/// The open workspace, shared with the calls working on it.
+pub(crate) type Handle = Arc<Mutex<Opened>>;
+
+static WORKSPACE: Mutex<Option<Handle>> = Mutex::new(None);
 
 /// The workspace, opened from this app's `mycel.sqlite`; a new one starts
 /// as a copy of the desktop app's (`store::desktop_database`).
-fn workspace(sys: &System) -> Result<Arc<Mutex<Opened>>, String> {
+fn workspace(sys: &System) -> Result<Handle, String> {
     let mut slot = lock(&WORKSPACE);
     if let Some(opened) = &*slot {
         return Ok(Arc::clone(opened));
@@ -61,6 +64,11 @@ fn workspace(sys: &System) -> Result<Arc<Mutex<Opened>>, String> {
         store::desktop_database(dir).as_deref(),
     )?;
     let index = store.load(INDEX)?;
+    // A linked page's file stays an opened file across restarts, so it can
+    // be saved, checked and watched before it is opened again.
+    for link in links::all(&store)? {
+        crate::files::seed_known(&link.path, link.disk);
+    }
     let opened = Arc::new(Mutex::new(Opened {
         store,
         index,
@@ -565,6 +573,24 @@ mod tree {
         Ok(())
     }
 
+    /// Gives page `id` title `title` taken from its content, which it
+    /// follows from now on (the store's `followContent`), at `now`.
+    pub(super) fn follow_content(index: &Doc, id: &str, title: &str, now: i64) -> Result<(), String> {
+        let mut meta = entry(&entries(index), id)?;
+        meta.insert("title".into(), Value::from(title));
+        meta.insert("titleSource".into(), Value::from("auto"));
+        meta.insert("updatedAt".into(), Value::from(now));
+        write(index, id, meta);
+        Ok(())
+    }
+
+    /// Whether the index has page `id`.
+    pub(super) fn exists(index: &Doc, id: &str) -> bool {
+        let txn = index.transact();
+        txn.get_map("pages")
+            .is_some_and(|pages| pages.get(&txn, id).is_some())
+    }
+
     /// Makes page `id` the working copy of the file at `path` (it leaves the
     /// tree), or a page of the tree again (`None`): the store's `setFile`.
     pub(super) fn set_file(index: &Doc, id: &str, path: Option<&str>) -> Result<(), String> {
@@ -884,39 +910,107 @@ impl Pages {
     /// page that file's working copy (it leaves the tree for "Open files");
     /// `saved` is the page's Typst source right after the file went into
     /// it. A page or file linked before loses that link.
-    pub fn link_opened(id: String, path: String, saved: String, sys: System) -> Result<(), String> {
+    pub async fn link_opened(
+        id: String,
+        path: String,
+        saved: String,
+        sys: System,
+    ) -> Result<(), String> {
         let disk = crate::files::known(&path)?;
         let workspace = workspace(&sys)?;
-        let opened = lock(&workspace);
-        let before = opened.index.transact().state_vector();
-        tree::set_file(&opened.index, &id, Some(&path))?;
-        links::set_link(&opened.store, &id, &links::Link { path, disk, saved })?;
-        save_index(&opened.store, &opened.index, &before).map(drop)
+        blocking(move || {
+            let opened = lock(&workspace);
+            let before = opened.index.transact().state_vector();
+            tree::set_file(&opened.index, &id, Some(&path))?;
+            links::set_link(&opened.store, &id, &links::Link { path, disk, saved })?;
+            save_index(&opened.store, &opened.index, &before).map(drop)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// The file page `id` is linked to, when it is.
-    pub fn link_of(id: String, sys: System) -> Result<Option<FileLink>, String> {
+    pub async fn link_of(id: String, sys: System) -> Result<Option<FileLink>, String> {
         let workspace = workspace(&sys)?;
-        let opened = lock(&workspace);
-        Ok(links::link(&opened.store, &id)?.map(|link| FileLink {
-            path: link.path,
-            saved: link.saved,
-        }))
+        blocking(move || {
+            let opened = lock(&workspace);
+            Ok(links::link(&opened.store, &id)?.map(|link| FileLink {
+                path: link.path,
+                saved: link.saved,
+            }))
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// The page linked to opened file `path`, when one is, and whether the
     /// file changed on disk since that page last read or wrote it.
-    pub fn page_of_path(path: String, sys: System) -> Result<Option<LinkedPage>, String> {
+    pub async fn page_of_path(path: String, sys: System) -> Result<Option<LinkedPage>, String> {
         let now = crate::files::known(&path)?;
         let workspace = workspace(&sys)?;
-        let opened = lock(&workspace);
-        let Some(page_id) = links::page_for_path(&opened.store, &path)? else {
-            return Ok(None);
-        };
-        let changed = links::link(&opened.store, &page_id)?
-            .and_then(|link| link.disk)
-            .is_some_and(|disk| Some(disk) != now);
-        Ok(Some(LinkedPage { page_id, changed }))
+        blocking(move || {
+            let opened = lock(&workspace);
+            let Some(page_id) = links::page_for_path(&opened.store, &path)? else {
+                return Ok(None);
+            };
+            let changed = links::link(&opened.store, &page_id)?
+                .and_then(|link| link.disk)
+                .is_some_and(|disk| Some(disk) != now);
+            Ok(Some(LinkedPage { page_id, changed }))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// The page linked to opened file `path`, made from the file (its text
+    /// and files) when there is none; it is listed under "Open files" and
+    /// stays out of the tree. A page linked before that has no unsaved
+    /// changes takes the file's content when the file changed since; one
+    /// with unsaved changes keeps them, and saving it is refused until
+    /// forced (`Files.check` says `"changed"`). Returns the page's id.
+    pub async fn link_page(path: String, sys: System) -> Result<String, String> {
+        crate::files::known(&path)?;
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            // Read and parsed before the workspace's lock: the UI's thread
+            // takes it to edit.
+            let contents = crate::files::contents(&path)?;
+            let disk = crate::files::known(&path)?;
+            let filling = Filling::of(&contents);
+            let opened = lock(&workspace);
+            let linked = link_file(&opened, &path, &contents.title, &filling, disk, now_millis())?;
+            if let Some(kept) = linked.keep_known {
+                crate::files::set_known(&path, kept);
+            }
+            Ok(linked.page_id)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// Lets page `id`'s title follow its content again: its first heading,
+    /// else its first text, else `auto_title`, else "Untitled".
+    pub async fn follow_content(
+        id: String,
+        auto_title: Option<String>,
+        sys: System,
+    ) -> Result<(), String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let opened = lock(&workspace);
+            let from_content = match opened.pages.get(&id) {
+                Some((doc, _)) => content_title(doc),
+                None => content_title(&opened.store.load(&page_doc_name(&id))?),
+            };
+            let title = from_content
+                .or(auto_title)
+                .unwrap_or_else(|| "Untitled".into());
+            let before = opened.index.transact().state_vector();
+            tree::follow_content(&opened.index, &id, &title, now_millis())?;
+            save_index(&opened.store, &opened.index, &before).map(drop)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Stores `data` in the workspace's asset store and gives its content key
@@ -938,11 +1032,245 @@ impl Pages {
 
     /// The pages that are working copies of files on disk ("Open files"),
     /// by file name.
-    pub fn opened_pages(sys: System) -> Result<Vec<PageInfo>, String> {
+    pub async fn opened_pages(sys: System) -> Result<Vec<PageInfo>, String> {
         let workspace = workspace(&sys)?;
-        let opened = lock(&workspace);
-        Ok(tree::opened_files(&opened.index))
+        blocking(move || tree::opened_files(&lock(&workspace).index))
+            .await
+            .map_err(|e| e.to_string())
     }
+}
+
+/// The open workspace (opened now if it isn't yet).
+pub(crate) fn handle(sys: &System) -> Result<Handle, String> {
+    workspace(sys)
+}
+
+/// The title and files of the page linked to file `path`, for a `.mycel`
+/// save; `None` when no page is.
+pub(crate) fn linked_bundle(
+    workspace: &Handle,
+    path: &str,
+) -> Result<Option<(String, Vec<crate::bundle::File>)>, String> {
+    let opened = lock(workspace);
+    let Some(id) = links::page_for_path(&opened.store, path)? else {
+        return Ok(None);
+    };
+    let files = match opened.pages.get(&id) {
+        Some((doc, _)) => page_files(&opened.store, doc),
+        None => page_files(&opened.store, &opened.store.load(&page_doc_name(&id))?),
+    };
+    let txn = opened.index.transact();
+    let title = txn
+        .get_map("pages")
+        .and_then(|pages| pages.get(&txn, &id))
+        .as_ref()
+        .and_then(meta_json)
+        .map_or_else(|| "Untitled".into(), |meta| info(&meta).title);
+    Ok(Some((title, files)))
+}
+
+/// Notes in the link of the page linked to file `path`, if one is, that
+/// Mycel wrote `disk` there from the page's Typst `saved`. Nothing to do
+/// while the workspace isn't open: then no page was linked this run.
+pub(crate) fn note_saved(path: &str, disk: &[u8], saved: &str) -> Result<(), String> {
+    let Some(workspace) = lock(&WORKSPACE).clone() else {
+        return Ok(());
+    };
+    let opened = lock(&workspace);
+    links::note_written(&opened.store, path, disk, saved)
+}
+
+/// The title page document `doc`'s content gives it ([`auto_title`]).
+fn content_title(doc: &Doc) -> Option<String> {
+    let txn = doc.transact();
+    let blocks = txn.get_xml_fragment("default")?;
+    auto_title(&ydoc::fragment_to_json(&blocks, &txn))
+}
+
+/// Typst text files bigger than this stay assets, as the store's
+/// `MAX_SOURCE_BYTES`.
+const MAX_SOURCE_BYTES: usize = 1024 * 1024;
+
+/// Extensions a page keeps as editable text (its `sources`), as the store's
+/// `SOURCE_EXTENSIONS`.
+const SOURCE_EXTENSIONS: [&str; 11] = [
+    "typ", "bib", "yml", "yaml", "csv", "tsv", "json", "toml", "txt", "md", "xml",
+];
+
+/// The text of file `path` when the page keeps it as a source: a source
+/// extension, at most [`MAX_SOURCE_BYTES`] and UTF-8 (the store's
+/// `sourceText`); else it is an asset.
+fn source_text(path: &str, bytes: &[u8]) -> Option<String> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let (stem, extension) = name.rsplit_once('.')?;
+    if stem.is_empty()
+        || !SOURCE_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        || bytes.len() > MAX_SOURCE_BYTES
+    {
+        return None;
+    }
+    String::from_utf8(bytes.to_vec()).ok()
+}
+
+/// A document as a page document holds it, ready to write: worked out
+/// before taking the workspace's lock.
+struct Filling {
+    /// The blocks, as Yjs holds them (no document attributes).
+    blocks: Value,
+    /// The document's attributes (its template), for the `attrs` map.
+    attrs: JsonMap<String, Value>,
+    /// Text files, for the `sources` map.
+    sources: Vec<(String, String)>,
+    /// Other files, for the asset store and the `files` map.
+    assets: Vec<crate::bundle::File>,
+}
+
+impl Filling {
+    fn of(contents: &crate::files::Contents) -> Self {
+        let mut node = mycel_doc_model::from_typst(&contents.source);
+        let attrs = std::mem::take(&mut node.attrs);
+        let blocks = serde_json::to_value(&node).unwrap_or_else(|_| {
+            serde_json::json!({ "type": "doc", "content": [] })
+        });
+        let (mut sources, mut assets) = (Vec::new(), Vec::new());
+        for (path, bytes) in &contents.files {
+            match source_text(path, bytes) {
+                Some(text) => sources.push((path.clone(), text)),
+                None => assets.push((path.clone(), bytes.clone())),
+            }
+        }
+        Self {
+            blocks,
+            attrs,
+            sources,
+            assets,
+        }
+    }
+
+    /// Makes page document `doc` hold this document, replacing what it held
+    /// (its blocks, attributes and files); its binary files go to `store`'s
+    /// assets.
+    fn write(&self, store: &Store, doc: &Doc) -> Result<(), String> {
+        let keys = self
+            .assets
+            .iter()
+            .map(|(path, bytes)| Ok((path.as_str(), store.put_asset(bytes)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        let attrs = doc.get_or_insert_map("attrs");
+        let files = doc.get_or_insert_map("files");
+        let sources = doc.get_or_insert_map("sources");
+        let mut txn = doc.transact_mut();
+        ydoc::update_fragment(&mut txn, &fragment, &self.blocks);
+        attrs.clear(&mut txn);
+        for (key, value) in &self.attrs {
+            attrs.insert(&mut txn, key.as_str(), ydoc::json_to_any(value));
+        }
+        files.clear(&mut txn);
+        for (path, key) in keys {
+            files.insert(&mut txn, path, Any::from(key));
+        }
+        sources.clear(&mut txn);
+        for (path, text) in &self.sources {
+            sources.insert(&mut txn, path.as_str(), yrs::TextPrelim::new(text.as_str()));
+        }
+        Ok(())
+    }
+}
+
+/// What [`link_file`] did.
+struct Linked {
+    page_id: String,
+    /// The bytes Mycel should know the file by from now on, when they aren't
+    /// the ones just read: the page's own, while it has unsaved changes and
+    /// the file changed too.
+    keep_known: Option<Option<Vec<u8>>>,
+}
+
+/// Finds or makes the page linked to file `path` (titled `title`, holding
+/// `filling`, `disk` its bytes as just read): `Pages::link_page` on an open
+/// workspace.
+fn link_file(
+    opened: &Opened,
+    path: &str,
+    title: &str,
+    filling: &Filling,
+    disk: Option<Vec<u8>>,
+    now: i64,
+) -> Result<Linked, String> {
+    let existing = match links::page_for_path(&opened.store, path)? {
+        Some(id) if tree::exists(&opened.index, &id) => {
+            links::link(&opened.store, &id)?.map(|link| (link, id))
+        }
+        _ => None,
+    };
+    let before = opened.index.transact().state_vector();
+    let Some((link, page_id)) = existing else {
+        // No page, or a stale link to a deleted one (replaced here).
+        let page_id = new_id()?;
+        tree::create(&opened.index, &page_id, title, None, "page", now)?;
+        tree::set_file(&opened.index, &page_id, Some(path))?;
+        let doc = ydoc::new_doc();
+        filling.write(&opened.store, &doc)?;
+        save(&opened.store, &page_doc_name(&page_id), &doc, &StateVector::default())?;
+        let saved = typst_of(&page_node(&doc)?)?;
+        links::set_link(
+            &opened.store,
+            &page_id,
+            &links::Link {
+                path: path.to_owned(),
+                disk,
+                saved,
+            },
+        )?;
+        save_index(&opened.store, &opened.index, &before)?;
+        return Ok(Linked {
+            page_id,
+            keep_known: None,
+        });
+    };
+    // Pages linked before they left the tree join "Open files" now.
+    tree::set_file(&opened.index, &page_id, Some(path))?;
+    save_index(&opened.store, &opened.index, &before)?;
+    if link.disk == disk {
+        return Ok(Linked {
+            page_id,
+            keep_known: None,
+        });
+    }
+    let loaded;
+    let doc = match opened.pages.get(&page_id) {
+        Some((doc, _)) => doc,
+        None => {
+            loaded = opened.store.load(&page_doc_name(&page_id))?;
+            &loaded
+        }
+    };
+    if typst_of(&page_node(doc)?)? != link.saved {
+        // Both changed: the page keeps its edits and Mycel the file's old
+        // bytes, so the conflict shows instead of a silent overwrite.
+        return Ok(Linked {
+            page_id,
+            keep_known: Some(link.disk),
+        });
+    }
+    let doc_before = doc.transact().state_vector();
+    filling.write(&opened.store, doc)?;
+    save(&opened.store, &page_doc_name(&page_id), doc, &doc_before)?;
+    let saved = typst_of(&page_node(doc)?)?;
+    links::set_link(
+        &opened.store,
+        &page_id,
+        &links::Link {
+            path: path.to_owned(),
+            disk,
+            saved,
+        },
+    )?;
+    Ok(Linked {
+        page_id,
+        keep_known: None,
+    })
 }
 
 /// A page's link to a file on disk.
@@ -1169,5 +1497,115 @@ mod tests {
             Some("content.0.attrs.level")
         );
         assert_eq!(first_difference(&a, &a, ""), None);
+    }
+
+    fn empty_workspace() -> Opened {
+        Opened {
+            store: Store::in_memory(),
+            index: ydoc::new_doc(),
+            pages: HashMap::new(),
+        }
+    }
+
+    fn filling(source: &str) -> Filling {
+        Filling::of(&crate::files::Contents {
+            title: "notes".into(),
+            source: source.into(),
+            files: vec![
+                ("ch1.typ".into(), b"= Chapter".to_vec()),
+                ("pic.png".into(), vec![0x89, b'P', b'N', b'G']),
+            ],
+        })
+    }
+
+    fn page_source(opened: &Opened, id: &str) -> String {
+        let doc = opened.store.load(&page_doc_name(id)).unwrap();
+        typst_of(&page_node(&doc).unwrap()).unwrap()
+    }
+
+    fn disk(text: &str) -> Option<Vec<u8>> {
+        Some(text.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn a_linked_file_should_become_one_open_file_page_with_its_files() {
+        let opened = empty_workspace();
+        let first = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap();
+        let again = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 2).unwrap();
+        assert_eq!(first.page_id, again.page_id);
+        let files = tree::opened_files(&opened.index);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].file.as_deref(), Some("/a.typ"));
+        assert!(page_source(&opened, &first.page_id).contains("= Hi"));
+        let doc = opened.store.load(&page_doc_name(&first.page_id)).unwrap();
+        let paths: Vec<String> = page_files(&opened.store, &doc).into_iter().map(|(p, _)| p).collect();
+        assert_eq!(paths, ["pic.png", "ch1.typ"], "an asset, then a source");
+        let link = links::link(&opened.store, &first.page_id).unwrap().unwrap();
+        assert_eq!(link.saved, page_source(&opened, &first.page_id));
+    }
+
+    #[test]
+    fn a_file_changed_while_its_page_had_no_edits_should_refill_the_page() {
+        let opened = empty_workspace();
+        let id = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        let linked = link_file(&opened, "/a.typ", "notes", &filling("= Bye"), disk("= Bye"), 2).unwrap();
+        assert_eq!((linked.page_id.as_str(), linked.keep_known), (id.as_str(), None));
+        assert!(page_source(&opened, &id).contains("= Bye"));
+        assert_eq!(links::link(&opened.store, &id).unwrap().unwrap().disk, disk("= Bye"));
+    }
+
+    #[test]
+    fn a_file_changed_while_its_page_had_edits_should_keep_both() {
+        let opened = empty_workspace();
+        let id = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        // An edit the file never got.
+        let doc = opened.store.load(&page_doc_name(&id)).unwrap();
+        let before = doc.transact().state_vector();
+        filling("= Mine").write(&opened.store, &doc).unwrap();
+        save(&opened.store, &page_doc_name(&id), &doc, &before).unwrap();
+        let linked = link_file(&opened, "/a.typ", "notes", &filling("= Theirs"), disk("= Theirs"), 2).unwrap();
+        assert_eq!(linked.keep_known, Some(disk("= Hi")));
+        assert!(page_source(&opened, &id).contains("= Mine"));
+    }
+
+    #[test]
+    fn a_link_to_a_deleted_page_should_be_replaced_by_a_new_page() {
+        let opened = empty_workspace();
+        let id = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        tree::remove(&opened.index, &id).unwrap();
+        let again = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 2).unwrap();
+        assert_ne!(again.page_id, id);
+        assert_eq!(links::page_for_path(&opened.store, "/a.typ").unwrap(), Some(again.page_id));
+    }
+
+    #[test]
+    fn a_page_keeps_text_files_under_a_mebibyte_as_sources() {
+        assert_eq!(source_text("refs.bib", b"@a{}").as_deref(), Some("@a{}"));
+        assert_eq!(source_text("pic.png", b"x"), None);
+        assert_eq!(source_text(".typ", b"x"), None);
+        assert_eq!(source_text("big.txt", &vec![b'a'; MAX_SOURCE_BYTES + 1]), None);
+        assert_eq!(source_text("bad.txt", &[0xff, 0xfe]), None);
+    }
+
+    #[test]
+    fn following_content_should_take_the_first_heading_and_auto_titles() {
+        let opened = empty_workspace();
+        tree::create(&opened.index, "p", "Mine", None, "page", 1).unwrap();
+        tree::rename(&opened.index, "p", "Mine", 2).unwrap();
+        let doc = ydoc::new_doc();
+        filling("= Heading\n\nText").write(&opened.store, &doc).unwrap();
+        let title = content_title(&doc).unwrap();
+        tree::follow_content(&opened.index, "p", &title, 3).unwrap();
+        let page = info(&tree_entry(&opened.index, "p"));
+        assert_eq!((page.title.as_str(), page.title_source.as_str()), ("Heading", "auto"));
+    }
+
+    fn tree_entry(index: &Doc, id: &str) -> JsonMap<String, Value> {
+        let txn = index.transact();
+        txn.get_map("pages")
+            .and_then(|pages| pages.get(&txn, id))
+            .as_ref()
+            .and_then(meta_json)
+            .unwrap()
     }
 }

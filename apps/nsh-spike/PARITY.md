@@ -51,9 +51,9 @@ Files on disk (`tauri/files.rs`, 18 commands):
 - [ ] Which referenced files are missing — `file_missing` — open a page whose image is gone, the notice names it
 - [ ] Write a new file next to the linked file, never replacing one — `file_write_new` — save a page with an added image; the image appears beside the .typ
 - [ ] Show in the file manager — `file_reveal` — "Show in folder" opens the folder with the file selected
-- [~] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — Rust links a page to its file (`files.linkOpened` / `linkOf` / `pageOfPath` / `openedPages`, the SQLite `links` table as on main) and checks, keeps and reloads by path; the UI doesn't open files as linked pages yet. Missing: after a restart a linked page's path isn't an opened file until it is opened again (`files::known` is per run), so `saveFile`, `checkFile` and `watchFile` refuse it
+- [x] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — Rust links a page to its file (`files.linkPage` / `linkOpened` / `linkOf` / `pageOfPath` / `openedPages`, the SQLite `links` table as on main); opening a file shows its linked page under "Open files"; the links seed the opened files at start, so a linked page saves, checks and watches after a restart; a file changed while its page had edits is a conflict, not an overwrite (`workspace.rs` tests)
 - [ ] Rename the linked file — `link_rename` — click the file name in the header, type a name, the file is renamed on disk (keeps extension)
-- [ ] Remove the link — `link_remove` — Close file leaves the file on disk
+- [x] Remove the link — `link_remove` — Close file leaves the file on disk (`files.closeFile`, then `deletePage` drops the link)
 
 Projects and folders (`tauri/project.rs`, 7 commands):
 - [ ] Save a project's other file, ask when changed on disk — `project_save_file` — save a page with a chapter edited; a chapter changed outside asks to overwrite
@@ -85,7 +85,7 @@ Tree and pages:
 - [~] New page (button, Ctrl+N, menu) — `commands.ts: new-page`, `useWorkspaceActions.ts: addNode` — a page with an empty first heading holding the caret (smoke: "A new page starts with an empty first heading") (button, palette and menu work; the caret in the first heading is the editor lane's)
 - [x] New folder — `commands.ts: new-folder` — folder appears at the top level
 - [x] New page or folder inside a row (hover "+", row menu "New page inside", "New folder inside") — `TreeNode.vue` — child appears under the row, expanded (smoke: "New child page")
-- [~] Rename inline (Enter, Esc, blur); empty name lets the title follow the first heading again — `TreeNode.vue: finishRename` — renamed titles stop following content (smoke: "Rename it from its row's menu") (Enter and blur commit; empty name calls `followContent`, still a NotNative stub; Escape bound through `keymap`, not shown working in the headless run)
+- [~] Rename inline (Enter, Esc, blur); empty name lets the title follow the first heading again — `TreeNode.vue: finishRename` — renamed titles stop following content (smoke: "Rename it from its row's menu") (Enter and blur commit; empty name calls `followContent`, native now; Escape bound through `keymap`, not shown working in the headless run)
 - [x] Delete page or folder with confirm, closes it in every pane — `AppDialogs.vue` ("Delete this page?", "Keep page"), `useWorkspaceActions.ts` — Esc keeps, confirm removes, descendants counted (smoke: "Delete asks first")
 - [~] Star or unstar (row menu, header star, Page menu, palette) — `commands.ts: star`, `Sidebar.vue` — page shows under Starred (row menu, header star, palette; the Page menu entry is lane E's)
 - [x] Move up, Move down, Move out of parent (row menu) — `TreeNode.vue` — announced through the live region (smoke: "Move out of parent")
@@ -117,10 +117,10 @@ Workspaces and spaces:
 - [~] Workspace in this app's data folder — `workspace.rs` — spike opens its own seeded copy of `mycel.sqlite`, read-only for the desktop's data
 
 Open files (single files from disk):
-- [~] Open file lists under "Open files": name, dirty dot, tooltip path — `OpenFiles.vue`, `useDesktop.ts` — sidebar lists open file pages (dirty dot, tooltip path); until `files.linkPage` is native a file still opens as the standalone document
-- [~] Open files row menu: Show in folder, Copy into workspace, Close file (right-click) — `OpenFiles.vue` — Copy makes a workspace page with unsaved edits and files (needs `files.linkPage` and `copyIntoWorkspace`)
+- [~] Open file lists under "Open files": name, dirty dot, tooltip path — `OpenFiles.vue`, `useDesktop.ts` — sidebar lists open file pages (dirty dot, tooltip path); `files.linkPage` is native (lane R), so an opened file shows as its linked page; not yet tried by hand in the running app
+- [~] Open files row menu: Show in folder, Copy into workspace, Close file (right-click) — `OpenFiles.vue` — Copy makes a workspace page with unsaved edits and files (needs `copyIntoWorkspace`; `files.linkPage` is native)
 - [x] Hint text "Each saves to its own file with Ctrl+S." — `OpenFiles.vue` — shown above the rows
-- [~] Close file with unsaved changes asks Save / Don't save / Cancel — `useDesktop.ts: closeFile` — dialog "Close file" (needs `files.linkPage`)
+- [~] Close file with unsaved changes asks Save / Don't save / Cancel — `useDesktop.ts: closeFile` — dialog "Close file" (`files.linkPage` is native; not yet tried by hand)
 - [ ] Save As on a workspace page moves it out of the workspace after a confirm — `useDesktop.ts: saveAs` ("will be saved as a file and leave the workspace") — Save as file
 - [ ] An outside change reloads a clean page, asks about a dirty one (Load theirs / Keep mine) — `useDesktop.ts: askAboutLinked` — "File changed on disk" dialog (done in spike for the one file, see E)
 

@@ -162,7 +162,7 @@ export async function renamePage(id: string, title: string): Promise<void> {
  * document open.
  */
 export function followContent(id: string, autoTitle?: string): Promise<void> {
-  return notNative("workspace.followContent")
+  return Pages.followContent(id, autoTitle ?? null)
 }
 
 /** Moves page `id` under `parentId`, before sibling `beforeId` (else last); `false` when that would put it inside itself. */

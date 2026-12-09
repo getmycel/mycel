@@ -34,6 +34,7 @@ import {
   packageFunctions,
   fontFaces,
   pageOfPath,
+  linkPage,
   serialize,
   locateDiagnostics,
   NotNative,
@@ -258,4 +259,8 @@ test("a built-in plugin's manifest and functions are found without the network",
   const functions = await packageFunctions(99, first!.spec)
   expect(functions.length).toBeGreaterThan(0)
   await closeEngine(99)
+})
+
+test("only an opened file becomes a linked page", async () => {
+  expect(await linkPage("/never/opened.typ").catch((e: unknown) => String(e))).toContain("wasn't opened")
 })

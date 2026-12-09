@@ -35,6 +35,11 @@ None of the facade's existing signatures. Added (P1, lane R):
 
 Doc changes the UI lanes should know:
 
+- `files.linkPage`: a page linked before whose file changed while Mycel was closed takes the file's content when it
+  had no unsaved changes; with unsaved changes it keeps them and `checkFile` says `"changed"` (an unforced
+  `saveFile` refuses), as main's `reviewLinked` asks. `saveFile` on a linked page's file updates its link
+  (`linkOf(id).saved`), and a `.mycel` file is written with the linked page's files.
+
 - `engine.highlight`: a span's `tag` is Typst's CSS class without `typ-` (`key`, `str`, `func`, `num`, `math-delim`,
   `math-op`, …), as this file always said; the facade's doc used to say `keyword`, `string`, `math-delimiter`. Spans
   never overlap: a run inside a tagged node carries the innermost tag.
@@ -81,7 +86,6 @@ Left:
 | `files.openPath` | `Files::open_path(path: String, sys) -> Result<Opened, String>`; only `.typ`/`.mycel`, joins recent | `tauri/files.rs` `typ_arguments`, `open_from_outside`, `file_take_opened` (lib.rs 125–129) |
 | `files.revealInFolder` | `Files::reveal(path: String) -> Result<(), String>` (async; an opened path only) | `tauri/files.rs` `file_reveal` (794) |
 | `files.renameFile` | `Files::rename(path: String, name: String, sys) -> Result<String, String>` (async) | `tauri/files.rs` `link_rename` (771) |
-| `files.closeFile` | `Files::close(path: String)`: forget the read state, stop its watch | `tauri/files.rs` `link_remove` (788) |
 | `files.copyIntoWorkspace` | `Files::copy_into_workspace(path: String, sys) -> Result<String, String>` (async; a page with its files) | `web/composables/useDesktop.ts` `copyIntoWorkspace` (584) |
 | `files.importDialog` | `Files::import_dialog(sys) -> Result<Option<ConvertedDocument>, String>` (async; `.docx`/`.md`/`.typ`, with files referred to next to it; nothing linked) | `tauri/files.rs` `file_open_dialog(forImport)` (547); `web/composables/useDesktop.ts` `importCopy` |
 | `files.convertDocument` | `Files::convert(name: String, data: Vec<u8>, present: Option<Vec<String>>) -> Result<ConvertedDocument, String>` (async; `mycel-convert` from `core/crates/convert`, no Typst dependency) | `engine/convert.ts` `convertDocument`; `core/crates/convert-wasm` |
@@ -141,8 +145,8 @@ counterpart on NSH.
 | `file_opened_bytes` | n/a: Rust unpacks `.mycel` itself |
 | `file_reveal` | stub `files.revealInFolder` |
 | `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile` / `reloadFile`; keep = `saveFile(…, force: true)` |
-| `link_rename`, `link_remove` | stubs `files.renameFile` / `closeFile` |
-| `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. **To do (lane R):** seed `files::known` from the `links` table (`disk`) when the workspace opens, so a linked page's file can be saved, checked and watched after a restart; make `Pages.linkOpened`/`linkOf`/`pageOfPath`/`openedPages` async (they read SQLite on the calling thread) |
+| `link_rename`, `link_remove` | stub `files.renameFile`; ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
+| `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. `files.linkPage` (`Pages.linkPage`) makes or finds the page for an opened file, which the sidebar's open flow uses. The workspace seeds the opened files from the `links` table when it opens, so a linked page's file saves, checks and watches after a restart; a save updates the link. The link calls run off the UI thread |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |
 | `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | stubs in `project` |
 | `update_check`, `update_download`, `update_install` | ✔ `app.checkUpdate` / `downloadUpdate` / `installUpdate` (`nsh/updater`) |
@@ -158,5 +162,3 @@ Other native code on main: `menu.rs` → ✔ `app.applicationMenu` / `onMenuComm
 | Facade stub | Rust to add | Ports |
 | --- | --- | --- |
 | `files.exportBundle` | `Files::bundle(source: String, title: String, from: Option<String>, engine_id: u32, sys) -> Result<Vec<u8>, String>` (async): the bytes `bundle.rs` writes for Save As `.mycel`, without a file or a link (Export `.mycel` saves them with `saveBytesDialog`) | `web/utils/exportBundle`; `ext/bundle.rs` |
-| `workspace.followContent` | `Pages::follow_content(id: String, auto_title: Option<String>, sys) -> Result<(), String>`; sets `titleSource = "auto"` and the title from the first heading (or `auto_title`) | `store/index.ts` `Workspace.followContent`; `web/composables/useWorkspaceActions.ts` `renameNode` |
-| `files.linkPage` | `Files::link_page(path: String, sys) -> Result<String, String>` (async): the page whose `file` is `path`, made with the file's blocks when there is none; stays out of the tree (lane A, with lane R's `link_get`/`link_find`/`link_opened`: a page's link is its `PageMeta.file`) | `tauri/files.rs` links; `web/composables/useDesktop.ts` `openFile` |
