@@ -162,7 +162,7 @@ export async function renamePage(id: string, title: string): Promise<void> {
  * document open.
  */
 export function followContent(id: string, autoTitle?: string): Promise<void> {
-  return notNative("workspace.followContent")
+  return Pages.followContent(id, autoTitle ?? null)
 }
 
 /** Moves page `id` under `parentId`, before sibling `beforeId` (else last); `false` when that would put it inside itself. */
@@ -261,14 +261,19 @@ export async function closePage(id: string): Promise<void> {
 // A page's files and the asset store
 // ---------------------------------------------------------------------------
 
+function pageFileKind(value: string): PageFile["kind"] {
+  if (value === "asset" || value === "source") return value
+  throw new TypeError(`unknown page file kind ${JSON.stringify(value)}`)
+}
+
 /** Page `id`'s files, by path. */
 export function listPageFiles(id: string): Promise<PageFile[]> {
-  return notNative("workspace.listPageFiles")
+  return Pages.files(id).then((files) => files.map((file) => ({ ...file, kind: pageFileKind(file.kind) })))
 }
 
 /** File `path` of page `id`; `null` when it has none there. */
 export function readPageFile(id: string, path: string): Promise<Uint8Array | null> {
-  return notNative("workspace.readPageFile")
+  return Pages.readFile(id, path).then((found) => found ?? null)
 }
 
 /**
@@ -276,17 +281,17 @@ export function readPageFile(id: string, path: string): Promise<Uint8Array | nul
  * sources, others as assets); an engine showing the page gets it.
  */
 export function writePageFile(id: string, path: string, data: Uint8Array): Promise<void> {
-  return notNative("workspace.writePageFile")
+  return Pages.writeFile(id, path, data)
 }
 
 /** Renames file `from` of page `id` to `to`; `false` when `to` is taken. */
 export function renamePageFile(id: string, from: string, to: string): Promise<boolean> {
-  return notNative("workspace.renamePageFile")
+  return Pages.renameFile(id, from, to)
 }
 
 /** Removes file `path` from page `id` (its asset stays until collected). */
 export function removePageFile(id: string, path: string): Promise<void> {
-  return notNative("workspace.removePageFile")
+  return Pages.removeFile(id, path)
 }
 
 /** Stores `bytes` in the asset store; resolves their key (content-addressed). */
@@ -301,5 +306,5 @@ export function getAsset(key: string): Promise<Uint8Array | null> {
 
 /** Deletes the assets no page, library entry or workspace uses; resolves how many went. */
 export function collectAssets(): Promise<number> {
-  return notNative("workspace.collectAssets")
+  return Pages.collectAssets()
 }

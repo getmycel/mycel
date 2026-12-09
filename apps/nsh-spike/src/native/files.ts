@@ -64,7 +64,7 @@ export async function openRecent(path: string): Promise<Opened> {
 
 /** Opens file `path` the system handed the app (command line, file manager); it joins the recent list. */
 export function openPath(path: string): Promise<Opened> {
-  return notNative("files.openPath")
+  return Files.openPath(path)
 }
 
 /**
@@ -162,9 +162,12 @@ export function renameFile(path: string, name: string): Promise<string> {
   return notNative("files.renameFile")
 }
 
-/** Stops tracking opened file `path` (its watcher and engine files go; the file stays). */
-export function closeFile(path: string): Promise<void> {
-  return notNative("files.closeFile")
+/**
+ * Stops tracking opened file `path`: it can't be saved, checked or read any
+ * more (the file stays; a watch stops with its own stop function).
+ */
+export async function closeFile(path: string): Promise<void> {
+  Files.close(path)
 }
 
 /**
@@ -174,7 +177,7 @@ export function closeFile(path: string): Promise<void> {
  * file is `closeFile` and then `deletePage`.
  */
 export function linkPage(path: string): Promise<string> {
-  return notNative("files.linkPage")
+  return Pages.linkPage(path)
 }
 
 /** Makes a workspace page from opened file `path` (its text and files copied); resolves the page's id. */
@@ -209,23 +212,23 @@ export interface LinkedPage {
  * or written. A page linked elsewhere leaves its old path; a path linked to
  * another page moves to this one.
  */
-export async function linkOpened(pageId: string, path: string, saved: string): Promise<void> {
-  Pages.linkOpened(pageId, path, saved)
+export function linkOpened(pageId: string, path: string, saved: string): Promise<void> {
+  return Pages.linkOpened(pageId, path, saved)
 }
 
 /** The file page `pageId` is linked to, or `null`. */
 export async function linkOf(pageId: string): Promise<FileLink | null> {
-  return Pages.linkOf(pageId) ?? null
+  return (await Pages.linkOf(pageId)) ?? null
 }
 
 /** The page opened file `path` is linked to, or `null`. */
 export async function pageOfPath(path: string): Promise<LinkedPage | null> {
-  return Pages.pageOfPath(path) ?? null
+  return (await Pages.pageOfPath(path)) ?? null
 }
 
 /** The pages linked to files: the "Open files" list, outside the page tree. */
 export async function openedPages(): Promise<PageMeta[]> {
-  return Pages.openedPages().map(toPageMeta)
+  return (await Pages.openedPages()).map(toPageMeta)
 }
 
 // ---------------------------------------------------------------------------
@@ -263,5 +266,5 @@ export function convertDocument(name: string, bytes: Uint8Array, present?: reado
  * the opened file whose files go along, `null` for a workspace page.
  */
 export function exportBundle(source: string, title: string, from: string | null, engineId: EngineId): Promise<Uint8Array> {
-  return notNative("files.exportBundle")
+  return Files.bundle(source, title, from, engineId)
 }
