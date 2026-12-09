@@ -7,12 +7,14 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import type { RichEditorSession, RichExtension } from "nsh/base"
+import { notify } from "../dialogs/toasts"
 import { createTemplateState, type TemplateState } from "./frontmatter/templateState"
 import { createPageLinks, type PageLinks } from "./links/controller"
 import { createReferences, type References } from "./refs/controller"
 import { registerRefs } from "./refs/registry"
 import { templateFunctionItem } from "./insert/items"
 import { pluginItems } from "./insert/plugins"
+import { imageItem } from "./images/items"
 import type { SlashOptions } from "./menus"
 import type { SlashItem } from "./slash"
 
@@ -49,7 +51,7 @@ export function createEditorExtras(context: ExtrasContext): EditorExtras {
   const extra = (): readonly SlashItem[] => {
     const state = template
     const functions = state?.template.value ? state.offered.value.map((fn) => templateFunctionItem(fn, state.template.value?.module)) : []
-    return [...functions, ...pluginItems()]
+    return [imageItem({ pageId: context.pageId, report: (message) => notify(message, true) }), ...functions, ...pluginItems()]
   }
 
   return {

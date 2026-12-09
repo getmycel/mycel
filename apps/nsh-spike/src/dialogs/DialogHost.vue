@@ -11,6 +11,7 @@ import AboutDialog from "./AboutDialog.vue"
 import CommandPalette from "./CommandPalette.vue"
 import { useDialogCommands } from "./dialogCommands"
 import ExportDialog from "./ExportDialog.vue"
+import ImagePicker from "../editor/images/ImagePicker.vue"
 import SourceDialog from "../editor/refs/SourceDialog.vue"
 import PromptDialog from "./PromptDialog.vue"
 import SettingsDialog from "./SettingsDialog.vue"
@@ -35,6 +36,7 @@ useDialogCommands()
     <StarterDialog />
     <PromptDialog />
     <SourceDialog />
+    <ImagePicker />
     <ToastStack />
   </View>
 </template>

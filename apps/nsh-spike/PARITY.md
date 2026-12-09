@@ -176,7 +176,7 @@ Block menu, reference menu, page links:
 - [~] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block — spike: all in `slash.ts`; Heading 2 and Table tested
 - [x] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
 - [ ] Item: Function call (opens the call form) — `editor/slash.ts: functionItem` — deferred with function blocks
-- [ ] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item"
+- [~] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item" (B2: built on the page-file facade and tested with injected files; the dialog and the system file dialog haven't been looked at in a window; thumbnails use the Thumbnail card's page shape)
 - [x] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]` — `spike/src/editor/insert/items.ts` (`templateFunctionItem`: imports the function through the `template` attribute, wraps the emptied paragraph for a body, a bodyless call is a `functionCall`); `insert/items.test.ts` runs the item on a document with a template. Offered from the template package's `packageFunctions` once fetched (the list shows on the next keystroke after it arrives)
 - [x] Items: plugin commands (import and call as raw Typst) — `editor/slash.ts: pluginCommandItem` — the GitHub card command inserts import and call (smoke: "plugins work") — `spike/src/editor/insert/items.ts`, `insert/plugins.ts` (built-in plugins; installed ones join once `library.installedPlugins` exists); `items.test.ts` checks the import and call reach the Typst
 - [~] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work" (B2: menu, labels and sources read from the page's .bib files)
@@ -204,7 +204,7 @@ Rendered blocks and look:
 - [ ] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C
 - [ ] Headings look like the template (number, font, size, colour) — `editor/heading-look.ts` — thesis template heading shows "2.1" in its font
 - [ ] Images in the editor resolve to the stored picture; pasted and dropped image files stored with the page — `editor/image.ts: ImageFiles`, `usePageFiles.ts` — smoke: "Paste an image file, then drop one"
-- [ ] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails
+- [~] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails (B2: built on the page-file facade and tested with injected files; the dialog and the system file dialog haven't been looked at in a window; thumbnails use the Thumbnail card's page shape)
 - [ ] Editor tells the engine its column width so rendered blocks fit — `useEditorWidth.ts` — math block wraps like the editor text
 
 Front matter:
