@@ -81,7 +81,7 @@ test("About names the version", async () => {
   await app.waitUntil(() => !app.shows("id:about-close"))
 })
 
-test("Export opens on PDF, takes another format, remembers it and says why a format can't be made yet", async () => {
+test("Export opens on PDF, takes another format, remembers it and says why the export failed", async () => {
   const app = await fixture()
   await app.press("id:export")
   await app.waitFor("Web page (.html)")
@@ -90,8 +90,10 @@ test("Export opens on PDF, takes another format, remembers it and says why a for
   await app.press("id:export-go")
   await app.waitUntil(() => !app.shows("id:export-go"))
   expect(JSON.parse(app.storage()[EXPORT_KEY] ?? "null")).toBe("export-html")
-  // Until the native side makes HTML, the failure is said in a toast, not thrown.
-  await app.waitFor("Export isn't available yet.")
+  // HTML is made in Rust; the headless runner has no save dialog, and a failure is said in a toast, not thrown.
+  await app.waitFor("Couldn't export: this platform has no file dialogs, file manager or trash")
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !app.shows("Couldn't export: this platform has no file dialogs, file manager or trash"))
 
   await app.press("id:export")
   await app.waitFor("Web page (.html)")

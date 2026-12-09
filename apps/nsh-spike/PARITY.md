@@ -32,7 +32,7 @@ Engine (`tauri/engine.rs`, 31 commands):
 - [x] One block rendered on its own — `engine_render_snippet` — math/raw block shows its rendering in the editor
 - [~] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions (`engine.packageFunctions` tested on a built-in plugin, offline; `templateStarter` / `templateFile` fetch from Typst Universe and have no test yet)
 - [x] PDF export — `engine_pdf` — Export PDF writes a valid PDF named after the page (smoke: "PDF export downloads the last compile") (`engine.exportPdf` + `files.saveBytesDialog`; the menu item is lane E's)
-- [ ] HTML export — `engine_html` — Export HTML writes Typst's HTML with a stylesheet (smoke: "HTML export")
+- [x] HTML export — `engine_html` — Export HTML writes Typst's HTML with a stylesheet (smoke: "HTML export") (`engine.exportHtml` → `Typst.html`, warnings for what HTML ignores; the stylesheet and the save are the dialogs lane's `exports.ts`; not tried by hand)
 - [x] Highlight Typst for source fields — `engine_highlight` — source editor and atom fields are coloured by Typst's own parser (smoke: "Typst's own highlighter") (`engine.highlight`: tokens with UTF-16 offsets, not HTML)
 
 Store (`tauri/store.rs`, 10 commands):

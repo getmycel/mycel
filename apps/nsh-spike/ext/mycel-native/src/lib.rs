@@ -280,6 +280,32 @@ pub struct Problem {
     pub end: Option<u32>,
 }
 
+impl From<mycel_world::Diagnostic> for Problem {
+    fn from(d: mycel_world::Diagnostic) -> Self {
+        let mut message = d.message;
+        for hint in d.hints {
+            message.push_str("\nhint: ");
+            message.push_str(&hint);
+        }
+        Problem {
+            error: d.severity == Severity::Error,
+            message,
+            file: d.file,
+            start: d.range.map(|r| r.0 as u32),
+            end: d.range.map(|r| r.1 as u32),
+        }
+    }
+}
+
+/// A compile for Typst's HTML target.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct HtmlExport {
+    /// The page, or nothing when the HTML compile or export failed.
+    pub html: Option<String>,
+    /// Errors and warnings: what HTML export ignored (page setup, placement).
+    pub problems: Vec<Problem>,
+}
+
 /// What a compile made.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Compiled {
@@ -385,20 +411,7 @@ impl Typst {
             problems: output
                 .diagnostics
                 .into_iter()
-                .map(|d| {
-                    let mut message = d.message;
-                    for hint in d.hints {
-                        message.push_str("\nhint: ");
-                        message.push_str(&hint);
-                    }
-                    Problem {
-                        error: d.severity == Severity::Error,
-                        message,
-                        file: d.file,
-                        start: d.range.map(|r| r.0 as u32),
-                        end: d.range.map(|r| r.1 as u32),
-                    }
-                })
+                .map(Problem::from)
                 .chain(failures.into_iter().map(|message| Problem {
                     error: true,
                     message,
@@ -526,6 +539,17 @@ impl Typst {
     /// Engine `engine_id`'s last successful compile as a PDF.
     pub async fn pdf(engine_id: u32) -> Result<Vec<u8>, String> {
         with_engine(engine_id, |e| e.pdf().map_err(|e| e.to_string())).await?
+    }
+
+    /// Engine `engine_id`'s sources compiled for Typst's HTML target, as one
+    /// page (experimental in Typst: page setup and placement are ignored,
+    /// and listed as warnings). Compile first, so its packages are there.
+    pub async fn html(engine_id: u32) -> Result<HtmlExport, String> {
+        let output = with_engine(engine_id, Engine::html).await?;
+        Ok(HtmlExport {
+            html: output.html,
+            problems: output.diagnostics.into_iter().map(Problem::from).collect(),
+        })
     }
 
     /// Frees engine `engine_id` and what is kept for it (its drawn pages,
@@ -807,5 +831,15 @@ mod font_tests {
         world.add_font(data.clone());
         let found = font_files(&world, &file.info.family.to_uppercase());
         assert_eq!(found, [data]);
+    }
+
+    #[test]
+    fn a_page_should_export_as_html_with_what_html_ignores_as_warnings() {
+        let mut engine = Engine::new();
+        engine.world.set_main("#set page(width: 10cm)\n= Hello\nSome text.");
+        let output = engine.html();
+        let problems: Vec<Problem> = output.diagnostics.into_iter().map(Problem::from).collect();
+        assert!(output.html.is_some_and(|html| html.contains("Some text.")));
+        assert!(problems.iter().all(|p| !p.error) && !problems.is_empty());
     }
 }

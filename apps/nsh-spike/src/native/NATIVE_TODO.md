@@ -102,7 +102,6 @@ Family aliases: a font request for a family Mycel can't ship is answered with `a
 | `workspace.deleteWorkspace` | `Workspaces::delete(id: String, sys) -> Result<(), String>` (async; its docs and unshared assets) | `web/composables/useWorkspace.ts` `deleteWorkspace` (245) |
 | `workspace.workspaceSettings` | `Workspaces::settings(sys) -> Result<WorkspaceSettings, String>` | `store/index.ts` `Workspace.settings` (318) |
 | `workspace.setWorkspaceSettings` | `Workspaces::set_settings(settings: WorkspaceSettings, sys) -> Result<(), String>` | `web/composables/useWorkspace.ts` `update` |
-| `engine.exportHtml` | `Typst::html(engine_id: u32) -> Result<HtmlOutput, String>` (async) | `tauri/engine.rs` `engine_html` (419) |
 
 ## Parity: main's 73 desktop commands (`tauri/lib.rs` `handlers()`)
 
@@ -120,7 +119,7 @@ counterpart on NSH.
 | `engine_close` | ✔ `engine.closeEngine` |
 | `engine_jump_from_click`, `engine_jump_from_cursor`, `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts`, `engine_render_snippet` | ✔ same names in `engine` (crops and snippets drawn to PNG with resvg) |
 | `engine_package_functions`, `engine_template_starter`, `engine_template_file`, `engine_plugin_manifest`, `engine_used_packages`, `engine_pdf`, `engine_highlight` | ✔ in `engine` (`exportPdf`); built-in plugins: ✔ `engine.builtinPlugins` |
-| `engine_html` | stub `engine.exportHtml` |
+| `engine_html` | ✔ `engine.exportHtml` (`Typst.html`) |
 | `engine_package_paths`, `engine_package_file` | inside (`bundle.rs` packs the used packages) |
 | `store_doc_load`, `store_doc_append`, `store_doc_compact` | inside (`store.rs`, `ydoc.rs`; pages via `workspace.openPage`/`editPage` ✔) |
 | `store_doc_remove` | inside ✔ `workspace.deletePage` |
