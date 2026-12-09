@@ -151,6 +151,16 @@ export async function createPage(
   return Pages.create(title, options.parentId ?? null, options.kind ?? "page")
 }
 
+/**
+ * Makes a page titled `title` at the end of the top level from Typst `source`
+ * and its `files` (an import: `files.importDialog`, `files.convertDocument`);
+ * linked to nothing, its title follows its first heading from then on.
+ * Resolves its id.
+ */
+export function importPage(title: string, source: string, files: readonly { path: string; data: Uint8Array }[]): Promise<string> {
+  return Pages.import(title, source, files.map(({ path, data }) => ({ path, data })))
+}
+
 /** Renames page `id`; its title stops following its first heading. */
 export async function renamePage(id: string, title: string): Promise<void> {
   Pages.rename(id, title)

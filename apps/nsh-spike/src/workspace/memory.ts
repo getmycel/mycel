@@ -6,7 +6,7 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import type { FolderProject } from "../native/project"
-import type { Opened } from "../native/files"
+import type { ConvertedDocument, Opened } from "../native/files"
 import type { PageMeta, WorkspaceEntry, WorkspaceSettings } from "../native/workspace"
 import { NotNative } from "../native/not-native"
 import { isWithin, nameOf } from "./tree"
@@ -21,6 +21,8 @@ export interface MemoryOptions {
   projects?: Readonly<Record<string, readonly FolderProject[]>>
   /** The folder the dialog picks next. */
   picks?: string[]
+  /** What the import dialog reads next (`null`: cancelled). */
+  imports?: (ConvertedDocument | null)[]
 }
 
 /** What a memory backend remembers of what the UI asked, for a test to read. */
@@ -28,6 +30,8 @@ export interface MemoryLog {
   revealed: string[]
   closed: string[]
   copied: string[]
+  /** The titles of imported pages. */
+  imported: string[]
   switched: string[]
   settings: WorkspaceSettings[]
 }
@@ -65,7 +69,8 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
   let settings: WorkspaceSettings = { editorLook: "template" }
   let folders = [...(options.folders ?? [])]
   const picks = [...(options.picks ?? [])]
-  const log: MemoryLog = { revealed: [], closed: [], copied: [], switched: [], settings: [] }
+  const imports = [...(options.imports ?? [])]
+  const log: MemoryLog = { revealed: [], closed: [], copied: [], imported: [], switched: [], settings: [] }
   const changed = () => listeners.forEach((l) => l())
   const set = (next: PageMeta[]) => {
     index = next
@@ -166,6 +171,21 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
     async copyIntoWorkspace(path) {
       log.copied.push(path)
       const created = page({ title: `${nameOf(path).replace(/\.[^.]+$/, "")}` })
+      set([...index, created])
+      return created.id
+    },
+    async renameFile(path, name) {
+      const to = `${path.slice(0, path.lastIndexOf("/") + 1)}${name}`
+      if (path.slice(path.lastIndexOf(".")) !== name.slice(name.lastIndexOf("."))) throw new Error(`“${name}” isn't a name for this file`)
+      set(index.map((p) => (p.file === path ? { ...p, file: to } : p)))
+      return to
+    },
+    async importDialog() {
+      return imports.shift() ?? null
+    },
+    async importPage(title) {
+      log.imported.push(title)
+      const created = page({ title, order: lastOrder(null) + 1 })
       set([...index, created])
       return created.id
     },

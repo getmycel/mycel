@@ -1216,6 +1216,34 @@ impl Pages {
         .map_err(|e| e.to_string())?
     }
 
+    /// Makes a workspace page titled `title` from Typst `source` and its
+    /// `files` (an import): at the end of the top level, linked to nothing,
+    /// its title following its first heading from then on. Returns its id.
+    pub async fn import(
+        title: String,
+        source: String,
+        files: Vec<crate::files::DocumentFile>,
+        sys: System,
+    ) -> Result<String, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let files = files
+                .into_iter()
+                .map(|file| Ok((page_file_path(&file.path)?, file.data)))
+                .collect::<Result<Vec<_>, String>>()?;
+            // Parsed before the workspace's lock: the UI's thread takes it to edit.
+            let filling = Filling::of(&crate::files::Contents {
+                title: title.clone(),
+                source,
+                files,
+            });
+            let opened = lock(&workspace);
+            make_page(&opened, &title, |doc| filling.write(&opened.store, doc), now_millis())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     /// Replaces linked page `id`'s content with its file's as it is on disk
     /// now, dropping the page's unsaved edits ("load theirs" when the file
     /// changed under them); the page is linked to the file as it is now.
@@ -1485,6 +1513,61 @@ fn linked_page(opened: &Opened, path: &str) -> Result<Option<String>, String> {
     let txn = opened.index.transact();
     let here = txn.get_map("pages").is_some_and(|pages| pages.get(&txn, &id).is_some());
     Ok(here.then_some(id))
+}
+
+/// Makes a page of the tree titled `title` at the end of the top level,
+/// `fill` giving its document what it holds; saves it and the index.
+/// Returns its id.
+fn make_page(
+    opened: &Opened,
+    title: &str,
+    fill: impl FnOnce(&Doc) -> Result<(), String>,
+    now: i64,
+) -> Result<String, String> {
+    let id = new_id()?;
+    let doc = ydoc::new_doc();
+    fill(&doc)?;
+    save(&opened.store, &opened.page_name(&id), &doc, &Snapshot::default())?;
+    let before = opened.index.transact().snapshot();
+    tree::create(&opened.index, &id, title, None, "page", now)?;
+    save_index(opened, &before)?;
+    record_links(opened, &id, page_links_of(&doc))?;
+    Ok(id)
+}
+
+/// A workspace page copied from the page of open workspace `workspace`
+/// linked to file `path`, as it is now (edits not saved to the file
+/// included, but not those the editor hasn't written yet): its blocks,
+/// template and files, linked to nothing. Returns its id.
+pub(crate) fn copy_linked(workspace: &Handle, path: &str) -> Result<String, String> {
+    let opened = lock(workspace);
+    let id = linked_page(&opened, path)?.ok_or_else(|| format!("{path} isn't open as a page"))?;
+    let loaded;
+    let from = match opened.pages.get(&id) {
+        Some((doc, _)) => doc,
+        None => {
+            loaded = opened.store.load(&opened.page_name(&id))?;
+            &loaded
+        }
+    };
+    let state = from.transact().encode_state_as_update_v1(&StateVector::default());
+    let title = {
+        let txn = opened.index.transact();
+        txn.get_map("pages")
+            .and_then(|pages| pages.get(&txn, &id))
+            .as_ref()
+            .and_then(meta_json)
+            .map_or_else(|| "Untitled".into(), |meta| info(&meta).title)
+    };
+    make_page(
+        &opened,
+        &title,
+        |doc| {
+            let update = Update::decode_v1(&state).map_err(|e| e.to_string())?;
+            doc.transact_mut().apply_update(update).map_err(|e| e.to_string())
+        },
+        now_millis(),
+    )
 }
 
 /// Runs `f` on the store with the id of the page of open workspace
@@ -2326,6 +2409,34 @@ mod tests {
         assert_eq!(known, [("chapters/one.typ".to_owned(), b"Two".to_vec())]);
         assert!(with_linked(&workspace, "/elsewhere.typ", links::link_files).is_err(), "{id} only");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_copy_into_the_workspace_should_be_an_unlinked_page_of_the_tree_with_the_files() {
+        let opened = empty_workspace();
+        let linked = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        let workspace: Handle = Arc::new(Mutex::new(opened));
+        let copy = copy_linked(&workspace, "/a.typ").unwrap();
+        let opened = lock(&workspace);
+        assert_ne!(copy, linked);
+        assert_eq!(page_source(&opened, &copy), "= Hi\n");
+        let doc = opened.store.load(&opened.page_name(&copy)).unwrap();
+        let mut files: Vec<String> = page_files(&opened.store, &doc).into_iter().map(|(path, _)| path).collect();
+        files.sort();
+        assert_eq!(files, ["ch1.typ", "pic.png"]);
+        assert_eq!(links::link(&opened.store, &copy).unwrap(), None, "linked to nothing");
+        let listed: Vec<PageInfo> = tree::opened_files(&opened.index);
+        assert_eq!(listed.len(), 1, "the copy isn't an open file");
+        assert!(tree::exists(&opened.index, &copy));
+    }
+
+    #[test]
+    fn an_imported_page_should_hold_its_source_and_files() {
+        let opened = empty_workspace();
+        let fill = filling("= Imported");
+        let id = make_page(&opened, "Imported", |doc| fill.write(&opened.store, doc), 1).unwrap();
+        assert_eq!(page_source(&opened, &id), "= Imported\n");
+        assert!(tree::exists(&opened.index, &id));
     }
 
     fn empty_workspace() -> Opened {

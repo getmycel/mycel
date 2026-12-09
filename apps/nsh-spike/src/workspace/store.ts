@@ -56,6 +56,8 @@ export interface WorkspaceHooks {
   askClose?(id: string, name: string): Promise<"save" | "discard" | "cancel">
   /** Saves open file page `id` to its file. */
   save?(id: string): Promise<void>
+  /** Writes the editor's pending edits now (before a page is copied). */
+  flush?(): void
   /** Asks before deleting; resolves whether to go on. */
   confirmDelete?(page: PageMeta, descendants: number): Promise<boolean>
   /** Asks before deleting the open workspace (`pages` pages in it). */
@@ -270,6 +272,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   async function copyIntoWorkspace(id: string): Promise<string | undefined> {
     const path = get(id)?.file
     if (!path) return undefined
+    // The copy is the page as it is here, edits still waiting included.
+    hooks.flush?.()
     const copy = await attempt("copy it into the workspace", () => backend.copyIntoWorkspace(path))
     if (copy === undefined) return undefined
     await refresh()
@@ -277,6 +281,32 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     say("Copied into the workspace")
     hooks.open?.(copy)
     return copy
+  }
+
+  /** Renames open file `id`'s file to `name` (same folder and extension); its page follows. */
+  async function renameFile(id: string, name: string): Promise<boolean> {
+    const path = get(id)?.file
+    const next = name.trim()
+    if (!path || !next || next === nameOf(path)) return false
+    const to = await attempt("rename the file", () => backend.renameFile(path, next))
+    if (to === undefined) return false
+    await refresh()
+    say(`Renamed to ${nameOf(to)}`)
+    return true
+  }
+
+  /** Asks for a `.docx`, Markdown, `.typ` or `.mycel` file and makes a workspace page of a copy of it, shown. */
+  async function importDocument(): Promise<string | undefined> {
+    const document = await attempt("import the file", () => backend.importDialog())
+    if (!document) return undefined
+    const title = document.title || "Untitled"
+    const id = await attempt("import the file", () => backend.importPage(title, document.source, document.files))
+    if (id === undefined) return undefined
+    await refresh()
+    reveal(id)
+    say(`Imported ${title}${document.notes.length ? `. ${document.notes.join(", ")}` : ""}`)
+    hooks.open?.(id)
+    return id
   }
 
   // ---- Where the sidebar looks --------------------------------------------
@@ -461,6 +491,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     closeFile,
     showInFolder,
     copyIntoWorkspace,
+    renameFile,
+    importDocument,
     show,
     addFolder,
     removeFolder,

@@ -77,6 +77,7 @@ const store = createWorkspaceStore(props.backend ?? nativeBackend, {
   dirty: (id) => linked.dirty(id),
   askClose: (_id, name) => askClose(name),
   save: (id) => linked.save(id).then(() => undefined),
+  flush: () => pages.flush(),
   confirmDelete,
   confirmDeleteWorkspace,
 })
