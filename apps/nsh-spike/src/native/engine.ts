@@ -311,7 +311,7 @@ function paramKind(kind: string): ParamKind {
   throw new TypeError(`unknown parameter kind ${JSON.stringify(kind)}`)
 }
 
-function toManifest(manifest: NativeManifest): PluginManifest {
+export function toManifest(manifest: NativeManifest): PluginManifest {
   return {
     spec: manifest.spec,
     description: manifest.description ?? null,

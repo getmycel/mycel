@@ -7,9 +7,9 @@
 // workspace (kept in its index, as main keeps them); Rust loads the packages
 // and fonts into every engine and checks every `request()` against the hosts.
 import { Storage } from "nsh"
-import { Samples } from "mycel-native"
-import type { PluginManifest } from "./engine"
-import { NotNative, notNative } from "./not-native"
+import { Library, Samples, type InstalledPlugin as NativePlugin } from "mycel-native"
+import { toManifest, type PluginManifest } from "./engine"
+import { notNative } from "./not-native"
 
 // ---------------------------------------------------------------------------
 // Types (copied from `@mycel/engine` and `@mycel/store`)
@@ -210,17 +210,17 @@ export function removeLibraryPackage(spec: string): Promise<void> {
 
 /** The library's fonts. */
 export function libraryFonts(): Promise<LibraryFont[]> {
-  return notNative("library.libraryFonts")
+  return Library.fonts()
 }
 
 /** Adds font file `fileName` (`.ttf`, `.otf`, `.ttc`, `.otc`) to the library; rejects when Typst can't read it. */
 export function addLibraryFont(fileName: string, data: Uint8Array): Promise<LibraryFont> {
-  return notNative("library.addLibraryFont")
+  return Library.addFont(fileName, data)
 }
 
 /** Takes font `key` out of the library (engines keep it until the app restarts). */
 export function removeLibraryFont(key: string): Promise<void> {
-  return notNative("library.removeLibraryFont")
+  return Library.removeFont(key)
 }
 
 /**
@@ -228,7 +228,7 @@ export function removeLibraryFont(key: string): Promise<void> {
  * hosts change, until the returned function is called.
  */
 export function onLibraryChanged(listener: () => void): () => void {
-  throw new NotNative("library.onLibraryChanged")
+  return Library.on("change", listener)
 }
 
 // ---------------------------------------------------------------------------
@@ -237,32 +237,32 @@ export function onLibraryChanged(listener: () => void): () => void {
 
 /** The plugins installed in the workspace. */
 export function installedPlugins(): Promise<InstalledPlugin[]> {
-  return notNative("library.installedPlugins")
+  return Library.plugins().then((plugins) => plugins.map(toInstalledPlugin))
 }
 
 /** Installs the plugin `manifest` describes (from `engine.pluginManifest`), granting its `permissions.http` hosts. */
 export function installPlugin(manifest: PluginManifest): Promise<InstalledPlugin> {
-  return notNative("library.installPlugin")
+  return Library.installPlugin(manifest.spec).then(toInstalledPlugin)
 }
 
 /** Uninstalls plugin `spec`, with the hosts it was granted. */
 export function removePlugin(spec: string): Promise<void> {
-  return notNative("library.removePlugin")
+  return Library.removePlugin(spec)
 }
 
 /** The hosts the user allowed documents to fetch from (not the plugins'), sorted. */
 export function allowedHosts(): Promise<string[]> {
-  return notNative("library.allowedHosts")
+  return Library.allowedHosts()
 }
 
 /** Allows documents in the workspace to fetch from `host` (from `Compiled.blocked`). */
 export function allowHost(host: string): Promise<void> {
-  return notNative("library.allowHost")
+  return Library.allowHost(host)
 }
 
 /** Takes `host` off the allowed hosts. */
 export function forgetHost(host: string): Promise<void> {
-  return notNative("library.forgetHost")
+  return Library.forgetHost(host)
 }
 
 // ---------------------------------------------------------------------------
@@ -287,4 +287,15 @@ export function clearPackageCache(): Promise<void> {
  */
 export function addLibraryFolder(): Promise<LibraryPackage | null> {
   return notNative("library.addLibraryFolder")
+}
+
+/** An installed plugin as Rust gives it, in the facade's shape. */
+function toInstalledPlugin(plugin: NativePlugin): InstalledPlugin {
+  return {
+    spec: plugin.spec,
+    description: plugin.description ?? null,
+    hosts: [...plugin.hosts],
+    commands: toManifest({ spec: plugin.spec, http: [], commands: plugin.commands }).commands,
+    installedAt: plugin.installedAt,
+  }
 }

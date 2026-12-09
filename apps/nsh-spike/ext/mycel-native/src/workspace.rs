@@ -72,6 +72,8 @@ fn workspace(sys: &System) -> Result<Handle, String> {
     for link in links::all(&store)? {
         crate::files::seed_known(&link.path, link.disk);
     }
+    // The library's fonts and granted hosts reach every engine.
+    crate::library::load(&store, &index)?;
     let opened = Arc::new(Mutex::new(Opened {
         store,
         index,
@@ -1693,6 +1695,19 @@ fn change_index<T>(sys: &System, change: impl FnOnce(&Doc) -> Result<T, String>)
     let opened = lock(&workspace);
     let before = opened.index.transact().snapshot();
     let result = change(&opened.index)?;
+    save_index(&opened.store, &opened.index, &before)?;
+    Ok(result)
+}
+
+/// Runs `f` on open workspace `workspace`'s store and index; when `f`
+/// changed the index, it is saved and its listeners told.
+pub(crate) fn with_index<T>(
+    workspace: &Handle,
+    f: impl FnOnce(&Store, &Doc) -> Result<T, String>,
+) -> Result<T, String> {
+    let opened = lock(workspace);
+    let before = opened.index.transact().snapshot();
+    let result = f(&opened.store, &opened.index)?;
     save_index(&opened.store, &opened.index, &before)?;
     Ok(result)
 }

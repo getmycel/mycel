@@ -17,6 +17,7 @@ mod editor_doc;
 mod files;
 mod highlight;
 mod inspect;
+mod library;
 mod links;
 mod pages;
 mod plugins;
@@ -37,7 +38,8 @@ fn native(registry: &mut Registry) {
         .module::<Typst>()
         .module::<Samples>()
         .module::<files::Files>()
-        .module::<workspace::Pages>();
+        .module::<workspace::Pages>()
+        .module::<library::Library>();
 }
 
 /// The fonts installed on this machine, scanned once per run.
@@ -70,6 +72,9 @@ fn engine(id: u32) -> Shared {
     Arc::clone(lock(engines()).entry(id).or_insert_with(|| {
         let mut engine = Engine::new();
         engine.world.add_font_files(system_fonts());
+        for font in library::engine_fonts() {
+            engine.world.add_font(font);
+        }
         // The page `current-page()` gives, as the web app's engine host sets it.
         engine
             .world
@@ -78,6 +83,15 @@ fn engine(id: u32) -> Shared {
         engine.set_reuse_pages(true);
         Arc::new(Mutex::new(engine))
     }))
+}
+
+/// Runs `f` on every engine made so far, one at a time (each waits for its
+/// engine's compile to end).
+fn each_engine(f: impl Fn(&mut Engine)) {
+    let all: Vec<Shared> = lock(engines()).values().cloned().collect();
+    for engine in all {
+        f(&mut lock(&engine));
+    }
 }
 
 /// Runs `f` with engine `engine_id` locked, on a blocking thread: a compile

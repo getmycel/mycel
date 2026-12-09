@@ -54,9 +54,10 @@ test("a stub rejects with NotNative naming the facade function", async () => {
   expect(isNotNative(error)).toBe(true)
   expect((error as NotNative).function).toBe("workspace.listWorkspaces")
 })
-
-test("a listener stub throws NotNative at once", () => {
-  expect(() => onLibraryChanged(() => {})).toThrow("library.onLibraryChanged")
+test("a library listener starts and stops", () => {
+  const stop = onLibraryChanged(() => {})
+  expect(typeof stop).toBe("function")
+  stop()
 })
 
 test("blocks go to Typst and back through the facade", async () => {
