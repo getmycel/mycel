@@ -3,6 +3,8 @@
 // editor's heading styles, and each heading's number where the content layer
 // draws it. The number is measured where it is drawn and a spacer that wide
 // goes before the heading's text, so the text moves aside as Typst's does.
+// Under the workspace's "Mycel's own look" (`editorLook.ts`) the numbers stay
+// and the template's styles go.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import type { TextStyle } from "nsh"
@@ -10,6 +12,7 @@ import type { RichEditorSession } from "nsh/base"
 import { computed, shallowRef, watch, type Ref } from "nsh-vue"
 import { loadDocumentFont } from "./documentFonts"
 import type { EditorContext } from "./editorContext"
+import { editorLook, looksFor } from "./editorLook"
 import { HEADING_LOOK_KEY, headingNodeStyles, numberSpacers, placeHeadings } from "./headingLook"
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -39,7 +42,7 @@ export function useHeadingNumbers(
   layout: Ref<number>,
   levelClass: (level: number) => string,
 ) {
-  const placed = computed(() => (tick.value, placeHeadings(editor.getJSON(), context.looks.value.headings, context.zoom.value)))
+  const placed = computed(() => (tick.value, placeHeadings(editor.getJSON(), looksFor(context.looks.value.headings, editorLook()), context.zoom.value)))
   /** The editor's node styles for its headings, the same object while they stay the same. */
   let stylesKey = ""
   let lastStyles: Record<string, TextStyle> = {}

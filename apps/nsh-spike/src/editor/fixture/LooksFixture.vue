@@ -7,6 +7,8 @@ import { Text } from "nsh"
 import { Typst } from "mycel-native"
 import { ref } from "vue"
 import Editor from "../Editor.vue"
+import { setEditorLook } from "../editorLook"
+import Button from "../../ui/Button.vue"
 import { showPage, startPanes } from "../../pane/panes"
 import { startPanePrefs } from "../../pane/prefs"
 import AppShell from "../../shell/AppShell.vue"
@@ -33,7 +35,10 @@ void startPanes().then(() => showPage("a", "page-1"))
 
 <template>
   <AppShell sidebarTitle="Pages" :blank="(pane) => pane.key !== 'a'">
-    <template #sidebar><Text testID="fx-source" class="px-4 text-xs text-foreground">{{ source }}</Text></template>
+    <template #sidebar>
+      <Button testID="fx-own-look" label="Mycel's own look" size="sm" @press="setEditorLook('mycel')" />
+      <Text testID="fx-source" class="px-4 text-xs text-foreground">{{ source }}</Text>
+    </template>
     <template #editor="{ pane }">
       <Editor v-if="pane.key === 'a'" :pane="pane.key" :content="first" @change="write" />
     </template>

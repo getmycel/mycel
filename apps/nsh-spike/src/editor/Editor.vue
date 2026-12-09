@@ -27,6 +27,7 @@ import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
+import { loadEditorLook } from "./editorLook"
 import { useHeadingNumbers } from "./headingNumbers"
 import { COLUMN_GUTTER, clampEditorZoom, columnGutter, editorZoom, sizedText, zoomKeysPlugin } from "./zoom"
 import { COLUMN_SETTLE_MS, columnPoints } from "./oneColumn"
@@ -82,6 +83,8 @@ linkKey.capturing = true
 /** Ctrl/⌘ +, − and 0 zoom the editor (`zoom.ts`). */
 const zoomKeys = zoomKeysPlugin()
 void editorZoom.load()
+// The workspace's editor look (`editorLook.ts`), when nothing has set it yet.
+void loadEditorLook()
 /** The window's editor zoom, which this editor's text, column and rendered blocks scale by. */
 const zoom = computed(() => editorZoom.get())
 watch(zoom, (value) => (shared.context.zoom.value = value), { immediate: true })

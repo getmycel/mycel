@@ -18,3 +18,15 @@ test("headings show the number Typst gave them, in the template's font, size and
   // The number is in the heading's look too.
   expect(app.spanStyle("id:heading-number >> text:1.1").fontFamily).toBe("DejaVu Sans Mono")
 })
+
+test("with Mycel's own look, headings keep their numbers in the editor's own font and colour", async () => {
+  const app = await open("./fixture/LooksApp.tsx", DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.waitUntil(() => app.spanStyle("id:editor >> text:Background").fontFamily === "DejaVu Sans Mono")
+  await app.press("id:fx-own-look")
+  await app.waitUntil(() => app.spanStyle("id:editor >> text:Background").fontFamily !== "DejaVu Sans Mono")
+  const heading = app.spanStyle("id:editor >> text:Background")
+  expect(heading.color.toLowerCase()).not.toContain("1f4e9c")
+  expect(app.texts()).toContain("1.1")
+  expect(app.spanStyle("id:heading-number >> text:1.1").fontFamily).not.toBe("DejaVu Sans Mono")
+})
