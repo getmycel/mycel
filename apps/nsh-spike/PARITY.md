@@ -82,20 +82,20 @@ Watching, recent, update, menu bar:
 Tree and pages:
 - [x] Sidebar lists the workspace's pages and folders as a tree, expand/collapse — `web/components/page-tree/Sidebar.vue`, `TreeNode.vue` — `spike/src/pages/PageTree.vue` shows a copy of the desktop's workspace
 - [x] Open a page by pressing its row, edits written as Yjs after 300 ms, title and `updatedAt` follow — `useWorkspace.ts`, `useDocumentSession.ts` — edit, read back with yjs (PORT.md)
-- [ ] New page (button, Ctrl+N, menu) — `commands.ts: new-page`, `useWorkspaceActions.ts: addNode` — a page with an empty first heading holding the caret (smoke: "A new page starts with an empty first heading")
-- [ ] New folder — `commands.ts: new-folder` — folder appears at the top level
-- [ ] New page or folder inside a row (hover "+", row menu "New page inside", "New folder inside") — `TreeNode.vue` — child appears under the row, expanded (smoke: "New child page")
-- [ ] Rename inline (Enter, Esc, blur); empty name lets the title follow the first heading again — `TreeNode.vue: finishRename` — renamed titles stop following content (smoke: "Rename it from its row's menu")
-- [ ] Delete page or folder with confirm, closes it in every pane — `AppDialogs.vue` ("Delete this page?", "Keep page"), `useWorkspaceActions.ts` — Esc keeps, confirm removes, descendants counted (smoke: "Delete asks first")
-- [ ] Star or unstar (row menu, header star, Page menu, palette) — `commands.ts: star`, `Sidebar.vue` — page shows under Starred
-- [ ] Move up, Move down, Move out of parent (row menu) — `TreeNode.vue` — announced through the live region (smoke: "Move out of parent")
-- [ ] Drag and drop to reorder or nest; marker line or outline; autoscroll near edges; Esc cancels; mouse and pen only — `Sidebar.vue` — "Child page" dropped into "New folder" (smoke: "Drag and drop")
-- [ ] Right-click, Shift+F10 or Menu key opens the row menu at the pointer — `TreeNode.vue`, `ActionMenu.vue: openAt` — menu opens at the pointer
-- [ ] Ctrl/Cmd-click a row opens it to the side — `TreeNode.vue: activate` — second pane shows it
-- [ ] Row menu "Open to the side" — `Sidebar.vue` — see C
-- [ ] Starred section — `Sidebar.vue` — starred pages listed, right-click gives Open / Open to the side / Remove from starred
-- [ ] Recent section (top 5, only past 8 pages) — `Sidebar.vue: RECENT_FROM` — appears once there are over 8 pages
-- [ ] Pages section heading and tree — `Sidebar.vue` — `aria-labelledby="pages-heading"`
+- [~] New page (button, Ctrl+N, menu) — `commands.ts: new-page`, `useWorkspaceActions.ts: addNode` — a page with an empty first heading holding the caret (smoke: "A new page starts with an empty first heading") (button, palette and menu work; the caret in the first heading is the editor lane's)
+- [x] New folder — `commands.ts: new-folder` — folder appears at the top level
+- [x] New page or folder inside a row (hover "+", row menu "New page inside", "New folder inside") — `TreeNode.vue` — child appears under the row, expanded (smoke: "New child page")
+- [~] Rename inline (Enter, Esc, blur); empty name lets the title follow the first heading again — `TreeNode.vue: finishRename` — renamed titles stop following content (smoke: "Rename it from its row's menu") (Enter and blur commit; empty name calls `followContent`, still a NotNative stub; Escape bound through `keymap`, not shown working in the headless run)
+- [x] Delete page or folder with confirm, closes it in every pane — `AppDialogs.vue` ("Delete this page?", "Keep page"), `useWorkspaceActions.ts` — Esc keeps, confirm removes, descendants counted (smoke: "Delete asks first")
+- [~] Star or unstar (row menu, header star, Page menu, palette) — `commands.ts: star`, `Sidebar.vue` — page shows under Starred (row menu, header star, palette; the Page menu entry is lane E's)
+- [x] Move up, Move down, Move out of parent (row menu) — `TreeNode.vue` — announced through the live region (smoke: "Move out of parent")
+- [~] Drag and drop to reorder or nest; marker line or outline; autoscroll near edges; Esc cancels; mouse and pen only — `Sidebar.vue` — "Child page" dropped into "New folder" (smoke: "Drag and drop") (mouse and pen, marker, escape and drop tested; edge autoscroll written, not exercised)
+- [~] Right-click, Shift+F10 or Menu key opens the row menu at the pointer — `TreeNode.vue`, `ActionMenu.vue: openAt` — menu opens at the pointer (right-click only; no keyboard opening)
+- [~] Ctrl/Cmd-click a row opens it to the side — `TreeNode.vue: activate` — second pane shows it (asks the window for the second pane; showing the page there is lane C)
+- [~] Row menu "Open to the side" — `Sidebar.vue` — see C (see C)
+- [x] Starred section — `Sidebar.vue` — starred pages listed, right-click gives Open / Open to the side / Remove from starred
+- [x] Recent section (top 5, only past 8 pages) — `Sidebar.vue: RECENT_FROM` — appears once there are over 8 pages
+- [x] Pages section heading and tree — `Sidebar.vue` — `aria-labelledby="pages-heading"`
 - [ ] Open page's ancestors expand to reveal it — `Sidebar.vue` ("Reveal the open page") — open a nested page by palette, its row is visible
 - [~] First run: sample pages and a welcome page — `useWorkspace.ts`, `lib.rs: Samples` — spike seeds a copy of the desktop database once (never written to); a fresh install has no pages
 - [ ] Automatic page title from the first heading, template's own title for the automatic title — `headingTitle.ts` — type a heading, the row title follows
@@ -105,28 +105,28 @@ Sidebar chrome:
 - [ ] Show or hide sidebar (header button, Ctrl+Alt+B, palette, View menu) — `commands.ts: toggle-sidebar`, `useSidebarVisibility.ts` — hides, remembered per device (smoke: "sidebar collapsing")
 - [ ] Sidebar width dragged by its edge, arrow keys, Home/End, Enter/double-click resets, remembered — `DesktopLayout.vue`, `ResizeHandle.vue`, `useStoredWidth.ts` — smoke: "as wide as their edges are dragged"
 - [ ] Narrow window stacks the sidebar above the workspace — `DesktopLayout.vue` — shrink the window
-- [ ] Footer "Mycel" menu: Library…, Settings…, Keyboard shortcuts, Show menu bar, About — `SidebarFooter.vue`, `commands.ts: WORKSPACE_MENU` — smoke: "menus work (Mycel has the Library)"
-- [ ] Workspace settings cog — `SidebarFooter.vue` — opens the workspace dialog
-- [ ] About shows version and build in the status — `App.vue: case "about"` — notice reads "Mycel x.y.z (build), a Typst-native workspace."
+- [~] Footer "Mycel" menu: Library…, Settings…, Keyboard shortcuts, Show menu bar, About — `SidebarFooter.vue`, `commands.ts: WORKSPACE_MENU` — smoke: "menus work (Mycel has the Library)" (built from the registered commands; Library, Shortcuts and Show menu bar wait for lane E to register them)
+- [x] Workspace settings cog — `SidebarFooter.vue` — opens the workspace dialog
+- [~] About shows version and build in the status — `App.vue: case "about"` — notice reads "Mycel x.y.z (build), a Typst-native workspace." (command registered; the status notice is not built)
 
 Workspaces and spaces:
-- [ ] Space switcher: Mycel workspace, workspaces, "New workspace…", Open files, folders, "Add folder…", "Remove <folder> from the sidebar" — `SpaceSwitcher.vue` — switch spaces, list changes
-- [ ] Several workspaces per device, switch reloads — `useWorkspace.ts: WorkspaceRegistry`, `App.vue: switchWorkspace` — switch, pages differ, first keeps old names
-- [ ] New workspace dialog (name) — `WorkspaceDialog.vue` — Create
-- [ ] Workspace settings: name, editor text look ("Like the template" / "Mycel's own look"), "Delete workspace…" when more than one — `WorkspaceDialog.vue` — look applies to the editor text
+- [x] Space switcher: Mycel workspace, workspaces, "New workspace…", Open files, folders, "Add folder…", "Remove <folder> from the sidebar" — `SpaceSwitcher.vue` — switch spaces, list changes
+- [~] Several workspaces per device, switch reloads — `useWorkspace.ts: WorkspaceRegistry`, `App.vue: switchWorkspace` — switch, pages differ, first keeps old names (UI done over `listWorkspaces`/`switchWorkspace`, which are Rust stubs)
+- [~] New workspace dialog (name) — `WorkspaceDialog.vue` — Create (UI done; `createWorkspace` is a Rust stub)
+- [~] Workspace settings: name, editor text look ("Like the template" / "Mycel's own look"), "Delete workspace…" when more than one — `WorkspaceDialog.vue` — look applies to the editor text (UI done; `setWorkspaceSettings` is a Rust stub; look applying to the editor is lane B's)
 - [~] Workspace in this app's data folder — `workspace.rs` — spike opens its own seeded copy of `mycel.sqlite`, read-only for the desktop's data
 
 Open files (single files from disk):
-- [~] Open file lists under "Open files": name, dirty dot, tooltip path — `OpenFiles.vue`, `useDesktop.ts` — spike shows the opened file as the document, not as a workspace page in a list
-- [ ] Open files row menu: Show in folder, Copy into workspace, Close file (right-click) — `OpenFiles.vue` — Copy makes a workspace page with unsaved edits and files
-- [ ] Hint text "Each saves to its own file with Ctrl+S." — `OpenFiles.vue` — shown above the rows
-- [ ] Close file with unsaved changes asks Save / Don't save / Cancel — `useDesktop.ts: closeFile` — dialog "Close file"
+- [~] Open file lists under "Open files": name, dirty dot, tooltip path — `OpenFiles.vue`, `useDesktop.ts` — sidebar lists open file pages (dirty dot, tooltip path); until `files.linkPage` is native a file still opens as the standalone document
+- [~] Open files row menu: Show in folder, Copy into workspace, Close file (right-click) — `OpenFiles.vue` — Copy makes a workspace page with unsaved edits and files (needs `files.linkPage` and `copyIntoWorkspace`)
+- [x] Hint text "Each saves to its own file with Ctrl+S." — `OpenFiles.vue` — shown above the rows
+- [~] Close file with unsaved changes asks Save / Don't save / Cancel — `useDesktop.ts: closeFile` — dialog "Close file" (needs `files.linkPage`)
 - [ ] Save As on a workspace page moves it out of the workspace after a confirm — `useDesktop.ts: saveAs` ("will be saved as a file and leave the workspace") — Save as file
 - [ ] An outside change reloads a clean page, asks about a dirty one (Load theirs / Keep mine) — `useDesktop.ts: askAboutLinked` — "File changed on disk" dialog (done in spike for the one file, see E)
 
 Local folders:
-- [ ] Add folder, project list with refresh, "Looking for Typst documents…", "No Typst documents here." — `FolderProjects.vue`, `useLocalFolders.ts` — add a folder with two projects, both listed
-- [ ] Open a project (click), right-click Open / Show in folder — `FolderProjects.vue` — project opens as a file page
+- [~] Add folder, project list with refresh, "Looking for Typst documents…", "No Typst documents here." — `FolderProjects.vue`, `useLocalFolders.ts` — add a folder with two projects, both listed (UI done; folder calls are Rust stubs)
+- [~] Open a project (click), right-click Open / Show in folder — `FolderProjects.vue` — project opens as a file page (needs `files.linkPage`)
 - [ ] Project in the open page is marked current — `SidebarPanel.vue` — row highlighted
 - [ ] Export to folder… (Page menu, palette) writes `<name>/main.typ` and files, "Exported to <dir>/main.typ" — `commands.ts: export-to-folder` — folder shows files
 
