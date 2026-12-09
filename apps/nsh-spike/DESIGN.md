@@ -87,6 +87,8 @@ colours or radii.
 | `Tooltip` | `Tooltip` | for an element's `tooltip` slot |
 | `EmptyState` | `View` | icon, title, description, `actions` slot |
 | `AppMenuBar` | `MenuBar` | the application menu drawn in the header (not on macOS) |
+| `NavRow` | `Button` | a sidebar row: optional disclosure, icon, label, `end` slot; current, drop-inside and dragging states; reports a side-click |
+| `InlineInput` | `Input` | a rename field in place of a label: selects its text, Enter commits, Escape cancels |
 
 `src/ui/gallery/` shows them all; `gallery.test.tsx` presses each.
 
@@ -109,6 +111,24 @@ the change and checks the result; the motion itself was not watched (see the las
 | Switch | thumb slides at `fast`, track colour at `fast` | instant | tested; screenshots |
 | A file notice or the read-only notice appears | instant: neither is something the user just did | — | tested (existing) |
 | Theme changes (Settings, the system's appearance) | instant swap of every token, as the system's own switch | — | tested |
+
+## Sidebar: motion inventory
+
+The workspace sidebar (`src/workspace/`, `src/pages/`). Written before the code; "tested" means a
+headless test drives the change and checks the result, not that the motion was watched.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| A row's hover and current wash (`NavRow`) | background wash, `instant` (`WASH`) | instant | screenshots |
+| The ⋯ button appears on hover or focus of its row | opacity, `instant` | instant | tested (pressed while shown); motion not watched |
+| A folder opens or closes (disclosure chevron) | instant swap of the glyph and the rows beneath: a tree row is not something the user waits for | — | tested |
+| A page or folder is added, moved, deleted | instant: the list is data, the live region says what happened | — | tested |
+| The drag marker (line before or after a row, outline on a folder) | instant: it follows the pointer, so easing would trail it; the dragged row drops to 50% opacity | — | tested (hold, escape, drop); screenshots |
+| Dropping on a row inside a closed folder | the folder opens (instant) | — | tested |
+| The space switcher, row menus, the footer menu | grow from the trigger, `slow` (`POPUP_MOTION`), leave at `base` | instant | tested (open, choose) |
+| Workspace dialog | `fade` (the `Dialog` control) | `none` | tested |
+| Rename in place | instant swap of the label for the field, focused with its text selected | — | tested |
+| The status line (the live region) changes text | instant | — | tested |
 
 ## Lanes: where features plug in
 
