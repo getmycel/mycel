@@ -25,6 +25,7 @@ import FormatBubble from "./FormatBubble.vue"
 import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
 import LinkBubble from "./LinkBubble.vue"
 import { createEditorExtras } from "./extras"
+import Backlinks from "./links/Backlinks.vue"
 import { createSlashMenu, editorTick } from "./menus"
 import { mycelExtensions } from "./schema"
 import { watchTypedRules } from "./typing"
@@ -304,5 +305,6 @@ const classes = {
         </View>
       </template>
     </RichEditor>
+    <Backlinks :pageId="props.pageId ?? null" />
   </View>
 </template>
