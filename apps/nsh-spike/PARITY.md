@@ -182,7 +182,7 @@ Block menu, reference menu, page links:
 - [ ] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work"
 - [ ] "Add a source…" dialog: form (Journal article, Book, Conference paper, Book chapter, Web page, Thesis, Report, Other) or paste BibTeX / DOI lookup; key check — `SourceDialog.vue` — smoke: "adding a source works"
 - [ ] `@key` chip shows the citation or label target; unknown keys marked; click jumps — `editor/references.ts` — smoke: "A label reference names its target"
-- [ ] `[[` page-link menu; Ctrl/Cmd-click opens; missing page marked; link title follows the page — `editor/page-links.ts` — smoke: "page links"
+- [~] `[[` page-link menu; Ctrl/Cmd-click opens; missing page marked; link title follows the page — `editor/page-links.ts` — smoke: "page links" — `spike/src/editor/links/`: the `[[` menu (arrows, Enter/Tab, Escape keeps the text, "New page …" creates and links), the inserted `mycel://page/<id>` link, a missing page muted and struck through by a decoration (the document stays as it is), the link bubble shows the page's title (or "This page no longer exists") and Open goes to the page, Ctrl/Cmd-click opens it (`@mouseUp` on the editor, `controller.ts: clicked`). Tested: the query, search, link ranges, the trigger and the menu opening (`links/*.test.*`); the click and the missing mark are not driven by a test or looked at
 - [ ] "Linked from N pages" under the document — `PageBacklinks.vue` — listed, clicking opens
 
 Bubbles and menus:

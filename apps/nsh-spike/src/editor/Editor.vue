@@ -52,6 +52,7 @@ linkKey.capturing = true
 const editor = createRichEditor({
   extensions: [
     ...mycelExtensions(),
+    ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
     defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey] }),
   ],
@@ -124,7 +125,9 @@ function saveLink(href: string) {
 }
 /** Opens the link at the caret (http(s) and mail through the system). */
 function openLink() {
-  if (format.value.href) void openUrl(format.value.href)
+  const href = format.value.href
+  // A link to a page opens the page.
+  if (href && !extras.links.open(href)) void openUrl(href)
 }
 function cancelLink() {
   linkEditing.value = false
@@ -248,7 +251,12 @@ const classes = {
 </script>
 
 <template>
-  <View class="flex-1" @contextMenu="openContextMenu" @layout="(e) => box.setViewport(e.bounds.size.height)">
+  <View
+    class="flex-1"
+    @contextMenu="openContextMenu"
+    @layout="(e) => box.setViewport(e.bounds.size.height)"
+    @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
+  >
     <RichEditor
       :editor="editor"
       :classes="classes"
@@ -270,6 +278,7 @@ const classes = {
         <LinkBubble
           v-else-if="bubble === 'link'"
           :href="format.href"
+          :label="extras.links.label(format.href)"
           :editing="linkEditing"
           @open="openLink"
           @edit="linkEditing = true"

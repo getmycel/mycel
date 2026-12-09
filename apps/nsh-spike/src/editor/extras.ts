@@ -6,8 +6,9 @@
 // `images/`, `insert/`); this wires them to one editor.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
-import type { RichEditorSession } from "nsh/base"
+import type { RichEditorSession, RichExtension } from "nsh/base"
 import { createTemplateState, type TemplateState } from "./frontmatter/templateState"
+import { createPageLinks, type PageLinks } from "./links/controller"
 import { templateFunctionItem } from "./insert/items"
 import { pluginItems } from "./insert/plugins"
 import type { SlashOptions } from "./menus"
@@ -20,16 +21,21 @@ export interface ExtrasContext {
 }
 
 export interface EditorExtras {
+  /** Goes into the editor's extensions (the plugins its decorations belong to). */
+  readonly extensions: RichExtension[]
   /** For `createSlashMenu`. */
   readonly slash: SlashOptions
   /** Starts following `editor`: call once, right after it is made. */
   attach(editor: RichEditorSession): void
+  /** Page links: the `[[` menu, missing marks, opening a page. */
+  readonly links: PageLinks
   /** The template state, once attached. */
   readonly template: TemplateState
 }
 
 /** The extras of one editor. */
 export function createEditorExtras(context: ExtrasContext): EditorExtras {
+  const links = createPageLinks({ pageId: context.pageId })
   let template: TemplateState | undefined
 
   const extra = (): readonly SlashItem[] => {
@@ -39,9 +45,12 @@ export function createEditorExtras(context: ExtrasContext): EditorExtras {
   }
 
   return {
-    slash: { extra, triggers: [] },
+    slash: { extra, triggers: [links.trigger] },
+    links,
+    extensions: [links.extension],
     attach(editor) {
       template = createTemplateState(editor)
+      links.attach(editor)
     },
     get template() {
       if (!template) throw new Error("the extras aren't attached to an editor yet")
