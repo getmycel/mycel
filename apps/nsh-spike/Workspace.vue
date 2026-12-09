@@ -8,7 +8,7 @@
 // it. The second pane has no page of its own yet.
 import { Text, View } from "nsh"
 import { Typst } from "mycel-native"
-import { computed, onUnmounted, watch } from "vue"
+import { computed, onUnmounted, shallowRef, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
 import { ENGINE, useDocument } from "./src/files/document"
 import { useFileCommands } from "./src/files/fileCommands"
@@ -35,6 +35,7 @@ import { editorBridge } from "./src/pane/editor-bridge"
 import PaneBar from "./src/pane/PaneBar.vue"
 import PaneRail from "./src/pane/PaneRail.vue"
 import { usePaneCommands } from "./src/pane/paneCommands"
+import { loadPageFiles, type PageFileEntry } from "./src/pane/pageFiles"
 import { openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
 import { layout } from "./src/shell/layout"
 import { startPanePrefs } from "./src/pane/prefs"
@@ -160,6 +161,24 @@ const sideEditable = computed(() => (ownSide.value ? pagesB.readOnly.value === n
 const sideChange = (b: string) => (ownSide.value ? pagesB.edit(b) : relayEdit("b", b, pages.edit))
 // The second pane's own page saves with the window's.
 onUnmounted(() => pagesB.close())
+
+// The rail's Files tab: each pane's page's files, read when the page opens.
+const filesA = shallowRef<readonly PageFileEntry[]>([])
+const filesB = shallowRef<readonly PageFileEntry[]>([])
+const fileReads = { a: 0, b: 0 }
+function readFiles(key: "a" | "b", id: string | null, into: typeof filesA) {
+  const read = ++fileReads[key]
+  void loadPageFiles(id).then((files) => {
+    if (fileReads[key] === read) into.value = files
+  })
+}
+watch([() => page.value?.id ?? null, () => pages.generation.value], ([id]) => readFiles("a", id, filesA), { immediate: true })
+// A mirroring second pane lists the first's files.
+watch(
+  [() => (ownSide.value ? pagesB.page.value?.id : null) ?? null, () => pagesB.generation.value, () => page.value?.id ?? null, () => pageIn("b")],
+  ([own, , shownA, want]) => readFiles("b", own ?? (want !== null && want === shownA ? shownA : null), filesB),
+  { immediate: true },
+)
 useWorkspaceCommands(store, () => page.value?.id ?? null)
 // Save writes an open file's page to its file; without one, the document.
 onUnmounted(
@@ -239,7 +258,7 @@ const sourceB = sourceModeOf("b")
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editorStripEnd="{ pane }"><SourceSwitch v-if="showsPage(pane.key)" :pane="pane" /></template>
-      <template #rail="{ pane }"><PaneRail :pane="pane" /></template>
+      <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" /></template>
       <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
       <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
       <template #editor="{ pane }">
