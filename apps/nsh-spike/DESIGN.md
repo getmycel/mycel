@@ -110,6 +110,24 @@ the change and checks the result; the motion itself was not watched (see the las
 | A file notice or the read-only notice appears | instant: neither is something the user just did | — | tested (existing) |
 | Theme changes (Settings, the system's appearance) | instant swap of every token, as the system's own switch | — | tested |
 
+## Dialogs and library: motion inventory
+
+The dialogs, toasts and the library (`src/dialogs/`, `src/library/`). "Tested" means a headless
+test drives the change; the motion itself was not watched.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Any dialog opens or closes (palette, Settings, Library, gallery, Export, About, update, prompts) | `Dialog`'s `fade` | `none` | tested (open, close) |
+| Palette rows, theme and format rows, gallery cards, Select options | wash `instant` on hover and focus | no wash | not checked (no screenshots taken) |
+| A radio row is chosen (Settings themes, Export formats, starters) | colour of border and wash at `instant`; no slide, the rows are a grid | instant | tested (Settings theme, Export format) |
+| The Library tab changes | the underline slides to the tab (`base`, ease-in-out); the panel swaps at once | instant underline | not tested |
+| The preview-dim slider is dragged | none: the thumb follows the pointer; its wash `instant` | no wash | not tested (drag) |
+| A Select opens | grows from its trigger (`slow`, ease-out) as the other menus do | instant | not tested |
+| A toast comes and goes | the stack's own enter and leave at `base` (`transition-all`, ease-out) | none | tested (appears, Escape dismisses); motion not watched |
+| The update notice appears under the header | instant: it is news, not something the user just did | — | not tested |
+| The template gallery fills (search, catalog arrives) | instant swap of the list, a status line says "Loading…" | — | not tested (network) |
+| Theme changes in Settings | instant swap of every token, as the system's own switch | — | tested |
+
 ## Lanes: where features plug in
 
 `src/shell/AppShell.vue` is the frame. Slots: `title`, `status`, `actions` (header), `notices`
