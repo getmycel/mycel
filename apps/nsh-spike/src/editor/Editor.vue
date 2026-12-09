@@ -24,6 +24,7 @@ import { topBlockAt } from "./blocks"
 import FormatBubble from "./FormatBubble.vue"
 import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
 import LinkBubble from "./LinkBubble.vue"
+import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import Backlinks from "./links/Backlinks.vue"
 import FrontMatter from "./frontmatter/FrontMatter.vue"
@@ -52,7 +53,10 @@ const emit = defineEmits<{
 }>()
 
 // The templates', plugins', references' and page links' share of the editor (`extras.ts`).
-const extras = createEditorExtras({ pageId: () => props.pageId ?? null })
+/** What this editor shares with its atoms' node views. */
+const shared = openEditorContext()
+onUnmounted(shared.close)
+const extras = createEditorExtras({ pageId: () => props.pageId ?? null, editor: shared.context })
 const slash = createSlashMenu(extras.slash)
 /** Typst source pasted as blocks, Mod-Shift-V as plain text. */
 const paste = createTypstPaste()
@@ -64,7 +68,7 @@ linkKey.capturing = true
 
 const editor = createRichEditor({
   extensions: [
-    ...extras.configure(mycelExtensions()),
+    ...mycelExtensions({ editorId: shared.id }),
     ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
     defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin] }),

@@ -19,7 +19,7 @@ import { computed, ref, watch } from "vue"
 import SourceField from "../source/SourceField.vue"
 import { openRequest } from "./sourceOpen"
 import { replaceStep } from "./typing"
-import { refsById } from "./refs/registry"
+import { contextOf } from "./editorContext"
 import ReferenceChip from "./refs/ReferenceChip.vue"
 
 const props = defineProps<RichNodeViewProps>()
@@ -63,8 +63,8 @@ const editing = ref(false)
 /** The source when the field opened, which Escape puts back. */
 const original = ref("")
 /** A `@key` reference: shown as what it points at (`refs/`), until its field opens. */
-/** The references the editor was set up with (`extras.ts` puts them in this atom's options). */
-const refs = () => refsById(props.extension.options.refsId)
+/** The references of this atom's editor (`editorContext.ts`). */
+const refs = () => contextOf(props)?.refs
 const reference = computed(() => (props.node.type === "rawInline" ? refs()?.resolve(source.value) : undefined))
 const chip = computed(() => reference.value !== undefined && !editing.value)
 

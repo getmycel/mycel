@@ -163,7 +163,15 @@ const MycelDecorations = defineExtension({
 })
 
 /** The editor's extensions. */
-export function mycelExtensions(): RichExtension[] {
+/** What `mycelExtensions` is told of the editor it is for. */
+export interface MycelExtensionOptions {
+  /** The editor's context (`editorContext.ts`), which its atoms' node views find by this id. */
+  editorId?: string
+}
+
+export function mycelExtensions(options: MycelExtensionOptions = {}): RichExtension[] {
+  // The atoms' node views find their editor's context through their options.
+  const atom = (ext: RichExtension) => (options.editorId ? ext.configure({ editorId: options.editorId }) : ext)
   return [
     StarterKit.configure({
       // Mycel's own, with Typst's attributes and names.
@@ -193,13 +201,13 @@ export function mycelExtensions(): RichExtension[] {
     callMark("smallcaps"),
     callMark("sub"),
     callMark("super"),
-    sourceAtom("mathBlock", "src", false),
-    sourceAtom("mathInline", "src", true),
-    sourceAtom("rawTypst", "source", false),
-    sourceAtom("rawInline", "source", true),
+    atom(sourceAtom("mathBlock", "src", false)),
+    atom(sourceAtom("mathInline", "src", true)),
+    atom(sourceAtom("rawTypst", "source", false)),
+    atom(sourceAtom("rawInline", "source", true)),
     FunctionBlock,
-    FunctionCall,
-    MycelImage,
+    atom(FunctionCall),
+    atom(MycelImage),
     MycelTables,
     mycelCell(RichTableCell, "cell", "td"),
     mycelCell(RichTableHeader, "header_cell", "th"),

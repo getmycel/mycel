@@ -18,6 +18,14 @@ test("@key shows what it points at, and @ offers the labels and Add a source…"
   await app.waitUntil(() => !app.shows("id:slash-menu"))
 })
 
+test("a click on a reference chip opens its source", async () => {
+  const app = await open("./fixture/RefsApp.tsx", DESKTOP)
+  await app.waitFor("id:reference")
+  await app.press("id:reference")
+  await app.waitFor("label:Typst source")
+  expect(app.shows("id:reference")).toBe(false)
+})
+
 test("Add a source… opens the dialog; when the .bib file can't be written the dialog says why and keeps its form", async () => {
   const app = await open("./fixture/RefsApp.tsx", DESKTOP)
   await app.waitFor("id:source")
