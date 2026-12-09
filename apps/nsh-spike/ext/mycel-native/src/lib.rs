@@ -18,6 +18,7 @@ mod files;
 mod highlight;
 mod inspect;
 mod library;
+mod package;
 mod links;
 mod pages;
 mod plugins;
@@ -704,11 +705,13 @@ impl Typst {
 
     /// Template `spec`'s starter, fetched first when needed: its main file
     /// and the template directory's other files. `entrypoint` picks one of
-    /// several starters; else the package's own.
+    /// several starters; else the package's own. A library template's
+    /// starter imports the library's version of it.
     pub async fn template_starter(
         spec: String,
         entrypoint: Option<String>,
     ) -> Result<inspect::TemplateStarter, String> {
+        let pin = spec.clone();
         inspect::settled(
             inspect::LOOKUP_ENGINE,
             move |e| {
@@ -721,7 +724,10 @@ impl Typst {
             |(_, requests)| requests.clone(),
         )
         .await
-        .map(|(starter, _)| starter)
+        .map(|(mut starter, _)| {
+            starter.source = package::pin_local_imports(&starter.source, &pin);
+            starter
+        })
     }
 
     /// File `path` of template `spec`'s template directory, fetched first

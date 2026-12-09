@@ -62,6 +62,7 @@ fn workspace(sys: &System) -> Result<Handle, String> {
         return Ok(Arc::clone(opened));
     }
     let dir = sys.data_dir.as_ref().ok_or("this app has no data folder")?;
+    crate::settle::keep_packages_in(dir);
     let store = Store::open(
         &dir.join("mycel.sqlite"),
         store::desktop_database(dir).as_deref(),
@@ -1178,6 +1179,11 @@ impl Pages {
 /// The open workspace (opened now if it isn't yet).
 pub(crate) fn handle(sys: &System) -> Result<Handle, String> {
     workspace(sys)
+}
+
+/// The open workspace, if one is open.
+pub(crate) fn current() -> Option<Handle> {
+    lock(&WORKSPACE).clone()
 }
 
 /// The title and files of the page linked to file `path`, for a `.mycel`

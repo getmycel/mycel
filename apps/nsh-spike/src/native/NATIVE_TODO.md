@@ -60,16 +60,17 @@ The five page-file calls (`listPageFiles`, `readPageFile`, `writePageFile`, `ren
 workspace's pages and index, so library packages and fonts), and runs under the workspace's lock; an asset put with
 `putAsset` but not yet in a page counts as unused, as on main without `keep`.
 The `library` module's fonts, plugins, granted hosts and `onLibraryChanged` are done (`ext/library.rs`, main's index maps
-`fonts`, `plugins`, `allowedHosts`): every engine gets the fonts, and `settle.rs` allows the granted hosts. Family
-aliases (`engine_alias_family`) aren't ported yet.
-Left:
+`fonts`, `plugins`, `allowedHosts`): every engine gets the fonts, and `settle.rs` allows the granted hosts.
 
-| Facade stub | Rust to add | Ports |
-| --- | --- | --- |
-| `library.libraryPackages` | `Library::packages(sys) -> Result<Vec<LibraryPackage>, String>` (thumbnail as PNG `data:` URI) | `store/index.ts` `Workspace.packages` (433) |
-| `library.addLibraryPackage` | `Library::add_package(file_name: String, data: Vec<u8>, sys) -> Result<LibraryPackage, String>` (async; zip or tar.gz → tar.gz asset; every engine gets it as `@local/…`) | `web/composables/useLibrary.ts`, `web/utils/packages.ts` `planPackage`/`tarGz`; `tauri/engine.rs` `engine_add_package_archive` |
-| `library.removeLibraryPackage` | `Library::remove_package(spec: String, sys) -> Result<(), String>` | `store/index.ts` `removePackage` (447) |
-| `library.addLibraryFolder` | `Library::add_folder(sys) -> Result<Option<LibraryPackage>, String>` (async): the system folder dialog (`sys`), then packs the folder (needs a `typst.toml`; skips what `planPackage` skips) as `add_package` packs an archive. `None` when cancelled. The UI (`src/library/TemplatesPanel.vue`) has "Upload folder…" because `Picker.pickFiles` can pick files only. | `web/composables/useLibrary.ts` `uploadPackage` (folder entries), `web/utils/packages.ts` `planPackage` |
+Done (lane R, third pass): the library's packages (`libraryPackages`, `addLibraryPackage`, `removeLibraryPackage`,
+`addLibraryFolder`; `ext/package.rs` plans and packs them as main's `planPackage`/`tarGz`, the index map `library`
+holds main's entries), loaded lazily: an engine gets `@local/name:version` from the library when a document imports
+it (`settle.rs`), and engines that had a replaced version get the new one. A library template's starter imports the
+library's version (main's `pinLocalImports`, in `Typst.templateStarter`). Universe packages are kept on disk under the
+app's data folder (`packages/<namespace>/<name>-<version>.tar.gz`), so `cachedPackages` / `clearPackageCache` are real.
+Family aliases: a font request for a family Mycel can't ship is answered with `alias_family` to its stand-in
+(`scripts/font-store.ts`'s alias table, copied into `settle.rs`), which helps only where an engine has the stand-in
+(installed on the system or added to the library); the font store itself isn't shipped (PARITY "Runtime fonts").
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
@@ -100,8 +101,6 @@ Left:
 | `workspace.linksFrom` | `Pages::links_from(id: String, sys) -> Result<Vec<PageInfo>, String>` (`mycel://page/` links in the fragment) | `store/index.ts` `linksFrom` (400), `pageLinksIn` |
 | `workspace.linkedFrom` | `Pages::linked_from(id: String, sys) -> Result<Vec<PageInfo>, String>` | `store/index.ts` `linkedFrom` (408) |
 | `engine.exportHtml` | `Typst::html(engine_id: u32) -> Result<HtmlOutput, String>` (async) | `tauri/engine.rs` `engine_html` (419) |
-| `library.cachedPackages` | `Library::cached_packages(sys) -> Result<Vec<CachedPackage>, String>`; `settle.rs` `package()` keeps archives under the app's data folder | `engine/index.ts` `cachedPackages` (Cache API on main) |
-| `library.clearPackageCache` | `Library::clear_package_cache(sys) -> Result<(), String>` | new |
 
 ## Parity: main's 73 desktop commands (`tauri/lib.rs` `handlers()`)
 

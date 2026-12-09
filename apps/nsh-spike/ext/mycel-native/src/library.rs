@@ -1,5 +1,9 @@
 //! The workspace's library, as main's store keeps it in the index document
-//! (`packages/store` `Workspace`): its font files (`fonts`: asset key →
+//! (`packages/store` `Workspace`): its Typst packages (`library`: spec →
+//! `{ spec, name, version, description, archive, thumbnail, isTemplate,
+//! addedAt }`, the archive and thumbnail as asset keys), which any engine
+//! loads as `@local/name:version` when a document imports one (`settle.rs`);
+//! its font files (`fonts`: asset key →
 //! `{ key, fileName, addedAt }`), the plugins the user installed (`plugins`:
 //! spec → `{ spec, description, hosts, commands, installedAt }`) and the
 //! hosts documents may fetch from besides those (`allowedHosts`: host →
@@ -11,6 +15,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use nsh_core::file_dialog::OpenDialog;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use yrs::{Doc, Map as _, Out, ReadTxn as _, Transact as _};
@@ -19,6 +24,7 @@ use crate::inspect::{PluginCommand, PluginCommandArg};
 use crate::store::Store;
 use crate::ydoc;
 
+const PACKAGES: &str = "library";
 const FONTS: &str = "fonts";
 const PLUGINS: &str = "plugins";
 const HOSTS: &str = "allowedHosts";
@@ -298,12 +304,197 @@ async fn read<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+/// A Typst Universe package kept on disk, so it survives a restart.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct CachedPackage {
+    /// `@preview/x:1.0.0`.
+    pub spec: String,
+    /// Its archive's size in bytes.
+    pub size: f64,
+}
+
+/// A Typst package in the workspace's library, usable as
+/// `@local/name:version` in every page.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct LibraryPackage {
+    /// `@local/name:version`.
+    pub spec: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    /// The template thumbnail as a PNG `data:` URI, if the package has one.
+    pub thumbnail: Option<String>,
+    /// Whether it has a `[template]` section, so a page can start from it.
+    pub is_template: bool,
+    /// Milliseconds since the epoch.
+    pub added_at: f64,
+}
+
+/// Index entry `value` (main's `LibraryPackage`) read back, its thumbnail
+/// drawn from `store`.
+fn package_of(store: &Store, value: &Value) -> Result<LibraryPackage, String> {
+    let text = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
+    let thumbnail = match value["thumbnail"].as_str() {
+        Some(key) => store.asset(key)?.as_deref().and_then(crate::package::png_data_uri),
+        None => None,
+    };
+    Ok(LibraryPackage {
+        spec: text("spec"),
+        name: text("name"),
+        version: text("version"),
+        description: text("description"),
+        thumbnail,
+        is_template: value["isTemplate"].as_bool().unwrap_or(false),
+        added_at: value["addedAt"].as_f64().unwrap_or(0.0),
+    })
+}
+
+/// `1.10.0` after `1.9.0`: versions compared part by part as numbers.
+fn version_key(version: &str) -> Vec<u64> {
+    version.split('.').map(|part| part.parse().unwrap_or(0)).collect()
+}
+
+/// Package `spec`'s archive from the open workspace's library; `None` when
+/// it has no such package (or no workspace is open).
+pub(crate) fn local_archive(spec: &str) -> Result<Option<Vec<u8>>, String> {
+    let Some(workspace) = crate::workspace::current() else {
+        return Ok(None);
+    };
+    crate::workspace::with_index(&workspace, |store, index| {
+        let entry = entries(index, PACKAGES).into_iter().find(|(key, _)| key == spec);
+        match entry.as_ref().and_then(|(_, value)| value["archive"].as_str()) {
+            Some(key) => store.asset(key),
+            None => Ok(None),
+        }
+    })
+}
+
+/// Stores planned package `planned` in the open workspace's library,
+/// replacing one of the same spec, and gives the engines that loaded that
+/// spec before the new files.
+async fn store_package(sys: &System, planned: crate::package::Planned) -> Result<LibraryPackage, String> {
+    let archive = planned.archive.clone();
+    let spec = planned.spec.clone();
+    let package = change(sys, move |store, index| {
+        let archive = store.put_asset(&planned.archive)?;
+        let thumbnail = planned.thumbnail.as_deref().map(|bytes| store.put_asset(bytes)).transpose()?;
+        let entry = json!({
+            "spec": planned.spec,
+            "name": planned.name,
+            "version": planned.version,
+            "description": planned.description,
+            "archive": archive,
+            "thumbnail": thumbnail,
+            "isTemplate": planned.is_template,
+            "addedAt": now_millis(),
+        });
+        put(index, PACKAGES, &planned.spec, &entry);
+        package_of(store, &entry)
+    })
+    .await?;
+    // Off the engine thread: an engine may be compiling.
+    blocking(move || {
+        crate::each_engine(|engine| {
+            if engine.world.has_package(&spec)
+                && let Err(e) = engine.world.add_package_archive(&spec, &archive)
+            {
+                log::warn!("package {spec}: {e}");
+            }
+        });
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(package)
+}
+
 /// The workspace's library: fonts, installed plugins and allowed hosts.
 #[module]
 pub struct Library;
 
 #[module]
 impl Library {
+    /// The library's packages, by name, then the newest version first.
+    pub async fn packages(sys: System) -> Result<Vec<LibraryPackage>, String> {
+        read(&sys, |store, index| {
+            let mut packages = entries(index, PACKAGES)
+                .iter()
+                .map(|(_, value)| package_of(store, value))
+                .collect::<Result<Vec<_>, String>>()?;
+            packages.sort_by(|a, b| {
+                a.name
+                    .cmp(&b.name)
+                    .then_with(|| version_key(&b.version).cmp(&version_key(&a.version)))
+            });
+            Ok(packages)
+        })
+        .await
+    }
+
+    /// Adds the package in archive `data` (`file_name`: a `.zip` or
+    /// `.tar.gz` of a folder with a `typst.toml`) to the library, replacing
+    /// one of the same spec; every page can then import it as
+    /// `@local/name:version`. Rejects when it isn't a package, saying why.
+    pub async fn add_package(file_name: String, data: Vec<u8>, sys: System) -> Result<LibraryPackage, String> {
+        let planned = blocking(move || {
+            let (files, skipped) = crate::package::unpack(&file_name, &data)?;
+            crate::package::plan(files, skipped)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        store_package(&sys, planned).await
+    }
+
+    /// Asks for a folder with the system's dialog and adds the Typst package
+    /// in it (a `typst.toml` and its files) as [`Library::add_package`]
+    /// adds an archive; `null` when the user cancels.
+    pub async fn add_folder(sys: System) -> Result<Option<LibraryPackage>, String> {
+        let picked = pick_paths(OpenDialog::folders().button_label("Add package"))
+            .await
+            .map_err(|e| e.to_string())?;
+        let Some(folder) = picked.and_then(|paths| paths.into_iter().next()) else {
+            return Ok(None);
+        };
+        let planned = blocking(move || {
+            let (files, skipped) = crate::package::folder(&folder)?;
+            crate::package::plan(files, skipped)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        store_package(&sys, planned).await.map(Some)
+    }
+
+    /// Takes package `spec` out of the library (its bytes go with the next
+    /// `collect_assets`; engines that loaded it keep it until they close).
+    pub async fn remove_package(spec: String, sys: System) -> Result<(), String> {
+        change(&sys, move |_, index| {
+            take(index, PACKAGES, &spec);
+            Ok(())
+        })
+        .await
+    }
+
+    /// The Typst Universe packages kept on disk, by spec.
+    pub async fn cached_packages(sys: System) -> Result<Vec<CachedPackage>, String> {
+        let dir = sys.data_dir.clone().ok_or("this app has no data folder")?;
+        blocking(move || {
+            crate::settle::kept(&dir)
+                .into_iter()
+                .map(|(spec, size)| CachedPackage { spec, size: size as f64 })
+                .collect()
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    /// Deletes the packages kept on disk; they are downloaded again when a
+    /// document uses them.
+    pub async fn clear_package_cache(sys: System) -> Result<(), String> {
+        let dir = sys.data_dir.clone().ok_or("this app has no data folder")?;
+        blocking(move || crate::settle::forget_kept(&dir))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+
     /// The plugins installed in the workspace, by spec.
     pub async fn plugins(sys: System) -> Result<Vec<InstalledPlugin>, String> {
         read(&sys, |_, index| {
