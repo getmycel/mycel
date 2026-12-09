@@ -28,6 +28,8 @@ pub mod thumbnail;
 mod update;
 #[cfg(desktop)]
 mod watch;
+#[cfg(target_os = "linux")]
+mod webkit;
 
 use std::sync::Arc;
 
@@ -44,6 +46,8 @@ pub fn run() {
     // the desktop shows a generic window icon instead of ours.
     #[cfg(target_os = "linux")]
     {
+        // First: it changes the environment, which is only safe before any thread starts.
+        webkit::disable_dmabuf_in_appimage_on_nvidia();
         glib::set_prgname(Some("Mycel"));
         migrate::old_identifier_folders();
     }
