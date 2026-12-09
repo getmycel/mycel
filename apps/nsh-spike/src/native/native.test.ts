@@ -7,6 +7,12 @@ import {
   loadSetting,
   localFolders,
   removeLocalFolder,
+  scanFolder,
+  openFolderProject,
+  writeNewInFolder,
+  readProjectFile,
+  exportBundle,
+  convertDocument,
   removeSetting,
   saveSetting,
   blockAt,
@@ -146,14 +152,36 @@ test("settings round-trip as JSON and fall back when unset or rejected", async (
   expect(await loadSetting("test:zoom", 1)).toBe(1)
 })
 
-test("the sidebar's folders are added once and removed", async () => {
-  await addLocalFolder("/tmp/a")
-  await addLocalFolder("/tmp/b")
-  await addLocalFolder("/tmp/a")
-  expect(await localFolders()).toEqual(["/tmp/a", "/tmp/b"])
-  await removeLocalFolder("/tmp/a")
-  expect(await localFolders()).toEqual(["/tmp/b"])
-  await removeLocalFolder("/tmp/b")
+test("a folder Mycel wasn't given can't be added, scanned, opened from or written to", async () => {
+  const refused = (call: Promise<unknown>) => call.then(() => "done", (e: unknown) => String(e))
+  expect(await refused(addLocalFolder("/tmp/not-picked"))).toContain("wasn't picked in Mycel")
+  expect(await localFolders()).not.toContain("/tmp/not-picked")
+  await removeLocalFolder("/tmp/not-picked")
+  expect(await refused(scanFolder("/tmp"))).toContain("isn't in a folder added to Mycel")
+  expect(await refused(openFolderProject("/tmp/main.typ"))).not.toBe("done")
+  expect(await refused(writeNewInFolder("/tmp", "x/main.typ", new Uint8Array([1])))).toContain("isn't in a folder added to Mycel")
+  expect(await refused(readProjectFile("/tmp/main.typ", "refs.bib"))).toContain("wasn't opened in Mycel")
+})
+
+test("a page exports as a .mycel file: a zip holding main.typ and its manifest", async () => {
+  const out = await compile(95, "= Bundled", 300)
+  expect(out.ok).toBe(true)
+  const bytes = await exportBundle("= Bundled", "Bundled", null, 95)
+  // A zip's local file header, and the entries' names in the clear.
+  expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b])
+  const text = new TextDecoder("latin1").decode(bytes)
+  expect(text.includes("main.typ")).toBe(true)
+  expect(text.includes("mycel.json")).toBe(true)
+  await closeEngine(95)
+})
+
+test("a .docx or Markdown file converts, and an unknown format is refused", async () => {
+  const doc = await convertDocument("notes.md", new TextEncoder().encode("---\ntitle: Notes\n---\n# Hello\n\n![gone](lost.png)\n"), [])
+  expect(doc.title).toBe("Notes")
+  expect(doc.source).toContain("= Hello")
+  expect(doc.references).toEqual(["lost.png"])
+  expect(doc.notes.length).toBe(1)
+  expect(await convertDocument("notes.odt", new Uint8Array()).then(() => "done", (e: unknown) => String(e))).toContain("isn't a .docx or Markdown file")
 })
 
 test("the app's version comes from nsh.json", () => {
