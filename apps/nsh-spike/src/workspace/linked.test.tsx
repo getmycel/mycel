@@ -22,6 +22,10 @@ test("Keep mine writes the page over the file, and the watcher brings the notice
   await app.waitFor("notes.typ was changed by another program.")
   await app.press("Keep mine")
   await app.waitFor("wrote = Mine over the file")
+  // Its other file changed on disk too: asked about, then written over.
+  await app.waitFor("refs.bib changed on disk")
+  await app.waitFor("asked about refs.bib")
+  await app.waitFor("wrote refs.bib over its change")
   await app.waitFor("Saved notes.typ")
   expect(app.shows("notes.typ was changed by another program.")).toBe(false)
   await app.press("Change it outside")

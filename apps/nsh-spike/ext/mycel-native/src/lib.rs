@@ -22,6 +22,7 @@ mod package;
 mod links;
 mod pages;
 mod plugins;
+mod project;
 #[cfg(test)]
 mod parity;
 mod preview;
@@ -42,7 +43,8 @@ fn native(registry: &mut Registry) {
         .module::<files::Files>()
         .module::<workspace::Pages>()
         .module::<library::Library>()
-        .module::<workspaces::Workspaces>();
+        .module::<workspaces::Workspaces>()
+        .module::<project::Projects>();
 }
 
 /// The fonts installed on this machine, scanned once per run.

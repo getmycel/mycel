@@ -27,7 +27,7 @@ use typst_syntax::{SyntaxKind, SyntaxNode, ast};
 use crate::bundle::{self, File};
 
 /// Files bigger than this aren't taken along with a document.
-const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
 /// At most this many files are taken along with a document.
 const MAX_FILES: usize = 500;
 /// The most files the recent list keeps.
@@ -69,7 +69,7 @@ fn carried() -> &'static Mutex<HashMap<String, Carried>> {
 }
 
 /// Whether `path` names a `.mycel` file (else a `.typ` one).
-fn is_mycel(path: &Path) -> bool {
+pub(crate) fn is_mycel(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("mycel"))
 }
@@ -487,9 +487,16 @@ impl Files {
         .map_err(|e| e.to_string())?
     }
 
-    /// Shows opened file `path` in the system's file manager (its folder).
-    pub async fn reveal(path: String) -> Result<(), String> {
-        known(&path)?;
+    /// Shows opened file `path`, or a file in a folder added to Mycel (a
+    /// folder project's), in the system's file manager (its folder).
+    pub async fn reveal(path: String, sys: System) -> Result<(), String> {
+        crate::project::locate(&sys);
+        if known(&path).is_err() {
+            let real = std::fs::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
+            if !crate::project::is_granted(&real) {
+                return Err(format!("{path} wasn't opened in Mycel"));
+            }
+        }
         reveal_path(path).await
     }
 
@@ -729,7 +736,7 @@ fn save_document(
 
 /// Reads the `.typ` or `.mycel` file at `path`, remembers it as opened and
 /// puts it first in the recent list.
-fn open(path: &Path) -> Result<Opened, String> {
+pub(crate) fn open(path: &Path) -> Result<Opened, String> {
     let path = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let key = path.display().to_string();
@@ -776,7 +783,7 @@ fn open(path: &Path) -> Result<Opened, String> {
 
 /// `title` as a file name's stem: without a `.typ` or `.mycel` it already
 /// ends with, and without characters no file name may hold.
-fn title_stem(title: &str) -> String {
+pub(crate) fn title_stem(title: &str) -> String {
     let stem = title.trim_end_matches(".typ").trim_end_matches(".mycel");
     let clean: String = stem
         .chars()
@@ -895,7 +902,7 @@ fn disk_state(known: Option<&[u8]>, now: Option<&[u8]>) -> &'static str {
 }
 
 /// The bytes of `path`, or `None` when it doesn't exist.
-fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -905,7 +912,7 @@ fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, String> {
 
 /// Writes `data` to `path` through a temporary file in the same folder, so
 /// a crash never leaves half a file.
-fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -926,7 +933,7 @@ fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
 
 /// `rel` joined onto `root`, if it stays inside `root` (lexically: `..` may
 /// not climb out, and absolute paths are refused).
-fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let mut parts: Vec<&std::ffi::OsStr> = Vec::new();
     for component in Path::new(rel).components() {
         match component {
@@ -957,7 +964,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 
 /// Every string literal in Typst `source` (code and markup): the paths in
 /// `image("photo.png")`, `bibliography("refs.bib")`, `include "ch1.typ"`.
-fn string_literals(source: &str) -> Vec<String> {
+pub(crate) fn string_literals(source: &str) -> Vec<String> {
     fn walk(node: &SyntaxNode, out: &mut Vec<String>) {
         if node.kind() == SyntaxKind::Str
             && let Some(s) = node.cast::<ast::Str>()
@@ -979,7 +986,7 @@ fn string_literals(source: &str) -> Vec<String> {
 /// start with `/`. Only existing regular files inside `root` count, at most
 /// [`MAX_FILES`] of up to [`MAX_FILE_BYTES`] each: opening
 /// `~/Downloads/x.typ` mustn't take all of Downloads along.
-fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String> {
+pub(crate) fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String> {
     let Ok(root) = std::fs::canonicalize(root) else {
         return Vec::new();
     };
@@ -1035,7 +1042,7 @@ static RECENT_FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// Finds where the recent list is kept: the app's data folder, which only a
 /// call from JS knows (its `System`), so the calls that may touch the list
 /// do this first.
-fn locate_recent(sys: &System) {
+pub(crate) fn locate_recent(sys: &System) {
     RECENT_FILE.get_or_init(|| sys.data_dir.as_ref().map(|dir| dir.join("recent.json")));
 }
 
