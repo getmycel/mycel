@@ -35,6 +35,7 @@ import {
   fontFaces,
   pageOfPath,
   linkPage,
+  openPath,
   listWorkspaces,
   serialize,
   locateDiagnostics,
@@ -269,4 +270,8 @@ test("only an opened file becomes a linked page", async () => {
 
 test("a family no engine has gives no font files", async () => {
   expect(await fontFaces("no such family at all")).toEqual([])
+})
+
+test("only a .typ or .mycel path the system hands over opens", async () => {
+  expect(await openPath("/etc/passwd").catch((e: unknown) => String(e))).toContain("isn't a .typ or .mycel file")
 })

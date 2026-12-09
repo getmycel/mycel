@@ -75,7 +75,6 @@ Left:
 
 | Facade stub | Rust to add | Ports |
 | --- | --- | --- |
-| `files.openPath` | `Files::open_path(path: String, sys) -> Result<Opened, String>`; only `.typ`/`.mycel`, joins recent | `tauri/files.rs` `typ_arguments`, `open_from_outside`, `file_take_opened` (lib.rs 125–129) |
 | `files.revealInFolder` | `Files::reveal(path: String) -> Result<(), String>` (async; an opened path only) | `tauri/files.rs` `file_reveal` (794) |
 | `files.renameFile` | `Files::rename(path: String, name: String, sys) -> Result<String, String>` (async) | `tauri/files.rs` `link_rename` (771) |
 | `files.copyIntoWorkspace` | `Files::copy_into_workspace(path: String, sys) -> Result<String, String>` (async; a page with its files) | `web/composables/useDesktop.ts` `copyIntoWorkspace` (584) |
@@ -127,7 +126,7 @@ counterpart on NSH.
 | `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | ✔ `workspace.putAsset` / `getAsset` / `collectAssets` |
 | `store_meta`, `store_set_meta` | inside (index state); the menu-bar flag is in NSH `Storage` (`app.setMenuBarHidden` ✔) |
 | `file_open_dialog` | ✔ `files.openDialog`; `forImport`: stub `files.importDialog` |
-| `file_take_opened` (+ `files-opened` event) | ✔ `files.onOpenFiles` (`Application.on("openFiles")`) + stub `files.openPath` |
+| `file_take_opened` (+ `files-opened` event) | ✔ `files.onOpenFiles` (`Application.on("openFiles")`) + `files.openPath` (an absolute `.typ`/`.mycel` path; the UI links the canonical path it returns) |
 | `file_read` | ✔ `files.loadFiles` (`Files.load`); single file: stub `project.readProjectFile` |
 | `file_save`, `file_save_as_dialog` | ✔ `files.saveFile` / `saveFileAs` |
 | `file_save_bytes` | ✔ `files.saveBytesDialog` |

@@ -94,6 +94,12 @@ fn disk_files(path: &Path, source: &str) -> Vec<File> {
         .collect()
 }
 
+/// Whether `path` names a `.typ` or `.mycel` file, by its extension.
+fn is_document(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("typ") || e.eq_ignore_ascii_case("mycel"))
+}
+
 /// What opened `.mycel` file `path` carries; after a restart (a linked
 /// page's file, known but not opened this run) unpacked from the bytes Mycel
 /// last read or wrote there. `None` for a `.typ` file, or a `.mycel` one
@@ -340,6 +346,21 @@ impl Files {
             return Ok(None);
         };
         open(&path).map(Some)
+    }
+
+    /// Opens file `path` the system handed the app (the command line, the
+    /// file manager, a second launch): an absolute path to a `.typ` or
+    /// `.mycel` file, nothing else. It joins the recent list; the `path` of
+    /// what it returns is the canonical one the other calls take.
+    pub async fn open_path(path: String, sys: System) -> Result<Opened, String> {
+        locate_recent(&sys);
+        let file = PathBuf::from(&path);
+        if !file.is_absolute() || !is_document(&file) {
+            return Err(format!("{path} isn't a .typ or .mycel file"));
+        }
+        blocking(move || open(&file))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     /// Opens a file of the recent list.
@@ -1094,6 +1115,14 @@ mod tests {
     fn titles_become_file_names() {
         assert_eq!(title_stem("a/b: c.typ"), "a-b- c");
         assert_eq!(title_stem("  "), "Untitled");
+    }
+
+    #[test]
+    fn only_typ_and_mycel_files_count_as_documents() {
+        assert!(is_document(Path::new("/a/notes.TYP")));
+        assert!(is_document(Path::new("/a/notes.mycel")));
+        assert!(!is_document(Path::new("/etc/passwd")));
+        assert!(!is_document(Path::new("/a/report.docx")));
     }
 
     #[test]

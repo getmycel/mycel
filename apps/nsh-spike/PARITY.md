@@ -43,7 +43,7 @@ Store (`tauri/store.rs`, 10 commands):
 Files on disk (`tauri/files.rs`, 18 commands):
 - [x] Open with the system dialog — `file_open_dialog` — Ctrl+O picks a .typ or .mycel and shows it
 - [ ] Open for import (copy, not linked; .docx, .md, .zip) — `file_open_dialog(forImport)` — File > Import… makes a new page, the file stays untouched
-- [ ] Files opened from outside (command line, file manager, second launch, macOS Finder) — `file_take_opened`, `files-opened` event, `typ_arguments`, `open_from_outside` — `mycel file.typ` opens it (PORT.md: not done); spike has no single instance
+- [~] Files opened from outside (command line, file manager, second launch, macOS Finder) — `file_take_opened`, `files-opened` event, `typ_arguments`, `open_from_outside` — `mycel file.typ` opens it (`files.openPath` is native: an absolute `.typ`/`.mycel` path opens and becomes its linked page; the hand-over itself is lane P's; not tried by hand)
 - [x] Read files the document refers to, followed through `#include` — `file_read`, `file_opened_bytes` — a PNG and an included file show in the preview (`Files.load`)
 - [x] Save atomically, refuse when changed on disk unless forced — `file_save` — rename-over reload and Keep mine overwriting (PORT.md GTK checks)
 - [x] Save As, `.mycel` by default, `.typ` by extension — `file_save_as_dialog` — Save As with a new name writes the chosen format

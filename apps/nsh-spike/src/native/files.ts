@@ -64,7 +64,7 @@ export async function openRecent(path: string): Promise<Opened> {
 
 /** Opens file `path` the system handed the app (command line, file manager); it joins the recent list. */
 export function openPath(path: string): Promise<Opened> {
-  return notNative("files.openPath")
+  return Files.openPath(path)
 }
 
 /**

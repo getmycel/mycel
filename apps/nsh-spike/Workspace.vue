@@ -95,8 +95,9 @@ useFileCommands(doc)
 // Files the file manager or a second launch hands the app: Rust opens them, then they become linked pages.
 useOpenFromOutside(
   async (path) => {
-    await openPath(path)
-    await store.openFile(path)
+    // Rust keys the file by its canonical path, which may differ from the one handed over.
+    const opened = await openPath(path)
+    await store.openFile(opened.path)
   },
   (path, error) => notify(`Couldn't open ${nameOf(path)}: ${error instanceof Error ? error.message : String(error)}`, true),
 )
