@@ -31,9 +31,15 @@ export interface MenuCommandEntry {
   /** A checkable entry: checked or not. */
   checked?: boolean
   /** Its entries make it a submenu, which opens beside it. One level deep. */
-  submenu?: readonly (MenuCommandEntry | MenuSeparatorEntry)[]
+  submenu?: readonly (MenuCommandEntry | MenuSeparatorEntry | MenuHeadingEntry)[]
 }
 
-export type MenuEntry = MenuCommandEntry | MenuSeparatorEntry
+/** A label over a group of entries (Workspaces, On this device): not a command. */
+export interface MenuHeadingEntry {
+  heading: string
+}
+
+export type MenuEntry = MenuCommandEntry | MenuSeparatorEntry | MenuHeadingEntry
 
 export const isSeparator = (entry: MenuEntry): entry is MenuSeparatorEntry => "separator" in entry
+export const isHeading = (entry: MenuEntry): entry is MenuHeadingEntry => "heading" in entry
