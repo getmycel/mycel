@@ -29,3 +29,8 @@ target/
 /src/shell/fixture/MountProbe.tsx
 /src/shell/fixture/ShellFixture.tsx
 /src/ui/gallery/Gallery.tsx
+/src/source/SourceEditor.tsx
+/src/source/SourcePane.tsx
+/src/source/SourceSwitch.tsx
+/src/ui/CodeEditor.tsx
+/src/source/SourceField.tsx

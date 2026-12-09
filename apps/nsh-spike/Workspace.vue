@@ -14,6 +14,9 @@ import { useFileCommands } from "./src/files/fileCommands"
 import FileNotice from "./src/files/FileNotice.vue"
 import FileTitle from "./src/files/FileTitle.vue"
 import PageTree from "./src/pages/PageTree.vue"
+import SourcePane from "./src/source/SourcePane.vue"
+import { sourceModeOf } from "./src/source/sourceMode"
+import SourceSwitch from "./src/source/SourceSwitch.vue"
 import { PAGE_ENGINE, usePages } from "./src/pages/pages"
 import AppShell from "./src/shell/AppShell.vue"
 import { COMMANDS, run, shortcutOf } from "./src/shell/commands"
@@ -34,6 +37,9 @@ useFileCommands(doc)
 
 // A file opened (or reloaded) is what shows.
 watch(doc.generation, () => pages.close())
+
+/** The first pane's source mode (the second pane has no document yet). */
+const source = sourceModeOf("a")
 
 /** What the read-only notice says, `null` while the page takes edits. */
 const notice = computed(() => {
@@ -65,10 +71,16 @@ const notice = computed(() => {
       </template>
 
       <template #editorStrip="{ pane }">
+        <SourceSwitch :pane="pane" />
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editor="{ pane }">
-        <View v-if="pane.key === 'a'" class="flex-1">
+        <SourcePane
+          v-if="pane.key === 'a'"
+          :pane="pane"
+          :editable="page ? readOnly === null : true"
+          :name="page?.title ?? doc.title.value"
+        >
           <!-- A page: its editor writes to Yjs once checked. -->
           <View v-if="page" class="flex-1">
             <View v-if="notice" testID="read-only" class="border-b border-border bg-muted px-4 py-2">
@@ -79,6 +91,7 @@ const notice = computed(() => {
               :key="generation"
               :content="blocks"
               :editable="readOnly === null"
+              @session="source.attach"
               @ready="pages.ready"
               @change="pages.edit"
             />
@@ -89,10 +102,11 @@ const notice = computed(() => {
               v-for="generation in [doc.generation.value]"
               :key="generation"
               :content="Typst.toBlocks(doc.source.value)"
+              @session="source.attach"
               @change="(blocks) => (doc.source.value = Typst.toTypst(blocks))"
             />
           </View>
-        </View>
+        </SourcePane>
         <EmptyState
           v-else
           testID="pane-empty"
@@ -107,8 +121,19 @@ const notice = computed(() => {
       </template>
       <template #preview="{ pane }">
         <View v-if="pane.key === 'a'" class="flex-1">
-          <Preview v-if="page" :source="pages.source.value" :engine="PAGE_ENGINE" />
-          <Preview v-else :source="doc.source.value" :engine="ENGINE" />
+          <!-- In source mode the preview compiles the typed text, and its problems are underlined there. -->
+          <Preview
+            v-if="page"
+            :source="source.previewSource(pages.source.value)"
+            :engine="PAGE_ENGINE"
+            @compiled="(r) => source.showCompiled(r.source, r.problems)"
+          />
+          <Preview
+            v-else
+            :source="source.previewSource(doc.source.value)"
+            :engine="ENGINE"
+            @compiled="(r) => source.showCompiled(r.source, r.problems)"
+          />
         </View>
       </template>
     </AppShell>

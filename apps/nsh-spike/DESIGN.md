@@ -78,7 +78,8 @@ colours or radii.
 | `IconButton` | `Button` | ghost; its label is its tooltip and accessible name |
 | `Chip` | `View` | neutral, accent, warn, danger |
 | `Strip` | `View` | a pane side's 32pt bar: default slot at the start, `end` slot |
-| `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model` |
+| `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model`; `disabled` dims it |
+| `CodeEditor` | `Editor` | `variant` page (line numbers, active line) or field (grows to `maxRows`); the app's highlighting as `decorations`, the built-in grammar off; hands out its `EditorRef` on `ready` |
 | `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
 | `ContextMenu` | `ContextMenu` | `popupMenu()` (`menu.ts`) for the platform's own menu |
 | `Dialog` | `Dialog` | `v-model:open`, default and `footer` slots |
@@ -125,3 +126,14 @@ Commands (`src/shell/commands.ts`): ids, labels and shortcuts from main's `comma
 A registered command gets its shortcut and its place in the application menu; an unregistered one
 is left out. `run(id)` runs one from a button or the palette; `PALETTE` and `paletteCommands` are
 the palette's.
+
+## Source mode: motion inventory
+
+`src/source/`: the Blocks | Typst switch, the page's source editor and the atoms' source fields.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Blocks / Typst chosen (switch, `mod+alt+s`, View menu) | the switch's selection slides (`Segmented`, `SLIDE`, `base`); the editors swap at once, since the source editor takes the keyboard and a fade would hold back typing | instant | tested (switch, shortcut); motion not watched |
+| Highlighting arrives, errors are underlined | instant: they follow the text as it is typed, a fade would flicker at every pause | — | tested (decorations, diagnostics as data) |
+| A source notice appears (text kept open, edits lost on a switch) | instant, as the file notices | — | tested (notice text) |
+| An atom's source field opens or closes (select, Escape, Ctrl+Enter) | instant swap of the chip and the field, the selection border's colour as before | — | not tested headless (node views) |

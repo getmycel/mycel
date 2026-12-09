@@ -10,6 +10,8 @@ import { Typst, type Problem } from "mycel-native"
 import { computed, ref, watch } from "vue"
 
 const props = defineProps<{ source: string; engine: number }>()
+/** Each compile's `source` and its problems (source mode underlines them; `src/source/`). */
+const emit = defineEmits<{ compiled: [result: { source: string; problems: Problem[] }] }>()
 
 const pages = ref<string[]>([])
 /** The pages shown before `pages`: each stays until its replacement has loaded. */
@@ -34,6 +36,7 @@ async function compile(source: string) {
   }
   problems.value = out.problems
   blocked.value = out.blocked
+  emit("compiled", { source, problems: out.problems })
 }
 
 watch(
