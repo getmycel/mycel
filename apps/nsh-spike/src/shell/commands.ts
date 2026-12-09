@@ -1,0 +1,348 @@
+// The app's commands in one place: their ids, labels and shortcuts (the web
+// app's `commands.ts` and the Tauri app's `menu.rs`, so a command has one id
+// everywhere), what each one does in this window (registered by the feature
+// that owns it), and the two ways in that the registry draws from that: the
+// keyboard shortcuts (`keymap`) and the application menu (`nsh/desktop`).
+//
+//   useCommand("save", () => doc.save(), () => doc.dirty.value)
+//
+// A command nobody registered is left out of the menu and its key does
+// nothing; one registered but not enabled is shown dimmed. `startCommands()`
+// runs once, in the shell.
+//
+// Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
+import { cleanup, effect, keymap, platform } from "nsh"
+import { Menu, isAvailable as desktop, type MenuItem as DesktopMenuItem } from "nsh/desktop"
+import { computed, onUnmounted, shallowRef } from "nsh-vue"
+import { desktopMenuItems } from "../ui/menu"
+import type { MenuEntry } from "../ui/types"
+
+export interface CommandSpec {
+  /** What the command palette and tooltips call it (sentence case). */
+  label: string
+  /** What the application menu calls it (title case, as the Tauri app's `menu.rs`); `label` without one. */
+  menuLabel?: string
+  /** Its keyboard shortcut as `keymap` writes it (`"mod+alt+b"`). */
+  keys?: string
+}
+
+export const COMMANDS = {
+  "new-page": { label: "New page", menuLabel: "New Page", keys: "mod+n" },
+  "new-folder": { label: "New folder", menuLabel: "New Folder" },
+  "new-from-template": { label: "New from template…", menuLabel: "New from Template…" },
+  open: { label: "Open…", keys: "mod+o" },
+  "open-recent": { label: "Open recent", menuLabel: "Open Recent" },
+  import: { label: "Import…" },
+  "view-edit": { label: "Editor only", menuLabel: "Editor Only" },
+  "view-split": { label: "Editor and preview", menuLabel: "Editor and Preview" },
+  "view-preview": { label: "Preview only", menuLabel: "Preview Only" },
+  "toggle-source": { label: "Edit as Typst source or as blocks", menuLabel: "Edit as Typst Source", keys: "mod+alt+s" },
+  "show-caret": { label: "Show the caret in the preview", menuLabel: "Show Caret in Preview", keys: "mod+alt+p" },
+  "toggle-sidebar": { label: "Show or hide the sidebar", menuLabel: "Toggle Sidebar", keys: "mod+alt+b" },
+  "toggle-split": { label: "Two pages side by side", menuLabel: "Two Pages Side by Side", keys: "mod+\\" },
+  "open-to-side": { label: "Open this page to the side", menuLabel: "Open to the Side" },
+  "command-palette": { label: "Find a command or page…", menuLabel: "Find a Command or Page…", keys: "mod+p" },
+  "template-options": { label: "Template options…", menuLabel: "Template Options…" },
+  files: { label: "Files…" },
+  "export-pdf": { label: "Export PDF" },
+  "export-html": { label: "Export HTML" },
+  export: { label: "Export…" },
+  "export-mycel": { label: "Export .mycel" },
+  "close-file": { label: "Close file", menuLabel: "Close File" },
+  "show-in-folder": { label: "Show in folder", menuLabel: "Show in Folder" },
+  "copy-into-workspace": { label: "Copy into workspace", menuLabel: "Copy into Workspace" },
+  "export-typst": { label: "Export .typ" },
+  "export-to-folder": { label: "Export to folder…", menuLabel: "Export to Folder…" },
+  save: { label: "Save to file", menuLabel: "Save", keys: "mod+s" },
+  "save-as": { label: "Save as…", menuLabel: "Save As…", keys: "mod+shift+s" },
+  star: { label: "Star", menuLabel: "Star or Unstar" },
+  delete: { label: "Delete page…", menuLabel: "Delete Page…" },
+  library: { label: "Library…" },
+  fonts: { label: "Fonts…" },
+  plugins: { label: "Plugins…" },
+  shortcuts: { label: "Keyboard shortcuts", menuLabel: "Keyboard Shortcuts", keys: "mod+/" },
+  settings: { label: "Settings…", keys: "mod+," },
+  about: { label: "About Mycel" },
+  "check-updates": { label: "Check for updates…", menuLabel: "Check for Updates…" },
+  "show-menu-bar": { label: "Show menu bar", menuLabel: "Show Menu Bar", keys: "mod+m" },
+  // The menu's side of the same toggle (`menu.rs`): the palette shows the menu bar again.
+  "hide-menu-bar": { label: "Hide menu bar", menuLabel: "Hide Menu Bar", keys: "mod+m" },
+} as const satisfies Record<string, CommandSpec>
+
+export type CommandId = keyof typeof COMMANDS
+
+/** The command palette's commands, in the web app's order (`PALETTE` there). */
+export const PALETTE: readonly CommandId[] = [
+  "view-edit",
+  "view-split",
+  "view-preview",
+  "toggle-source",
+  "show-caret",
+  "toggle-sidebar",
+  "toggle-split",
+  "open-to-side",
+  "new-page",
+  "new-folder",
+  "new-from-template",
+  "template-options",
+  "files",
+  "export-pdf",
+  "export-html",
+  "export-typst",
+  "export-mycel",
+  "export",
+  "export-to-folder",
+  "save",
+  "save-as",
+  "star",
+  "show-in-folder",
+  "copy-into-workspace",
+  "close-file",
+  "library",
+  "fonts",
+  "plugins",
+  "settings",
+  "shortcuts",
+  "show-menu-bar",
+  "check-updates",
+  "about",
+  "delete",
+]
+
+/** What a feature registered for a command. */
+interface Registration {
+  run: () => unknown
+  /** Whether it can act now (read in effects: a signal-backed getter stays current). */
+  enabled?: () => boolean
+  /** For a toggle or a choice (the view modes): whether it is on. */
+  checked?: () => boolean
+}
+
+/** A submenu whose items a feature gives (Open Recent's files). */
+interface SubmenuRegistration {
+  items: () => readonly MenuEntry[]
+  select: (id: string) => void
+}
+
+const registered = shallowRef<ReadonlyMap<CommandId, Registration>>(new Map())
+const submenus = shallowRef<ReadonlyMap<CommandId, SubmenuRegistration>>(new Map())
+
+function withEntry<K, V>(map: ReadonlyMap<K, V>, key: K, value: V | undefined): ReadonlyMap<K, V> {
+  const next = new Map(map)
+  if (value === undefined) next.delete(key)
+  else next.set(key, value)
+  return next
+}
+
+/**
+ * Makes `id` run `handler` from its shortcut, the application menu and the
+ * palette; `enabled` says whether it can act now, `checked` whether a toggle
+ * is on. A later registration of the same id replaces it. Returns the function
+ * that removes it (only while it is still the registration in place).
+ */
+export function register(
+  id: CommandId,
+  handler: () => unknown,
+  enabled?: () => boolean,
+  checked?: () => boolean,
+): () => void {
+  const entry: Registration = { run: handler, enabled, checked }
+  registered.value = withEntry(registered.value, id, entry)
+  return () => {
+    if (registered.value.get(id) === entry) registered.value = withEntry(registered.value, id, undefined)
+  }
+}
+
+/** `register` for as long as the calling component lives: call it in a component's setup. */
+export function useCommand(id: CommandId, handler: () => unknown, enabled?: () => boolean, checked?: () => boolean): void {
+  onUnmounted(register(id, handler, enabled, checked))
+}
+
+/**
+ * Gives command `id` a submenu in the application menu (Open Recent), its
+ * entries read again whenever what `items` reads changes; choosing one calls
+ * `select` with its id. Returns the function that removes it.
+ */
+export function registerSubmenu(id: CommandId, items: () => readonly MenuEntry[], select: (entryId: string) => void): () => void {
+  const entry: SubmenuRegistration = { items, select }
+  submenus.value = withEntry(submenus.value, id, entry)
+  return () => {
+    if (submenus.value.get(id) === entry) submenus.value = withEntry(submenus.value, id, undefined)
+  }
+}
+
+/** `registerSubmenu` for as long as the calling component lives. */
+export function useSubmenu(id: CommandId, items: () => readonly MenuEntry[], select: (entryId: string) => void): void {
+  onUnmounted(registerSubmenu(id, items, select))
+}
+
+/** Whether `id` is registered (reactive). */
+export const isRegistered = (id: CommandId): boolean => registered.value.has(id)
+
+/** Whether `id` is registered and can act now (reactive). */
+export function isEnabled(id: CommandId): boolean {
+  const entry = registered.value.get(id)
+  return entry !== undefined && (entry.enabled?.() ?? true)
+}
+
+/** Whether toggle `id` is on (reactive); `undefined` for a command that isn't a toggle. */
+export function isChecked(id: CommandId): boolean | undefined {
+  return registered.value.get(id)?.checked?.()
+}
+
+/**
+ * Runs `id` when it is registered and enabled: `true` when it ran. A handler's
+ * failure is logged, never thrown at the menu or key that ran it: a feature
+ * reports its own failures to the user.
+ */
+export function run(id: CommandId): boolean {
+  if (!isEnabled(id)) return false
+  const entry = registered.value.get(id)
+  try {
+    const result = entry?.run()
+    if (result instanceof Promise) result.catch((error: unknown) => console.error(`command ${id} failed:`, error))
+  } catch (error) {
+    console.error(`command ${id} failed:`, error)
+  }
+  return true
+}
+
+/** The command's shortcut as the platform writes it (`⌘⌥B`, `Ctrl+Alt+B`), or "". */
+export function shortcutLabel(id: CommandId): string {
+  const keys: string | undefined = (COMMANDS[id] as CommandSpec).keys
+  return keys ? keymap.label(keys) : ""
+}
+
+/** The command's keystroke (`"mod+alt+b"`), for a tooltip or a `ui` control's `shortcut`. */
+export const shortcutOf = (id: CommandId): string | undefined => (COMMANDS[id] as CommandSpec).keys
+
+/** The palette's commands that are registered, with their state (reactive). */
+export const paletteCommands = computed(() =>
+  PALETTE.filter((id) => registered.value.has(id)).map((id) => ({
+    id,
+    label: COMMANDS[id].label,
+    keys: shortcutLabel(id),
+    enabled: isEnabled(id),
+  })),
+)
+
+const separator = { type: "separator" } as const
+
+/** The menu's item for `id`: left out while nobody registered it. */
+function menuItem(id: CommandId): DesktopMenuItem | null {
+  const spec: CommandSpec = COMMANDS[id]
+  const label = spec.menuLabel ?? spec.label
+  const submenu = submenus.value.get(id)
+  if (submenu) {
+    return { label, submenu: desktopMenuItems(submenu.items(), submenu.select) }
+  }
+  if (!registered.value.has(id)) return null
+  return {
+    label,
+    shortcut: spec.keys,
+    disabled: !isEnabled(id),
+    checked: isChecked(id),
+    onSelect: () => void run(id),
+  }
+}
+
+/** Groups of items with one separator between non-empty groups. */
+function grouped(groups: readonly (readonly (DesktopMenuItem | null)[])[]): DesktopMenuItem[] {
+  const out: DesktopMenuItem[] = []
+  for (const group of groups) {
+    const items = group.filter((item): item is DesktopMenuItem => item !== null)
+    if (!items.length) continue
+    if (out.length) out.push(separator)
+    out.push(...items)
+  }
+  return out
+}
+
+const ids = (...list: CommandId[]) => list.map(menuItem)
+
+/**
+ * The application menu, laid out as the Tauri app's (`menu.rs`): File, Edit,
+ * View, Page, Help, and on macOS the app menu first. Read in an effect, so it
+ * follows registrations, enabled states, checks and submenus.
+ */
+export function applicationMenu(): DesktopMenuItem[] {
+  const mac = platform.os === "macos"
+  const top = (label: string, items: DesktopMenuItem[]): DesktopMenuItem | null =>
+    items.length ? { label, submenu: items } : null
+  const menus: (DesktopMenuItem | null)[] = [
+    mac
+      ? top(
+          "Mycel",
+          grouped([
+            [{ role: "about", label: "About Mycel" }],
+            ids("settings"),
+            [{ role: "hide" }, { role: "hideOthers" }, { role: "showAll" }],
+            [{ role: "quit" }],
+          ]),
+        )
+      : null,
+    top(
+      "File",
+      grouped([
+        ids("new-page", "new-folder", "new-from-template"),
+        ids("open", "open-recent", "import"),
+        ids("library"),
+        ids("save", "save-as", "export"),
+        ids("close-file"),
+        mac ? [{ role: "close" }] : [{ role: "close", label: "Close Window" }, { role: "quit", label: "Quit" }],
+      ]),
+    ),
+    top(
+      "Edit",
+      grouped([
+        [{ role: "undo" }, { role: "redo" }],
+        [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+        mac ? [] : ids("settings"),
+      ]),
+    ),
+    top(
+      "View",
+      grouped([
+        ids("view-edit", "view-split", "view-preview"),
+        ids("toggle-sidebar", "toggle-source", "show-caret"),
+        ids("toggle-split"),
+        ids("command-palette"),
+        mac ? [] : ids("hide-menu-bar"),
+      ]),
+    ),
+    top("Page", grouped([ids("template-options", "files", "open-to-side", "star"), ids("delete")])),
+    top("Help", grouped([ids("shortcuts"), ids("check-updates"), mac ? [] : ids("about")])),
+  ]
+  return menus.filter((menu): menu is DesktopMenuItem => menu !== null)
+}
+
+/**
+ * Binds every registered command's shortcut and sets the application menu,
+ * both following the registry, for as long as the calling component lives.
+ * Call once, in the shell.
+ */
+export function startCommands(): void {
+  // One binding per registered command with a key: it runs the command, or
+  // does nothing while it is disabled. The binding comes before the menu's
+  // item of the same shortcut, so each key has one owner.
+  effect(() => {
+    const removers: (() => void)[] = []
+    for (const id of registered.value.keys()) {
+      const keys: string | undefined = (COMMANDS[id] as CommandSpec).keys
+      if (!keys) continue
+      try {
+        removers.push(keymap.bind(keys, () => void run(id)))
+      } catch (error) {
+        // A keystroke the platform keeps for itself (⌘M on macOS): the menu still has the command.
+        console.warn(`no shortcut ${keys} for ${id}:`, error)
+      }
+    }
+    cleanup(() => {
+      for (const remove of removers) remove()
+    })
+  })
+  if (desktop) {
+    effect(() => Menu.setApplicationMenu(applicationMenu()))
+    cleanup(() => Menu.setApplicationMenu(null))
+  }
+}

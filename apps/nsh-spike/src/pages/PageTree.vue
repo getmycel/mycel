@@ -57,8 +57,7 @@ function press(row: Row) {
 </script>
 
 <template>
-  <View class="w-60 border-r border-sidebar-border bg-sidebar">
-    <Text class="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase text-muted-foreground">Pages</Text>
+  <View class="flex-1">
     <Text v-if="error" class="px-4 py-2 text-xs text-destructive">{{ error }}</Text>
     <Text v-else-if="!rows.length" class="px-4 py-2 text-sm text-muted-foreground">No pages yet.</Text>
     <View class="gap-px px-2">

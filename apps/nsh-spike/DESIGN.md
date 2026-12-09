@@ -1,0 +1,127 @@
+# Design: Mycel on NSH
+
+The design standards of the NSH port: the targets, the theme tokens, the size and type scale,
+the motion tokens, the `ui` layer and the shell's motion inventory. It follows NSH's Design
+Guides and keeps the look of the desktop app on `main` (`apps/web`). Features are built from
+`src/ui/` and `src/shell/` only, never from `nsh/base` controls styled in place.
+
+## Targets
+
+- **Desktop first:** Linux, Windows, macOS. Pointer and keyboard, compact controls, the application
+  menu in the system's bar on macOS and drawn in the header (`AppMenuBar`) elsewhere.
+- **Mobile later.** The shell doesn't hide anything by breakpoint, so the headless tests (phone
+  width by default) still see the whole window. Mobile's 44pt targets, sheets and back navigation
+  come with their own lane.
+
+## Theme tokens
+
+Colours come only from tokens. The six theme files at the repository root (`themes/*/*.json`,
+the web app's) are mapped onto NSH's token names in one place, `src/shell/themes.ts`
+(`nshColors`). `theme.json` is the build-time theme (Mycel Light and Mycel Dark), generated from
+the same mapping; a test keeps the two equal.
+
+| NSH token | From the theme file | Used for |
+| --- | --- | --- |
+| `background` / `foreground` | `bg` / `text` | the window, body text |
+| `card`, `popover`, `secondary` (+ `-foreground`) | `surface` / `text` | strips, buttons, menus, dialogs |
+| `muted` | `text` 6% over `bg` | notices, the preview's backdrop, a switch's track |
+| `muted-foreground` | `muted` | secondary text, idle icons |
+| `accent` (+ `-foreground`) | `accent` 12% over `surface` | menu rows under the pointer or the keyboard |
+| `primary` / `primary-foreground` | `accent` / `on-accent` | the default commit, the focused pane's mark, a switch that is on |
+| `destructive` / `destructive-foreground` | `danger` / `on-accent` | danger buttons, errors |
+| `border`, `input` | `border` | hairlines, fields |
+| `ring` | `accent` | the keyboard's focus ring, resize handles under the pointer |
+| `sidebar`, `sidebar-*` | `bg`, `accent` 16% over `surface`, ... | the sidebar |
+| `warn`, `disk`, `code`, `syntax-*` | the same names | read-only and disk notices, code, highlighting |
+
+Every role is emitted for every theme, because `setTheme` drops roles a theme leaves out.
+
+**Applying a theme** (`src/shell/theme.ts`): one theme (`setTheme(t, t)` with its own scheme) or
+*Match system* (a light and a dark pick: `setTheme(light, dark)` and `setColorScheme("system")`).
+The choice is stored under the web app's key and format, `mycel:theme`. API: `startTheme()`
+(once, in `App.tsx`), `themeChoice`, `currentTheme`, `chooseTheme(partial)`, `THEMES`.
+
+## Radius, size and type
+
+- **Radius:** `--radius-sm` 4pt (small controls, menu rows, tooltips), `--radius` 6pt (controls),
+  `--radius-lg` 8pt (popups, dialogs, framed areas). Pills (`rounded-full`) only for chips and switches.
+- **Size scale:** `sm` 24pt (in 32pt strips), `md` 32pt (bars, dialogs, forms). Icon buttons are
+  squares of the same heights. The header is 44pt; strips are 32pt.
+- **Type:** `text-sm` (14) for labels and body, `text-xs` (12) for small controls, chips, help and
+  shortcuts, `text-base` semibold for dialog titles. The document's title is semibold so it doesn't
+  read as one of the menus beside it.
+- **Icons:** one SVG family (`src/ui/icons.ts`, a 1.7 stroke on a 24 grid; dot glyphs at 3), tinted with a token through
+  `Icon`; never text glyphs.
+
+## Motion tokens
+
+Defined in `src/ui/motion.ts`; nothing else writes a duration.
+
+| Token | Duration | Easing | For |
+| --- | --- | --- | --- |
+| `instant` | 120ms | ease-out | hover washes, colour changes, tooltips |
+| `fast` | 180ms | `cubic-bezier(0.22,1,0.36,1)` (settle) | presses (scale 0.97, icon buttons 0.95), a switch's thumb |
+| `base` | 240ms | ease-in-out | a selection sliding, panels moving (`LayoutAnimation`), popups leaving (ease-in) |
+| `slow` | 360ms | ease-out | popups growing out of their trigger (from 0.97, 4pt toward it) |
+
+Reduced motion: each class string carries its `motion-reduce:` reset; `glideNextLayout()` does
+nothing; `Dialog` switches its fade to `none`.
+
+## The `ui` layer
+
+Each control wraps its `nsh/base` counterpart and takes variants, sizes, states and slots, never
+colours or radii.
+
+| Control | Wraps | Notes |
+| --- | --- | --- |
+| `Button` | `Button` | `variant` primary (the default commit only), secondary, outline, ghost, danger; `size`; `icon`; `tooltip` + `shortcut` |
+| `IconButton` | `Button` | ghost; its label is its tooltip and accessible name |
+| `Chip` | `View` | neutral, accent, warn, danger |
+| `Strip` | `View` | a pane side's 32pt bar: default slot at the start, `end` slot |
+| `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model` |
+| `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
+| `ContextMenu` | `ContextMenu` | `popupMenu()` (`menu.ts`) for the platform's own menu |
+| `Dialog` | `Dialog` | `v-model:open`, default and `footer` slots |
+| `TextField` | `Input` | label, help or error under it; `disabled` makes it read-only (`Input` has no disabled state) |
+| `Switch` | `Switch` | track and thumb styled through `trackClass` / `thumbClass` |
+| `Tooltip` | `Tooltip` | for an element's `tooltip` slot |
+| `EmptyState` | `View` | icon, title, description, `actions` slot |
+| `AppMenuBar` | `MenuBar` | the application menu drawn in the header (not on macOS) |
+
+`src/ui/gallery/` shows them all; `gallery.test.tsx` presses each.
+
+## Shell: motion inventory
+
+Every state change of the window frame, its tool and tokens. "Tested" means a headless test drives
+the change and checks the result; the motion itself was not watched (see the last column).
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Sidebar hides or shows (header, `mod+alt+b`, View menu) | `LayoutAnimation` via `glideNextLayout()`, `base`, easeInEaseOut | instant | tested; motion not watched |
+| Second pane opens or closes (header, `mod+\`, View menu) | `LayoutAnimation`, `base` | instant | tested; motion not watched |
+| View mode (Editor / Both / Preview) | `LayoutAnimation`, `base`, for the sides; the segmented selection slides (`SLIDE`, `base`, ease-in-out) | instant | tested; motion not watched |
+| Dragging a resize handle | none: the panels follow the pointer. The handle washes to `ring` and thickens (`instant`) | no wash | not tested (drag) |
+| The focused pane changes (a touch in it) | its top mark's colour washes (`instant`) | instant | tested |
+| Header buttons | wash `instant`; press scale 0.95 (icon) or 0.97 at `fast` on the settle curve | no scale | screenshots |
+| Menu bar menus, action menus, context menus | grow from the trigger (`slow`, ease-out, from 0.97 and 4pt), leave at `base` ease-in | instant | tested (open, choose); screenshots |
+| Tooltips | fade `instant` | instant | not tested |
+| Dialog | `fade` | `none` | tested (open, close) |
+| Switch | thumb slides at `fast`, track colour at `fast` | instant | tested; screenshots |
+| A file notice or the read-only notice appears | instant: neither is something the user just did | — | tested (existing) |
+| Theme changes (Settings, the system's appearance) | instant swap of every token, as the system's own switch | — | tested |
+
+## Lanes: where features plug in
+
+`src/shell/AppShell.vue` is the frame. Slots: `title`, `status`, `actions` (header), `notices`
+(under it), `sidebar`; and per pane, as props taking `{ pane }` (`PaneContext`: `key` "a" or
+"b", `index`, `mode`, `focused`, `split`, all live): `editorStrip`, `editorStripEnd`, `editor`,
+`rail`, `previewStrip`, `previewStripEnd`, `preview`; and `blank(pane)`, true for a pane with nothing to show
+(drawn as one area, its `editor` slot alone). A pane's slot runs once for the pane's life:
+read `pane.mode` and `pane.focused` in bindings, never copy them.
+
+Commands (`src/shell/commands.ts`): ids, labels and shortcuts from main's `commands.ts` and
+`menu.rs`. A lane calls `useCommand(id, handler, enabled?, checked?)` in its component (or
+`register(...)`, which returns its remover) and `useSubmenu(id, items, select)` for a submenu.
+A registered command gets its shortcut and its place in the application menu; an unregistered one
+is left out. `run(id)` runs one from a button or the palette; `PALETTE` and `paletteCommands` are
+the palette's.

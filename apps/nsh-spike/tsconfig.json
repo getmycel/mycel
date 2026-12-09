@@ -1,5 +1,8 @@
 {
   "extends": "./.nsh/tsconfig.json",
+  "compilerOptions": {
+    "resolveJsonModule": true
+  },
   "include": ["**/*.ts", "**/*.tsx", "**/*.vue", ".nsh-vue/volar.d.ts"],
   "exclude": ["ext/mycel-native/parity"],
   "vueCompilerOptions": {
