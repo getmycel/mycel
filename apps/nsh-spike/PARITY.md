@@ -151,7 +151,7 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [ ] Function block with a body: header with name and arguments, editable body, form for name and arguments — `editor/function-view.ts` — deferred (waiting on nsh content node views); smoke: "function block editing works"
 - [x] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — `spike/src/editor/schema.test.ts` round-trips a table with colspan/rowspan
 - [x] Marks that round-trip: bold, italic, underline, strike, code, link — StarterKit marks — schema test
-- [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — spike: looks by attribute (`styleMarks.ts: markStyles`, the RichEditor's `styles.marks`: `color[color=purple]`), unit-tested; not yet seen on screen
+- [x] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — spike: looks by attribute (`styleMarks.ts: markStyles`, the RichEditor's `styles.marks`: `color[color=purple]`), unit-tested; tested (`editor.test.tsx`: colours, `rgb("#..")` and highlight read back from the drawn spans)
 - [x] Block attributes `id`, `tight`, `label`; document `template` attribute — `editor/schema.ts: BlockAttributes`, `doc-attrs.ts` — schema test fails without them
 - [ ] Template and default-template options kept in a Yjs map (`DocAttrsSync`) — `editor/doc-attrs.ts` — template header survives reload
 - [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
@@ -187,7 +187,7 @@ Block menu, reference menu, page links:
 
 Bubbles and menus:
 - [x] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
-- [~] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection — spike: built, untested
+- [x] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection — spike: tested (`editor.test.tsx`)
 - [x] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
 - [~] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts — spike: right-click and the block handle; no Cut/Copy/Paste, no Shift+F10 or Menu key
 - [x] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked

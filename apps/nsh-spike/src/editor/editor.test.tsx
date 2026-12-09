@@ -171,3 +171,28 @@ test("Enter edits a selected atom, Ctrl+Enter finishes, Escape cancels, Backspac
   await app.keyboard.press("backspace")
   await app.waitUntil(() => !source(app).includes("$") && source(app).includes("after"))
 })
+
+test("colour, highlight and the other call marks show in the editor", async () => {
+  const app = await atEnd()
+  for (const piece of ["\nA #text(purple)[violet]", " B #text(rgb(\"#1e88e5\"))[sky]", " C #highlight[lit]", " D #smallcaps[caps]", " x"]) {
+    await app.type("id:editor", piece)
+  }
+  await app.waitUntil(() => source(app).includes("#smallcaps[caps]"))
+  expect(app.spanStyle("id:editor >> text:violet").color.toLowerCase()).toContain("b10dc9")
+  expect(app.spanStyle("id:editor >> text:sky").color.toLowerCase()).toContain("1e88e5")
+  expect((app.spanStyle("id:editor >> text:lit").backgroundColor ?? "").toLowerCase()).toContain("fffd11")
+})
+
+test("the format bubble's colour menu colours the selection, None takes it off", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\nword")
+  await app.keyboard.press("shift+home")
+  await app.waitFor("id:format:color")
+  await app.press("id:format:color")
+  await app.press("purple")
+  await app.waitUntil(() => source(app).includes("#text(purple)[word]"))
+  expect(app.spanStyle("id:editor >> text:word").color.toLowerCase()).toContain("b10dc9")
+  await app.press("id:format:color")
+  await app.press("None")
+  await app.waitUntil(() => /\n\nword\n$/.test(source(app)))
+})
