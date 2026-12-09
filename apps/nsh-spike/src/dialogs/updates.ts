@@ -7,10 +7,11 @@
 // header) and `UpdateDialog.vue` (the manual check's answer) show it.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
-import { cleanup } from "nsh"
+import { cleanup, openUrl } from "nsh"
 import { shallowRef } from "nsh-vue"
 import { appVersion, checkUpdate, downloadUpdate, installUpdate, type AvailableUpdate } from "../native/app"
 import { hideDialog, showDialog } from "./dialogs"
+import { notify } from "./toasts"
 import { confirmUnsaved } from "./unsaved"
 
 /** Where the update is: found, being downloaded, being installed. */
@@ -70,7 +71,19 @@ export async function checkForUpdates(manual: boolean): Promise<void> {
 /** Downloads the found update, then (after the unsaved-changes question) installs it and restarts. */
 export async function installFoundUpdate(): Promise<void> {
   if (phase.value !== "available") return
+  const update = available.value
+  // Installed from a package manager or under a folder only the system writes: the release page is where it comes from.
+  if (update && !update.canInstall) {
+    hideDialog("update")
+    try {
+      await openUrl(update.url)
+    } catch (error) {
+      notify(`Couldn't open ${update.url}: ${message(error)}`, true)
+    }
+    return
+  }
   try {
+    outcome.value = null
     phase.value = "downloading"
     progress.value = { received: 0, total: null }
     await downloadUpdate((received, total) => (progress.value = { received, total }))
