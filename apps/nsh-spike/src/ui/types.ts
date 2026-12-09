@@ -37,3 +37,39 @@ export interface MenuCommandEntry {
 export type MenuEntry = MenuCommandEntry | MenuSeparatorEntry
 
 export const isSeparator = (entry: MenuEntry): entry is MenuSeparatorEntry => "separator" in entry
+
+/** One option of a `Select`. */
+export interface SelectOption {
+  value: string
+  title: string
+  disabled?: boolean
+}
+
+/** One tab of `Tabs`. */
+export interface TabOption {
+  value: string
+  label: string
+}
+
+/** One row of a `CommandMenu`: a command or a page. */
+export interface CommandMenuItem {
+  id: string
+  label: string
+  /** A section header over adjacent items of one group ("Pages"). */
+  group?: string
+  /** Muted text after the label (a page's folders). */
+  detail?: string
+  /** The command's keystroke as `keymap` writes it (`"mod+s"`); the row shows it as the platform does. */
+  shortcut?: string
+  disabled?: boolean
+}
+
+/** One option of a `RadioList`. */
+export interface RadioOption {
+  value: string
+  label: string
+  /** An explanation under the label. */
+  detail?: string
+  /** Colours to show as a strip instead of the radio mark (a theme's): data, drawn as given. */
+  swatch?: readonly string[]
+}
