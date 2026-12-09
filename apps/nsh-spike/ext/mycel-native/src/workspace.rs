@@ -27,19 +27,29 @@ use crate::links;
 use crate::store::{self, Store};
 use crate::ydoc;
 
-const INDEX: &str = "mycel-index";
+/// The name of the index document of the workspace whose storage names
+/// start with `prefix` (the store's `${prefix}mycel-index`).
+fn index_name(prefix: &str) -> String {
+    format!("{prefix}mycel-index")
+}
 
-fn page_doc_name(id: &str) -> String {
-    format!("mycel-page-{id}")
+/// The name of page `id`'s document in the workspace whose storage names
+/// start with `prefix` (the store's `${prefix}mycel-page-${id}`).
+fn page_doc_name(prefix: &str, id: &str) -> String {
+    format!("{prefix}mycel-page-{id}")
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The workspace's database and its index, opened on first use.
+/// The open workspace: the database, the workspace's registry entry and its
+/// index, opened on first use.
 pub(crate) struct Opened {
     store: Store,
+    /// The workspace's registry entry ([`crate::workspaces`]): its id and
+    /// what its storage names start with.
+    entry: crate::workspaces::WorkspaceEntry,
     index: Doc,
     /// The pages opened, by id: their documents and whether edits are
     /// written to them.
@@ -49,39 +59,102 @@ pub(crate) struct Opened {
     engines: HashMap<String, u32>,
 }
 
+impl Opened {
+    /// Opens workspace `entry` of `store`: its index, read now.
+    fn new(store: Store, entry: crate::workspaces::WorkspaceEntry) -> Result<Self, String> {
+        let index = store.load(&index_name(&entry.prefix))?;
+        Ok(Self {
+            store,
+            entry,
+            index,
+            pages: HashMap::new(),
+            engines: HashMap::new(),
+        })
+    }
+
+    /// The name of page `id`'s document in this workspace.
+    fn page_name(&self, id: &str) -> String {
+        page_doc_name(&self.entry.prefix, id)
+    }
+}
+
 /// The open workspace, shared with the calls working on it.
 pub(crate) type Handle = Arc<Mutex<Opened>>;
 
 static WORKSPACE: Mutex<Option<Handle>> = Mutex::new(None);
 
-/// The workspace, opened from this app's `mycel.sqlite`; a new one starts
+/// This app's database, `mycel.sqlite` in its data folder; a new one starts
 /// as a copy of the desktop app's (`store::desktop_database`).
+fn open_store(dir: &std::path::Path) -> Result<Store, String> {
+    Store::open(&dir.join("mycel.sqlite"), store::desktop_database(dir).as_deref())
+}
+
+/// The workspace, opened on first use: the one chosen last
+/// ([`crate::workspaces`]), or the first.
 fn workspace(sys: &System) -> Result<Handle, String> {
     let mut slot = lock(&WORKSPACE);
     if let Some(opened) = &*slot {
         return Ok(Arc::clone(opened));
     }
     let dir = sys.data_dir.as_ref().ok_or("this app has no data folder")?;
-    let store = Store::open(
-        &dir.join("mycel.sqlite"),
-        store::desktop_database(dir).as_deref(),
-    )?;
-    let index = store.load(INDEX)?;
+    crate::settle::keep_packages_in(dir);
+    let store = open_store(dir)?;
     // A linked page's file stays an opened file across restarts, so it can
     // be saved, checked and watched before it is opened again.
     for link in links::all(&store)? {
         crate::files::seed_known(&link.path, link.disk);
     }
+    let entry = crate::workspaces::chosen(&store, dir)?;
+    let opened = Opened::new(store, entry)?;
     // The library's fonts and granted hosts reach every engine.
-    crate::library::load(&store, &index)?;
-    let opened = Arc::new(Mutex::new(Opened {
-        store,
-        index,
-        pages: HashMap::new(),
-        engines: HashMap::new(),
-    }));
+    crate::library::load(&opened.store, &opened.index)?;
+    let opened = Arc::new(Mutex::new(opened));
     *slot = Some(Arc::clone(&opened));
     Ok(opened)
+}
+
+/// Closes the open workspace and opens workspace `entry` in its place; the
+/// index's listeners are told (the page list changed). Calls already
+/// running on the one closed finish there.
+pub(crate) fn reopen(data_dir: &std::path::Path, entry: crate::workspaces::WorkspaceEntry) -> Result<(), String> {
+    let opened = Opened::new(open_store(data_dir)?, entry)?;
+    crate::library::forget();
+    crate::library::load(&opened.store, &opened.index)?;
+    *lock(&WORKSPACE) = Some(Arc::new(Mutex::new(opened)));
+    lock(listeners()).retain(|listener| listener.send(()).is_ok());
+    Ok(())
+}
+
+/// Erases the stored data of the workspace whose storage names start with
+/// `prefix` (main's `Workspace.erase`): its pages, their file links and its
+/// index; then the assets only it used, but those being added. Returns how
+/// many assets went.
+pub(crate) fn erase(store: &Store, prefix: &str) -> Result<u32, String> {
+    let index = store.load(&index_name(prefix))?;
+    let pages: Vec<String> = {
+        let txn = index.transact();
+        txn.get_map("pages")
+            .map(|pages| {
+                pages
+                    .iter(&txn)
+                    .filter_map(|(_, meta)| meta_json(&meta))
+                    .map(|meta| info(&meta))
+                    .filter(|page| page.kind == "page")
+                    .map(|page| page.id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut its_assets = std::collections::HashSet::new();
+    asset_keys_of(&index, &mut its_assets);
+    for id in &pages {
+        let name = page_doc_name(prefix, id);
+        asset_keys_of(&store.load(&name)?, &mut its_assets);
+        store.remove(&name)?;
+        links::remove_link(store, id)?;
+    }
+    store.remove(&index_name(prefix))?;
+    sweep_assets(store, its_assets, being_added)
 }
 
 /// A page or folder of the workspace (the store's `PageMeta`).
@@ -370,7 +443,130 @@ fn touch(opened: &Opened, id: &str, title: Option<String>) -> Result<(), String>
         meta.insert("updatedAt".into(), Value::from(now));
         pages.insert(&mut txn, id, ydoc::json_to_any(&Value::Object(meta)));
     }
-    save_index(&opened.store, &opened.index, &before).map(drop)
+    save_index(opened, &before).map(drop)
+}
+
+/// What a link to a page starts with (the store's `PAGE_LINK_PREFIX`).
+const PAGE_LINK_PREFIX: &str = "mycel://page/";
+
+/// The pages ProseMirror JSON `blocks` links to (`mycel://page/<id>` link
+/// marks), sorted, each once: the store's `pageLinksIn`.
+fn page_links_in(blocks: &Value) -> Vec<String> {
+    fn walk(node: &Value, found: &mut std::collections::BTreeSet<String>) {
+        for mark in node["marks"].as_array().into_iter().flatten() {
+            let target = mark["attrs"]["href"]
+                .as_str()
+                .and_then(|href| href.strip_prefix(PAGE_LINK_PREFIX))
+                .and_then(|rest| rest.split(['?', '#']).next())
+                .filter(|id| !id.is_empty());
+            if mark["type"] == "link"
+                && let Some(id) = target
+            {
+                found.insert(id.to_owned());
+            }
+        }
+        for child in node["content"].as_array().into_iter().flatten() {
+            walk(child, found);
+        }
+    }
+    let mut found = std::collections::BTreeSet::new();
+    walk(blocks, &mut found);
+    found.into_iter().collect()
+}
+
+/// The pages page document `doc` links to ([`page_links_in`]).
+fn page_links_of(doc: &Doc) -> Vec<String> {
+    let txn = doc.transact();
+    txn.get_xml_fragment("default")
+        .map(|fragment| page_links_in(&ydoc::fragment_to_json(&fragment, &txn)))
+        .unwrap_or_default()
+}
+
+/// Notes in the index's `pageLinks` that page `id` links to `targets`,
+/// when that changed (the store's `recordLinks`); folders have no entry.
+fn record_links(opened: &Opened, id: &str, targets: Vec<String>) -> Result<(), String> {
+    let index = &opened.index;
+    let before = index.transact().snapshot();
+    {
+        let links = index.get_or_insert_map("pageLinks");
+        let pages = index.get_or_insert_map("pages");
+        let mut txn = index.transact_mut();
+        let is_page = pages
+            .get(&txn, id)
+            .as_ref()
+            .and_then(meta_json)
+            .is_some_and(|meta| info(&meta).kind == "page");
+        let known = links.get(&txn, id).and_then(|known| match known {
+            Out::Any(any) => serde_json::from_value::<Vec<String>>(ydoc::any_to_json(&any)).ok(),
+            _ => None,
+        });
+        if !is_page || known.as_ref() == Some(&targets) {
+            return Ok(());
+        }
+        links.insert(&mut txn, id, ydoc::json_to_any(&Value::from(targets)));
+    }
+    save_index(opened, &before).map(drop)
+}
+
+/// Every page's links, by page: pages with no entry yet (not opened since
+/// links were indexed) are read once to make one (the store's `indexLinks`).
+fn page_links(opened: &Opened) -> Result<HashMap<String, Vec<String>>, String> {
+    let index = &opened.index;
+    let (pages, mut known) = {
+        let txn = index.transact();
+        let pages: Vec<PageInfo> = txn
+            .get_map("pages")
+            .map(|pages| pages.iter(&txn).filter_map(|(_, meta)| meta_json(&meta)).map(|meta| info(&meta)).collect())
+            .unwrap_or_default();
+        let known: HashMap<String, Vec<String>> = txn
+            .get_map("pageLinks")
+            .map(|links| {
+                links
+                    .iter(&txn)
+                    .filter_map(|(id, targets)| match targets {
+                        Out::Any(any) => serde_json::from_value(ydoc::any_to_json(&any))
+                            .ok()
+                            .map(|targets| (id.to_owned(), targets)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        (pages, known)
+    };
+    let unindexed: Vec<&PageInfo> = pages
+        .iter()
+        .filter(|p| p.kind == "page" && !known.contains_key(&p.id))
+        .collect();
+    for page in unindexed {
+        let targets = page_links_of(&opened.store.load(&opened.page_name(&page.id))?);
+        record_links(opened, &page.id, targets.clone())?;
+        known.insert(page.id.clone(), targets);
+    }
+    let pages: HashMap<String, PageInfo> = pages.into_iter().map(|p| (p.id.clone(), p)).collect();
+    known.retain(|id, _| pages.get(id).is_some_and(|p| p.kind == "page"));
+    Ok(known)
+}
+
+/// The pages `id` links to (`from` true), or the pages that link to `id`
+/// (not `id` itself, by title), as last indexed.
+fn linked_pages(opened: &Opened, id: &str, from: bool) -> Result<Vec<PageInfo>, String> {
+    let links = page_links(opened)?;
+    let txn = opened.index.transact();
+    let Some(pages) = txn.get_map("pages") else {
+        return Ok(Vec::new());
+    };
+    let meta = |id: &str| pages.get(&txn, id).as_ref().and_then(meta_json).map(|meta| info(&meta));
+    if from {
+        return Ok(links.get(id).into_iter().flatten().filter_map(|target| meta(target)).collect());
+    }
+    let mut found: Vec<PageInfo> = links
+        .iter()
+        .filter(|(source, targets)| source.as_str() != id && targets.iter().any(|t| t == id))
+        .filter_map(|(source, _)| meta(source))
+        .collect();
+    found.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.id.cmp(&b.id)));
+    Ok(found)
 }
 
 /// Milliseconds since the epoch.
@@ -388,8 +584,8 @@ fn listeners() -> &'static Mutex<Vec<tokio::sync::mpsc::UnboundedSender<()>>> {
 
 /// Writes what the index changed since `before` and, when it did, tells the
 /// listeners.
-fn save_index(store: &Store, index: &Doc, before: &Snapshot) -> Result<bool, String> {
-    let changed = save(store, INDEX, index, before)?;
+fn save_index(opened: &Opened, before: &Snapshot) -> Result<bool, String> {
+    let changed = save(&opened.store, &index_name(&opened.entry.prefix), &opened.index, before)?;
     if changed {
         lock(listeners()).retain(|listener| listener.send(()).is_ok());
     }
@@ -397,7 +593,7 @@ fn save_index(store: &Store, index: &Doc, before: &Snapshot) -> Result<bool, Str
 }
 
 /// A new page id, as `crypto.randomUUID()` makes them (version 4).
-fn new_id() -> Result<String, String> {
+pub(crate) fn new_id() -> Result<String, String> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers: {e}"))?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -446,7 +642,7 @@ fn normalized(mut meta: JsonMap<String, Value>) -> JsonMap<String, Value> {
 /// The tree's operations on the index document: the store's `Workspace`
 /// `create`, `move`, `rename`, `setStarred` and `remove`, each one
 /// transaction of the index. Saving it is the caller's.
-mod tree {
+pub(crate) mod tree {
     use super::*;
 
     /// Every entry of the index, normalized, by id.
@@ -530,7 +726,7 @@ mod tree {
 
     /// Adds page `id` (or a folder) titled `title` at the end of `parent`'s
     /// children, made at `now`.
-    pub(super) fn create(
+    pub(crate) fn create(
         index: &Doc,
         id: &str,
         title: &str,
@@ -733,10 +929,11 @@ impl Pages {
         let workspace = workspace(&sys)?;
         let engine = crate::engine(engine_id);
         blocking(move || {
-            let (doc, blocks, source, files, title) = {
+            let (doc, blocks, source, files, title, link) = {
                 let opened = lock(&workspace);
-                let doc = opened.store.load(&page_doc_name(&id))?;
+                let doc = opened.store.load(&opened.page_name(&id))?;
                 let (blocks, source, files) = open_doc(&opened.store, &doc)?;
+                record_links(&opened, &id, page_links_of(&doc))?;
                 let txn = opened.index.transact();
                 let title = txn
                     .get_map("pages")
@@ -745,11 +942,20 @@ impl Pages {
                     .and_then(meta_json)
                     .map(|meta| info(&meta).title)
                     .unwrap_or_else(|| "Untitled".into());
-                (doc, blocks, source, files, title)
+                let link = links::link(&opened.store, &id)?;
+                (doc, blocks, source, files, title, link)
             };
+            // A page linked to a `.mycel` file compiles with the packages the
+            // file carries, offline; they aren't files of the page.
+            let carried = match &link {
+                Some(link) => crate::files::carried_packages(&link.path)?,
+                None => Vec::new(),
+            };
+            let shown: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
             // Not under the workspace's lock: the engine may be compiling,
             // and the UI thread's calls (`check`, `edit`) take that lock.
-            let files = crate::files::give(engine_id, &engine, &files)?;
+            crate::files::give(engine_id, &engine, &[files, carried].concat())?;
+            let files = shown;
             let mut opened = lock(&workspace);
             // An engine shows one page: the page it showed before lets go of it.
             opened.engines.retain(|_, shown| *shown != engine_id);
@@ -808,8 +1014,9 @@ impl Pages {
         let before = doc.transact().snapshot();
         let fragment = doc.get_or_insert_xml_fragment("default");
         ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json);
-        if save(&opened.store, &page_doc_name(&id), doc, &before)? {
+        if save(&opened.store, &opened.page_name(&id), doc, &before)? {
             touch(&opened, &id, auto_title(&json))?;
+            record_links(&opened, &id, page_links_in(&json))?;
         }
         typst_of(&page_node(doc)?)
     }
@@ -881,10 +1088,10 @@ impl Pages {
             let gone = tree::remove(&opened.index, &id)?;
             // The index first, as the store does: a document left behind by
             // a failure below is unseen, an index entry without one isn't.
-            save_index(&opened.store, &opened.index, &before)?;
+            save_index(&opened, &before)?;
             for page in &gone {
                 opened.pages.remove(page);
-                opened.store.remove(&page_doc_name(page))?;
+                opened.store.remove(&opened.page_name(page))?;
                 links::remove_link(&opened.store, page)?;
             }
             Ok(())
@@ -936,7 +1143,7 @@ impl Pages {
             let before = opened.index.transact().snapshot();
             tree::set_file(&opened.index, &id, Some(&path))?;
             links::set_link(&opened.store, &id, &links::Link { path, disk, saved })?;
-            save_index(&opened.store, &opened.index, &before).map(drop)
+            save_index(&opened, &before).map(drop)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -963,7 +1170,7 @@ impl Pages {
         let workspace = workspace(&sys)?;
         blocking(move || {
             let opened = lock(&workspace);
-            let Some(page_id) = links::page_for_path(&opened.store, &path)? else {
+            let Some(page_id) = linked_page(&opened, &path)? else {
                 return Ok(None);
             };
             let changed = links::link(&opened.store, &page_id)?
@@ -1001,6 +1208,37 @@ impl Pages {
         .map_err(|e| e.to_string())?
     }
 
+    /// Replaces linked page `id`'s content with its file's as it is on disk
+    /// now, dropping the page's unsaved edits ("load theirs" when the file
+    /// changed under them); the page is linked to the file as it is now.
+    /// Open the page again afterwards: the editor's copy is stale, and edits
+    /// aren't written until the page is checked again.
+    pub async fn reload_linked(id: String, sys: System) -> Result<(), String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let path = {
+                let opened = lock(&workspace);
+                links::link(&opened.store, &id)?
+                    .ok_or_else(|| format!("page {id} isn't linked to a file"))?
+                    .path
+            };
+            // Read and parsed before the workspace's lock: the UI's thread
+            // takes it to edit.
+            crate::files::reread(&path)?;
+            let contents = crate::files::contents(&path)?;
+            let disk = crate::files::known(&path)?;
+            let filling = Filling::of(&contents);
+            let mut opened = lock(&workspace);
+            refill(&opened, &id, &path, &filling, disk)?;
+            if let Some((_, writable)) = opened.pages.get_mut(&id) {
+                *writable = false;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     /// Lets page `id`'s title follow its content again: its first heading,
     /// else its first text, else `auto_title`, else "Untitled".
     pub async fn follow_content(
@@ -1013,14 +1251,14 @@ impl Pages {
             let opened = lock(&workspace);
             let from_content = match opened.pages.get(&id) {
                 Some((doc, _)) => content_title(doc),
-                None => content_title(&opened.store.load(&page_doc_name(&id))?),
+                None => content_title(&opened.store.load(&opened.page_name(&id))?),
             };
             let title = from_content
                 .or(auto_title)
                 .unwrap_or_else(|| "Untitled".into());
             let before = opened.index.transact().snapshot();
             tree::follow_content(&opened.index, &id, &title, now_millis())?;
-            save_index(&opened.store, &opened.index, &before).map(drop)
+            save_index(&opened, &before).map(drop)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1030,9 +1268,14 @@ impl Pages {
     /// (SHA-256 in hex, as main's `assetKey`).
     pub async fn put_asset(data: Vec<u8>, sys: System) -> Result<String, String> {
         let workspace = workspace(&sys)?;
-        blocking(move || lock(&workspace).store.put_asset(&data))
-            .await
-            .map_err(|e| e.to_string())?
+        blocking(move || {
+            let key = lock(&workspace).store.put_asset(&data)?;
+            // Being added to a page: a collection meanwhile keeps it.
+            lock(storing()).insert(key.clone(), std::time::Instant::now());
+            Ok(key)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Asset `key`'s bytes, or nothing when there is no such asset.
@@ -1159,16 +1402,40 @@ impl Pages {
     }
 
     /// Deletes the assets nothing stored refers to any more: no page of any
-    /// workspace, no library package or font. Returns how many went. Call
-    /// it with no file being added: an asset stored but not yet put in a
-    /// page counts as unused.
+    /// workspace, no library package or font. Returns how many went. An
+    /// asset `put_asset` stored in the last ten minutes that nothing names
+    /// yet is being added to a page, and stays (main's `storing`).
     pub async fn collect_assets(sys: System) -> Result<u32, String> {
         let workspace = workspace(&sys)?;
         blocking(move || {
             // Under the lock throughout: an edit between the scan and the
             // deletes could refer to an asset just counted as unused.
             let opened = lock(&workspace);
-            collect_assets(&opened.store)
+            collect_assets(&opened.store, being_added)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// The existing pages page `id` links to (`mycel://page/` links in its
+    /// content), as last indexed.
+    pub async fn links_from(id: String, sys: System) -> Result<Vec<PageInfo>, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let opened = lock(&workspace);
+            linked_pages(&opened, &id, true)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// The pages whose content links to page `id` (not `id` itself), by
+    /// title. Pages not opened since links were indexed are read once.
+    pub async fn linked_from(id: String, sys: System) -> Result<Vec<PageInfo>, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let opened = lock(&workspace);
+            linked_pages(&opened, &id, false)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1180,6 +1447,48 @@ pub(crate) fn handle(sys: &System) -> Result<Handle, String> {
     workspace(sys)
 }
 
+/// The open workspace, if one is open.
+pub(crate) fn current() -> Option<Handle> {
+    lock(&WORKSPACE).clone()
+}
+
+/// Runs `f` on open workspace `workspace`: the store, its registry entry and
+/// its index; when `f` changed the index, it is saved and its listeners told.
+pub(crate) fn with_open<T>(
+    workspace: &Handle,
+    f: impl FnOnce(&Store, &crate::workspaces::WorkspaceEntry, &Doc) -> Result<T, String>,
+) -> Result<T, String> {
+    let opened = lock(workspace);
+    let before = opened.index.transact().snapshot();
+    let result = f(&opened.store, &opened.entry, &opened.index)?;
+    save_index(&opened, &before)?;
+    Ok(result)
+}
+
+/// The page of this workspace linked to the file at `path`, when one is: a
+/// file linked to another workspace's page isn't linked here.
+fn linked_page(opened: &Opened, path: &str) -> Result<Option<String>, String> {
+    let Some(id) = links::page_for_path(&opened.store, path)? else {
+        return Ok(None);
+    };
+    let txn = opened.index.transact();
+    let here = txn.get_map("pages").is_some_and(|pages| pages.get(&txn, &id).is_some());
+    Ok(here.then_some(id))
+}
+
+/// Moves the link of the page linked to file `from` to `to` (the file was
+/// renamed): the page's `file` and the links table follow.
+pub(crate) fn move_link(workspace: &Handle, from: &str, to: &str) -> Result<(), String> {
+    let opened = lock(workspace);
+    let Some(id) = linked_page(&opened, from)? else {
+        return Ok(());
+    };
+    links::move_link(&opened.store, &id, to)?;
+    let before = opened.index.transact().snapshot();
+    tree::set_file(&opened.index, &id, Some(to))?;
+    save_index(&opened, &before).map(drop)
+}
+
 /// The title and files of the page linked to file `path`, for a `.mycel`
 /// save; `None` when no page is.
 pub(crate) fn linked_bundle(
@@ -1187,12 +1496,12 @@ pub(crate) fn linked_bundle(
     path: &str,
 ) -> Result<Option<(String, Vec<crate::bundle::File>)>, String> {
     let opened = lock(workspace);
-    let Some(id) = links::page_for_path(&opened.store, path)? else {
+    let Some(id) = linked_page(&opened, path)? else {
         return Ok(None);
     };
     let files = match opened.pages.get(&id) {
         Some((doc, _)) => page_files(&opened.store, doc),
-        None => page_files(&opened.store, &opened.store.load(&page_doc_name(&id))?),
+        None => page_files(&opened.store, &opened.store.load(&opened.page_name(&id))?),
     };
     let txn = opened.index.transact();
     let title = txn
@@ -1248,7 +1557,7 @@ fn with_page<T>(opened: &Opened, id: &str, f: impl FnOnce(&Doc) -> Result<T, Str
     }
     match opened.pages.get(id) {
         Some((doc, _)) => f(doc),
-        None => f(&opened.store.load(&page_doc_name(id))?),
+        None => f(&opened.store.load(&opened.page_name(id))?),
     }
 }
 
@@ -1258,7 +1567,7 @@ fn change_page<T>(opened: &Opened, id: &str, f: impl FnOnce(&Doc) -> Result<T, S
     with_page(opened, id, |doc| {
         let before = doc.transact().snapshot();
         let result = f(doc)?;
-        if save(&opened.store, &page_doc_name(id), doc, &before)? {
+        if save(&opened.store, &opened.page_name(id), doc, &before)? {
             touch(opened, id, None)?;
         }
         Ok(result)
@@ -1403,7 +1712,12 @@ pub(crate) fn engine_page_files(workspace: &Handle, engine_id: u32) -> Result<Ve
     else {
         return Ok(Vec::new());
     };
-    with_page(&opened, &id, |doc| Ok(page_files(&opened.store, doc)))
+    let mut files = with_page(&opened, &id, |doc| Ok(page_files(&opened.store, doc)))?;
+    // A page linked to a `.mycel` file takes the packages it carries along.
+    if let Some(link) = links::link(&opened.store, &id)? {
+        files.extend(crate::files::carried_packages(&link.path)?);
+    }
+    Ok(files)
 }
 
 /// Every asset key (64 lowercase hex digits) in `text`.
@@ -1461,17 +1775,49 @@ fn asset_keys_of(doc: &Doc, keys: &mut std::collections::HashSet<String>) {
     }
 }
 
-/// Deletes the assets in `store` no stored document refers to; returns how
-/// many went. Every document counts (every workspace's pages and index), so
-/// a key is kept whenever anything still names it.
-fn collect_assets(store: &Store) -> Result<u32, String> {
+/// How long an asset stored with `put_asset` counts as being added: the
+/// caller is still putting it in a page (main's `storing` set).
+const STORING_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The assets `put_asset` stored lately, with when: main's `storing`, which
+/// `collect_assets` keeps. Rust can't tell when the caller has put one in a
+/// page, so each counts as being added for [`STORING_FOR`], or until a
+/// collection finds a document naming it.
+fn storing() -> &'static Mutex<HashMap<String, std::time::Instant>> {
+    static STORING: std::sync::OnceLock<Mutex<HashMap<String, std::time::Instant>>> = std::sync::OnceLock::new();
+    STORING.get_or_init(Default::default)
+}
+
+/// The keys `put_asset` stored lately that are still being added.
+fn being_added(used: &std::collections::HashSet<String>) -> std::collections::HashSet<String> {
+    let mut storing = lock(storing());
+    storing.retain(|key, at| !used.contains(key) && at.elapsed() < STORING_FOR);
+    storing.keys().cloned().collect()
+}
+
+/// Deletes the assets in `store` no stored document refers to, but those in
+/// `keep` (being added); returns how many went. Every document counts (every
+/// workspace's pages and index), so a key is kept whenever anything still
+/// names it.
+fn collect_assets(store: &Store, keep: impl Fn(&std::collections::HashSet<String>) -> std::collections::HashSet<String>) -> Result<u32, String> {
+    sweep_assets(store, store.asset_keys()?, keep)
+}
+
+/// Deletes the assets among `candidates` no stored document refers to, but
+/// those in `keep`; returns how many went.
+fn sweep_assets(
+    store: &Store,
+    candidates: impl IntoIterator<Item = String>,
+    keep: impl Fn(&std::collections::HashSet<String>) -> std::collections::HashSet<String>,
+) -> Result<u32, String> {
     let mut used = std::collections::HashSet::new();
     for name in store.names()? {
         asset_keys_of(&store.load(&name)?, &mut used);
     }
+    used.extend(keep(&used));
     let mut deleted = 0;
-    for key in store.asset_keys()? {
-        if !used.contains(&key) {
+    for key in candidates {
+        if !used.contains(&key) && store.asset_size(&key)?.is_some() {
             store.delete_asset(&key)?;
             deleted += 1;
         }
@@ -1597,7 +1943,7 @@ fn link_file(
     disk: Option<Vec<u8>>,
     now: i64,
 ) -> Result<Linked, String> {
-    let existing = match links::page_for_path(&opened.store, path)? {
+    let existing = match linked_page(opened, path)? {
         Some(id) if tree::exists(&opened.index, &id) => {
             links::link(&opened.store, &id)?.map(|link| (link, id))
         }
@@ -1611,7 +1957,7 @@ fn link_file(
         tree::set_file(&opened.index, &page_id, Some(path))?;
         let doc = ydoc::new_doc();
         filling.write(&opened.store, &doc)?;
-        save(&opened.store, &page_doc_name(&page_id), &doc, &Snapshot::default())?;
+        save(&opened.store, &opened.page_name(&page_id), &doc, &Snapshot::default())?;
         let saved = typst_of(&page_node(&doc)?)?;
         links::set_link(
             &opened.store,
@@ -1622,7 +1968,7 @@ fn link_file(
                 saved,
             },
         )?;
-        save_index(&opened.store, &opened.index, &before)?;
+        save_index(opened, &before)?;
         return Ok(Linked {
             page_id,
             keep_known: None,
@@ -1630,7 +1976,7 @@ fn link_file(
     };
     // Pages linked before they left the tree join "Open files" now.
     tree::set_file(&opened.index, &page_id, Some(path))?;
-    save_index(&opened.store, &opened.index, &before)?;
+    save_index(opened, &before)?;
     if link.disk == disk {
         return Ok(Linked {
             page_id,
@@ -1641,7 +1987,7 @@ fn link_file(
     let doc = match opened.pages.get(&page_id) {
         Some((doc, _)) => doc,
         None => {
-            loaded = opened.store.load(&page_doc_name(&page_id))?;
+            loaded = opened.store.load(&opened.page_name(&page_id))?;
             &loaded
         }
     };
@@ -1653,23 +1999,39 @@ fn link_file(
             keep_known: Some(link.disk),
         });
     }
+    refill(opened, &page_id, path, filling, disk)?;
+    Ok(Linked {
+        page_id,
+        keep_known: None,
+    })
+}
+
+/// Replaces linked page `page_id`'s content with `filling` (file `path`'s,
+/// `disk` its bytes as just read), unsaved edits and all, and links it to
+/// the file as it is now.
+fn refill(opened: &Opened, page_id: &str, path: &str, filling: &Filling, disk: Option<Vec<u8>>) -> Result<(), String> {
+    let loaded;
+    let doc = match opened.pages.get(page_id) {
+        Some((doc, _)) => doc,
+        None => {
+            loaded = opened.store.load(&opened.page_name(page_id))?;
+            &loaded
+        }
+    };
     let doc_before = doc.transact().snapshot();
     filling.write(&opened.store, doc)?;
-    save(&opened.store, &page_doc_name(&page_id), doc, &doc_before)?;
+    save(&opened.store, &opened.page_name(page_id), doc, &doc_before)?;
+    record_links(opened, page_id, page_links_of(doc))?;
     let saved = typst_of(&page_node(doc)?)?;
     links::set_link(
         &opened.store,
-        &page_id,
+        page_id,
         &links::Link {
             path: path.to_owned(),
             disk,
             saved,
         },
-    )?;
-    Ok(Linked {
-        page_id,
-        keep_known: None,
-    })
+    )
 }
 
 /// A page's link to a file on disk.
@@ -1697,7 +2059,7 @@ fn change_index<T>(sys: &System, change: impl FnOnce(&Doc) -> Result<T, String>)
     let opened = lock(&workspace);
     let before = opened.index.transact().snapshot();
     let result = change(&opened.index)?;
-    save_index(&opened.store, &opened.index, &before)?;
+    save_index(&opened, &before)?;
     Ok(result)
 }
 
@@ -1710,7 +2072,7 @@ pub(crate) fn with_index<T>(
     let opened = lock(workspace);
     let before = opened.index.transact().snapshot();
     let result = f(&opened.store, &opened.index)?;
-    save_index(&opened.store, &opened.index, &before)?;
+    save_index(&opened, &before)?;
     Ok(result)
 }
 
@@ -1872,23 +2234,23 @@ mod tests {
     #[test]
     fn a_deleted_page_s_document_should_be_gone_from_the_store() {
         let store = Store::in_memory();
-        store.append(&page_doc_name("a"), b"x").unwrap();
-        store.append(&page_doc_name("b"), b"y").unwrap();
-        store.remove(&page_doc_name("a")).unwrap();
-        assert_eq!(store.names().unwrap(), [page_doc_name("b")]);
+        store.append(&page_doc_name("", "a"), b"x").unwrap();
+        store.append(&page_doc_name("", "b"), b"y").unwrap();
+        store.remove(&page_doc_name("", "a")).unwrap();
+        assert_eq!(store.names().unwrap(), [page_doc_name("", "b")]);
     }
 
     #[test]
     fn a_change_to_the_index_should_reach_its_listeners_and_none_else() {
-        let store = Store::in_memory();
-        let index = ydoc::new_doc();
+        let opened = empty_workspace();
+        let index = &opened.index;
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
         lock(listeners()).push(sender);
         let before = index.transact().snapshot();
-        assert!(!save_index(&store, &index, &before).unwrap());
+        assert!(!save_index(&opened, &before).unwrap());
         assert!(receiver.try_recv().is_err(), "no change, no call");
-        tree::create(&index, "a", "A", None, "page", 1).unwrap();
-        assert!(save_index(&store, &index, &before).unwrap());
+        tree::create(index, "a", "A", None, "page", 1).unwrap();
+        assert!(save_index(&opened, &before).unwrap());
         assert!(receiver.try_recv().is_ok());
     }
 
@@ -1912,12 +2274,7 @@ mod tests {
     }
 
     fn empty_workspace() -> Opened {
-        Opened {
-            store: Store::in_memory(),
-            index: ydoc::new_doc(),
-            pages: HashMap::new(),
-            engines: HashMap::new(),
-        }
+        Opened::new(Store::in_memory(), crate::workspaces::WorkspaceEntry::first(1.0)).unwrap()
     }
 
     fn filling(source: &str) -> Filling {
@@ -1932,7 +2289,7 @@ mod tests {
     }
 
     fn page_source(opened: &Opened, id: &str) -> String {
-        let doc = opened.store.load(&page_doc_name(id)).unwrap();
+        let doc = opened.store.load(&opened.page_name(id)).unwrap();
         typst_of(&page_node(&doc).unwrap()).unwrap()
     }
 
@@ -1950,7 +2307,7 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].file.as_deref(), Some("/a.typ"));
         assert!(page_source(&opened, &first.page_id).contains("= Hi"));
-        let doc = opened.store.load(&page_doc_name(&first.page_id)).unwrap();
+        let doc = opened.store.load(&opened.page_name(&first.page_id)).unwrap();
         let paths: Vec<String> = page_files(&opened.store, &doc).into_iter().map(|(p, _)| p).collect();
         assert_eq!(paths, ["pic.png", "ch1.typ"], "an asset, then a source");
         let link = links::link(&opened.store, &first.page_id).unwrap().unwrap();
@@ -1972,13 +2329,27 @@ mod tests {
         let opened = empty_workspace();
         let id = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
         // An edit the file never got.
-        let doc = opened.store.load(&page_doc_name(&id)).unwrap();
+        let doc = opened.store.load(&opened.page_name(&id)).unwrap();
         let before = doc.transact().snapshot();
         filling("= Mine").write(&opened.store, &doc).unwrap();
-        save(&opened.store, &page_doc_name(&id), &doc, &before).unwrap();
+        save(&opened.store, &opened.page_name(&id), &doc, &before).unwrap();
         let linked = link_file(&opened, "/a.typ", "notes", &filling("= Theirs"), disk("= Theirs"), 2).unwrap();
         assert_eq!(linked.keep_known, Some(disk("= Hi")));
         assert!(page_source(&opened, &id).contains("= Mine"));
+    }
+
+    #[test]
+    fn loading_theirs_should_replace_the_page_s_edits_and_link_the_file_as_it_is() {
+        let opened = empty_workspace();
+        let id = link_file(&opened, "/b.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        let doc = opened.store.load(&opened.page_name(&id)).unwrap();
+        let before = doc.transact().snapshot();
+        filling("= Mine").write(&opened.store, &doc).unwrap();
+        save(&opened.store, &opened.page_name(&id), &doc, &before).unwrap();
+        refill(&opened, &id, "/b.typ", &filling("= Theirs"), disk("= Theirs")).unwrap();
+        let link = links::link(&opened.store, &id).unwrap().unwrap();
+        assert!(page_source(&opened, &id).contains("= Theirs"));
+        assert_eq!((link.disk, link.saved), (disk("= Theirs"), page_source(&opened, &id)));
     }
 
     #[test]
@@ -1988,7 +2359,7 @@ mod tests {
         tree::remove(&opened.index, &id).unwrap();
         let again = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 2).unwrap();
         assert_ne!(again.page_id, id);
-        assert_eq!(links::page_for_path(&opened.store, "/a.typ").unwrap(), Some(again.page_id));
+        assert_eq!(linked_page(&opened, "/a.typ").unwrap(), Some(again.page_id));
     }
 
     #[test]
@@ -2039,6 +2410,56 @@ mod tests {
     }
 
     /// A workspace with page `p` stored, its document reloaded each call.
+    /// Stores page `id` with a paragraph linking to each of `targets`.
+    fn store_page_linking(opened: &Opened, id: &str, title: &str, targets: &[&str]) {
+        tree::create(&opened.index, id, title, None, "page", 1).unwrap();
+        let content: Vec<Value> = targets
+            .iter()
+            .map(|t| {
+                json!({ "type": "paragraph", "content": [{ "type": "text", "text": "see",
+                    "marks": [{ "type": "link", "attrs": { "href": format!("mycel://page/{t}#top") } }] }] })
+            })
+            .collect();
+        let doc = ydoc::new_doc();
+        let before = doc.transact().snapshot();
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json!({ "type": "doc", "content": content }));
+        save(&opened.store, &opened.page_name(id), &doc, &before).unwrap();
+    }
+
+    fn ids(pages: &[PageInfo]) -> Vec<&str> {
+        pages.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    #[test]
+    fn pages_linking_to_a_page_should_be_found_by_title_even_unopened() {
+        let opened = empty_workspace();
+        store_page_linking(&opened, "a", "A", &[]);
+        store_page_linking(&opened, "c", "Zeta", &["a", "b"]);
+        store_page_linking(&opened, "b", "Beta", &["a", "a"]);
+        let from = linked_pages(&opened, "a", false).unwrap();
+        assert_eq!(ids(&from), ["b", "c"]);
+    }
+
+    #[test]
+    fn a_page_s_links_should_be_the_existing_pages_it_names_once() {
+        let opened = empty_workspace();
+        store_page_linking(&opened, "a", "A", &[]);
+        store_page_linking(&opened, "c", "C", &["a", "gone", "a"]);
+        let to = linked_pages(&opened, "c", true).unwrap();
+        assert_eq!(ids(&to), ["a"]);
+    }
+
+    #[test]
+    fn an_edit_that_drops_a_link_should_drop_the_backlink() {
+        let opened = empty_workspace();
+        store_page_linking(&opened, "a", "A", &[]);
+        store_page_linking(&opened, "b", "B", &["a"]);
+        assert_eq!(linked_pages(&opened, "a", false).unwrap().len(), 1);
+        record_links(&opened, "b", page_links_in(&json!({ "type": "doc" }))).unwrap();
+        assert!(linked_pages(&opened, "a", false).unwrap().is_empty());
+    }
+
     fn with_page_p() -> Opened {
         let opened = empty_workspace();
         tree::create(&opened.index, "p", "P", None, "page", 1).unwrap();
@@ -2106,10 +2527,31 @@ mod tests {
             font.as_str(),
             ydoc::json_to_any(&json!({ "key": font, "fileName": "a.ttf", "addedAt": 1 })),
         );
-        save_index(&opened.store, &opened.index, &before).unwrap();
-        assert_eq!(collect_assets(&opened.store).unwrap(), 1);
+        save_index(&opened, &before).unwrap();
+        assert_eq!(collect_assets(&opened.store, |_| Default::default()).unwrap(), 1);
         let left = opened.store.asset_keys().unwrap();
         assert!(left.contains(&used) && left.contains(&font) && !left.contains(&unused));
+    }
+
+    #[test]
+    fn an_asset_being_added_should_stay_until_it_is_named_or_its_time_is_up() {
+        let opened = with_page_p();
+        let adding = opened.store.put_asset(&[21]).unwrap();
+        let stale = opened.store.put_asset(&[22]).unwrap();
+        let placed = opened.store.put_asset(&[23]).unwrap();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "x.png", &[23])).unwrap();
+        {
+            let mut storing = lock(storing());
+            let now = std::time::Instant::now();
+            storing.insert(adding.clone(), now);
+            storing.insert(placed.clone(), now);
+            storing.insert(stale.clone(), now.checked_sub(STORING_FOR).unwrap());
+        }
+        assert_eq!(collect_assets(&opened.store, being_added).unwrap(), 1);
+        let left = opened.store.asset_keys().unwrap();
+        assert!(left.contains(&adding) && left.contains(&placed) && !left.contains(&stale));
+        // Named by a page now: no longer being added.
+        assert!(!lock(storing()).contains_key(&placed));
     }
 
     #[test]

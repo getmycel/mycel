@@ -30,6 +30,10 @@ elsewhere) before each compile, and each engine's `page.json` context as main's 
 None of the facade's existing signatures. `library.installPlugin(manifest)` sends only `manifest.spec`: Rust reads the
 manifest itself, so the granted hosts are the package's own, never the caller's. Added (P1, lane R):
 
+- `files.reloadLinked(pageId)` (third pass): "load theirs" for an open file's page whose file changed; flush pending
+  edits first, open the page again after. `workspace/linked.ts` takes its file calls as an optional third argument
+  (`LinkedIo`) so a test can drive it, and exposes `notices` for `FileNotice`, whose prop is now `NoticeSource`.
+
 - `files.linkOpened(pageId, path, saved)`, `files.linkOf(pageId)`, `files.pageOfPath(path)`, `files.openedPages()`
   and the types `FileLink`, `LinkedPage`: opened files as workspace pages linked to their path (main's `link_*`).
   `workspace.toPageMeta` is exported for them.
@@ -58,25 +62,34 @@ package functions, used packages, template starters and files, plugin manifests,
 The five page-file calls (`listPageFiles`, `readPageFile`, `writePageFile`, `renamePageFile`, `removePageFile`) and
 `workspace.collectAssets` (P2) are done too. `collectAssets` keeps every asset key any stored document names (every
 workspace's pages and index, so library packages and fonts), and runs under the workspace's lock; an asset put with
-`putAsset` but not yet in a page counts as unused, as on main without `keep`.
+`putAsset` in the last ten minutes that nothing names yet is kept as being added (main's `storing` set, which its caller passes as `keep`).
 The `library` module's fonts, plugins, granted hosts and `onLibraryChanged` are done (`ext/library.rs`, main's index maps
-`fonts`, `plugins`, `allowedHosts`): every engine gets the fonts, and `settle.rs` allows the granted hosts. Family
-aliases (`engine_alias_family`) aren't ported yet.
-Left:
+`fonts`, `plugins`, `allowedHosts`): every engine gets the fonts, and `settle.rs` allows the granted hosts.
 
-| Facade stub | Rust to add | Ports |
-| --- | --- | --- |
-| `library.libraryPackages` | `Library::packages(sys) -> Result<Vec<LibraryPackage>, String>` (thumbnail as PNG `data:` URI) | `store/index.ts` `Workspace.packages` (433) |
-| `library.addLibraryPackage` | `Library::add_package(file_name: String, data: Vec<u8>, sys) -> Result<LibraryPackage, String>` (async; zip or tar.gz → tar.gz asset; every engine gets it as `@local/…`) | `web/composables/useLibrary.ts`, `web/utils/packages.ts` `planPackage`/`tarGz`; `tauri/engine.rs` `engine_add_package_archive` |
-| `library.removeLibraryPackage` | `Library::remove_package(spec: String, sys) -> Result<(), String>` | `store/index.ts` `removePackage` (447) |
-| `library.addLibraryFolder` | `Library::add_folder(sys) -> Result<Option<LibraryPackage>, String>` (async): the system folder dialog (`sys`), then packs the folder (needs a `typst.toml`; skips what `planPackage` skips) as `add_package` packs an archive. `None` when cancelled. The UI (`src/library/TemplatesPanel.vue`) has "Upload folder…" because `Picker.pickFiles` can pick files only. | `web/composables/useLibrary.ts` `uploadPackage` (folder entries), `web/utils/packages.ts` `planPackage` |
+Done (lane R, third pass): the library's packages (`libraryPackages`, `addLibraryPackage`, `removeLibraryPackage`,
+`addLibraryFolder`; `ext/package.rs` plans and packs them as main's `planPackage`/`tarGz`, the index map `library`
+holds main's entries), loaded lazily: an engine gets `@local/name:version` from the library when a document imports
+it (`settle.rs`), and engines that had a replaced version get the new one. A library template's starter imports the
+library's version (main's `pinLocalImports`, in `Typst.templateStarter`). Universe packages are kept on disk under the
+app's data folder (`packages/<namespace>/<name>-<version>.tar.gz`), so `cachedPackages` / `clearPackageCache` are real.
+Family aliases: a font request for a family Mycel can't ship is answered with `alias_family` to its stand-in
+(`scripts/font-store.ts`'s alias table, copied into `settle.rs`), which helps only where an engine has the stand-in
+(installed on the system or added to the library); the font store itself isn't shipped (PARITY "Runtime fonts").
+
+The workspaces (`listWorkspaces`, `currentWorkspace`, `createWorkspace`, `renameWorkspace`, `switchWorkspace`,
+`deleteWorkspace`, `workspaceSettings`, `setWorkspaceSettings`) are done: `ext/workspaces.rs`, module `Workspaces`, keeps
+main's registry document `mycel-workspaces` and names each workspace's documents with its prefix
+(`${prefix}mycel-index`, `${prefix}mycel-page-<id>`), so a database copied from the desktop app opens its workspaces.
+The choice is the data folder's `workspace` file (main's `localStorage` `mycel:workspace`). Switching opens the other
+index (calls already running finish on the one left), resets the library's fonts and hosts, and fires `Pages` change.
+Delete is refused for the open workspace and the last one (the store switches first, as main does); it takes the entry
+off the list, then erases the pages, their file links and the index, then the assets only that workspace named. A file
+linked to another workspace's page isn't linked here: opening it makes a page in this workspace and moves the link.
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
 | Facade stub | Rust to add | Ports |
 | --- | --- | --- |
-| `files.revealInFolder` | `Files::reveal(path: String) -> Result<(), String>` (async; an opened path only) | `tauri/files.rs` `file_reveal` (794) |
-| `files.renameFile` | `Files::rename(path: String, name: String, sys) -> Result<String, String>` (async) | `tauri/files.rs` `link_rename` (771) |
 | `files.copyIntoWorkspace` | `Files::copy_into_workspace(path: String, sys) -> Result<String, String>` (async; a page with its files) | `web/composables/useDesktop.ts` `copyIntoWorkspace` (584) |
 | `files.importDialog` | `Files::import_dialog(sys) -> Result<Option<ConvertedDocument>, String>` (async; `.docx`/`.md`/`.typ`, with files referred to next to it; nothing linked) | `tauri/files.rs` `file_open_dialog(forImport)` (547); `web/composables/useDesktop.ts` `importCopy` |
 | `files.convertDocument` | `Files::convert(name: String, data: Vec<u8>, present: Option<Vec<String>>) -> Result<ConvertedDocument, String>` (async; `mycel-convert` from `core/crates/convert`, no Typst dependency) | `engine/convert.ts` `convertDocument`; `core/crates/convert-wasm` |
@@ -89,19 +102,6 @@ Left:
 | `project.noteProjectFiles` | `Projects::note_files(path: String, rels: Vec<String>) -> Result<(), String>` | `tauri/project.rs` `project_note_files` (301) |
 | `project.changedProjectFiles` | `Projects::changed_files(path: String) -> Result<Vec<String>, String>` (async) | `tauri/project.rs` `project_changed_files` (308) |
 | `project.missingProjectFiles` | `Projects::missing(path: String, rels: Vec<String>) -> Result<Vec<String>, String>` (async) | `tauri/files.rs` `file_missing` (818) |
-| `workspace.listWorkspaces` | new `#[module] Workspaces` (`ext/workspace.rs`): `Workspaces::list(sys) -> Result<Vec<WorkspaceEntry>, String>` (registry doc `mycel-workspaces`) | `store/workspaces.ts` `WorkspaceRegistry.list` |
-| `workspace.currentWorkspace` | `Workspaces::current(sys) -> Result<WorkspaceEntry, String>` | `web/composables/useWorkspace.ts` |
-| `workspace.createWorkspace` | `Workspaces::create(name: String, sys) -> Result<WorkspaceEntry, String>` | `store/workspaces.ts` |
-| `workspace.renameWorkspace` | `Workspaces::rename(id: String, name: String, sys) -> Result<(), String>` | `store/workspaces.ts` |
-| `workspace.switchWorkspace` | `Workspaces::switch_to(id: String, sys) -> Result<(), String>` (async; closes open pages, reopens the index under its prefix; fires `Pages` change) | `web/composables/useWorkspace.ts` `leaveFor` (237) |
-| `workspace.deleteWorkspace` | `Workspaces::delete(id: String, sys) -> Result<(), String>` (async; its docs and unshared assets) | `web/composables/useWorkspace.ts` `deleteWorkspace` (245) |
-| `workspace.workspaceSettings` | `Workspaces::settings(sys) -> Result<WorkspaceSettings, String>` | `store/index.ts` `Workspace.settings` (318) |
-| `workspace.setWorkspaceSettings` | `Workspaces::set_settings(settings: WorkspaceSettings, sys) -> Result<(), String>` | `web/composables/useWorkspace.ts` `update` |
-| `workspace.linksFrom` | `Pages::links_from(id: String, sys) -> Result<Vec<PageInfo>, String>` (`mycel://page/` links in the fragment) | `store/index.ts` `linksFrom` (400), `pageLinksIn` |
-| `workspace.linkedFrom` | `Pages::linked_from(id: String, sys) -> Result<Vec<PageInfo>, String>` | `store/index.ts` `linkedFrom` (408) |
-| `engine.exportHtml` | `Typst::html(engine_id: u32) -> Result<HtmlOutput, String>` (async) | `tauri/engine.rs` `engine_html` (419) |
-| `library.cachedPackages` | `Library::cached_packages(sys) -> Result<Vec<CachedPackage>, String>`; `settle.rs` `package()` keeps archives under the app's data folder | `engine/index.ts` `cachedPackages` (Cache API on main) |
-| `library.clearPackageCache` | `Library::clear_package_cache(sys) -> Result<(), String>` | new |
 
 ## Parity: main's 73 desktop commands (`tauri/lib.rs` `handlers()`)
 
@@ -119,7 +119,7 @@ counterpart on NSH.
 | `engine_close` | ✔ `engine.closeEngine` |
 | `engine_jump_from_click`, `engine_jump_from_cursor`, `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts`, `engine_render_snippet` | ✔ same names in `engine` (crops and snippets drawn to PNG with resvg) |
 | `engine_package_functions`, `engine_template_starter`, `engine_template_file`, `engine_plugin_manifest`, `engine_used_packages`, `engine_pdf`, `engine_highlight` | ✔ in `engine` (`exportPdf`); built-in plugins: ✔ `engine.builtinPlugins` |
-| `engine_html` | stub `engine.exportHtml` |
+| `engine_html` | ✔ `engine.exportHtml` (`Typst.html`) |
 | `engine_package_paths`, `engine_package_file` | inside (`bundle.rs` packs the used packages) |
 | `store_doc_load`, `store_doc_append`, `store_doc_compact` | inside (`store.rs`, `ydoc.rs`; pages via `workspace.openPage`/`editPage` ✔) |
 | `store_doc_remove` | inside ✔ `workspace.deletePage` |
@@ -133,9 +133,9 @@ counterpart on NSH.
 | `file_missing` | stub `project.missingProjectFiles` |
 | `file_write_new` | inside `Files.saveAs` (takes the page's files along) |
 | `file_opened_bytes` | n/a: Rust unpacks `.mycel` itself |
-| `file_reveal` | stub `files.revealInFolder` |
-| `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile` / `reloadFile`; keep = `saveFile(…, force: true)` |
-| `link_rename`, `link_remove` | stub `files.renameFile`; ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
+| `file_reveal` | ✔ `files.revealInFolder` (`Files.reveal`, nsh-core `reveal_path`; opened files only, so a folder project's path waits on `Projects`) |
+| `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile`; reload = `files.reloadLinked(pageId)` (`Pages.reloadLinked`: the page takes its file's content); keep = `saveFile(…, force: true)` (writes at once; main's `link_keep` only lets the next save overwrite) |
+| `link_rename`, `link_remove` | ✔ `files.renameFile` (`Files.rename`; the linked page follows); ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
 | `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. `files.linkPage` (`Pages.linkPage`) makes or finds the page for an opened file, which the sidebar's open flow uses. The workspace seeds the opened files from the `links` table when it opens, so a linked page's file saves, checks and watches after a restart; a save updates the link. The link calls run off the UI thread |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |
 | `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | stubs in `project` |

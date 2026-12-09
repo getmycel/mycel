@@ -250,7 +250,8 @@ const sourceB = sourceModeOf("b")
         <UpdateNotice />
         <MissingFontsNotice />
         <BlockedHostPrompt />
-        <FileNotice :doc="doc" />
+        <FileNotice v-if="page && linkedFile" :doc="linked.notices" />
+        <FileNotice v-else :doc="doc" />
       </template>
       <template #sidebar>
         <WorkspaceSidebar :store="store" :selected="page?.id ?? null" :dirty="linked.dirty" @open="showPage" />

@@ -154,12 +154,12 @@ export function loadFiles(engineId: EngineId, path: string, source: string): Pro
 
 /** Shows opened file `path` in the system's file manager. */
 export function revealInFolder(path: string): Promise<void> {
-  return notNative("files.revealInFolder")
+  return Files.reveal(path)
 }
 
 /** Renames opened file `path` to `name` (same folder and extension, never over a file); resolves the new path. */
 export function renameFile(path: string, name: string): Promise<string> {
-  return notNative("files.renameFile")
+  return Files.rename(path, name)
 }
 
 /**
@@ -219,6 +219,17 @@ export function linkOpened(pageId: string, path: string, saved: string): Promise
 /** The file page `pageId` is linked to, or `null`. */
 export async function linkOf(pageId: string): Promise<FileLink | null> {
   return (await Pages.linkOf(pageId)) ?? null
+}
+
+/**
+ * Replaces linked page `pageId`'s content with its file's as it is on disk now
+ * ("load theirs"), dropping the page's unsaved edits, and links it to the file
+ * as it is. Flush pending edits first, then open the page again: the editor's
+ * copy is stale, and edits aren't written until the page is checked again.
+ * "Keep mine" is `saveFile(…, force: true)`.
+ */
+export async function reloadLinked(pageId: string): Promise<void> {
+  return Pages.reloadLinked(pageId)
 }
 
 /** The page opened file `path` is linked to, or `null`. */

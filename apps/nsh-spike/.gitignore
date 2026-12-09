@@ -59,3 +59,4 @@ target/
 /src/workspace/WorkspaceSidebar.tsx
 /src/workspace/fixture/SidebarFixture.tsx
 /src/preview/fixture/PanesFixture.tsx
+/src/workspace/fixture/LinkedNoticeFixture.tsx

@@ -7,9 +7,8 @@
 // workspace (kept in its index, as main keeps them); Rust loads the packages
 // and fonts into every engine and checks every `request()` against the hosts.
 import { Storage } from "nsh"
-import { Library, Samples, type InstalledPlugin as NativePlugin } from "mycel-native"
+import { Library, Samples, type InstalledPlugin as NativePlugin, type LibraryPackage as NativePackage } from "mycel-native"
 import { toManifest, type PluginManifest } from "./engine"
-import { notNative } from "./not-native"
 
 // ---------------------------------------------------------------------------
 // Types (copied from `@mycel/engine` and `@mycel/store`)
@@ -189,9 +188,9 @@ export async function templateCatalog(): Promise<TemplateCatalog> {
 // The workspace's library
 // ---------------------------------------------------------------------------
 
-/** The library's packages, newest first. */
+/** The library's packages, by name, then the newest version first. */
 export function libraryPackages(): Promise<LibraryPackage[]> {
-  return notNative("library.libraryPackages")
+  return Library.packages().then((packages) => packages.map(toLibraryPackage))
 }
 
 /**
@@ -200,12 +199,12 @@ export function libraryPackages(): Promise<LibraryPackage[]> {
  * it isn't a package, saying why. Replaces one of the same spec.
  */
 export function addLibraryPackage(fileName: string, data: Uint8Array): Promise<LibraryPackage> {
-  return notNative("library.addLibraryPackage")
+  return Library.addPackage(fileName, data).then(toLibraryPackage)
 }
 
 /** Takes package `spec` out of the library. */
 export function removeLibraryPackage(spec: string): Promise<void> {
-  return notNative("library.removeLibraryPackage")
+  return Library.removePackage(spec)
 }
 
 /** The library's fonts. */
@@ -271,12 +270,12 @@ export function forgetHost(host: string): Promise<void> {
 
 /** The Universe packages kept on disk. */
 export function cachedPackages(): Promise<CachedPackage[]> {
-  return notNative("library.cachedPackages")
+  return Library.cachedPackages().then((packages) => packages.map((p) => ({ spec: p.spec, size: p.size })))
 }
 
 /** Deletes the packages kept on disk (they are downloaded again when used). */
 export function clearPackageCache(): Promise<void> {
-  return notNative("library.clearPackageCache")
+  return Library.clearPackageCache()
 }
 
 /**
@@ -286,7 +285,7 @@ export function clearPackageCache(): Promise<void> {
  * package, saying why.
  */
 export function addLibraryFolder(): Promise<LibraryPackage | null> {
-  return notNative("library.addLibraryFolder")
+  return Library.addFolder().then((pkg) => (pkg ? toLibraryPackage(pkg) : null))
 }
 
 /** An installed plugin as Rust gives it, in the facade's shape. */
@@ -297,5 +296,18 @@ function toInstalledPlugin(plugin: NativePlugin): InstalledPlugin {
     hosts: [...plugin.hosts],
     commands: toManifest({ spec: plugin.spec, http: [], commands: plugin.commands }).commands,
     installedAt: plugin.installedAt,
+  }
+}
+
+/** A library package as Rust gives it, in the facade's shape. */
+function toLibraryPackage(pkg: NativePackage): LibraryPackage {
+  return {
+    spec: pkg.spec,
+    name: pkg.name,
+    version: pkg.version,
+    description: pkg.description,
+    thumbnail: pkg.thumbnail ?? null,
+    isTemplate: pkg.isTemplate,
+    addedAt: pkg.addedAt,
   }
 }

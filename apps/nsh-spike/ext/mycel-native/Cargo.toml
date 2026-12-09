@@ -22,6 +22,12 @@ typst-render = "0.15.1"
 typst-layout = "0.15.1"
 typst-utils = "0.15.1"
 typst-library = "0.15.1"
+# Library packages: read `typst.toml` as Typst does, pack the `.tar.gz` the engine loads, and
+# draw template thumbnails as PNGs (the versions and features Typst already uses).
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+tar = "0.4"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
 serde = { version = "1", features = ["derive"] }
 yrs = "0.28"

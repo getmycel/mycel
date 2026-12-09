@@ -6,9 +6,9 @@ import { Text, View } from "nsh"
 import { computed } from "vue"
 import Button from "../ui/Button.vue"
 import Icon from "../ui/Icon.vue"
-import type { Document } from "./document"
+import type { NoticeSource } from "./document"
 
-const props = defineProps<{ doc: Document }>()
+const props = defineProps<{ doc: NoticeSource }>()
 
 const d = props.doc
 const { title, path, notice } = d

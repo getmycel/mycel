@@ -11,7 +11,6 @@
 // gives (as `Typst.compile` draws them), never SVG. Rectangles, points and
 // jumps are in Typst points from a page's top left, as on main.
 import { Typst, type Compiled, type Problem } from "mycel-native"
-import { notNative } from "./not-native"
 
 export type { Compiled, Problem }
 
@@ -608,8 +607,9 @@ export function exportPdf(engineId: EngineId): Promise<Uint8Array> {
 }
 
 /** Engine `engineId`'s sources compiled for Typst's HTML target. */
-export function exportHtml(engineId: EngineId): Promise<HtmlOutput> {
-  return notNative("engine.exportHtml")
+export async function exportHtml(engineId: EngineId): Promise<HtmlOutput> {
+  const output = await Typst.html(engineId)
+  return { html: output.html ?? null, diagnostics: toDiagnostics(output.problems) }
 }
 
 /** Typst `source` as highlighted tokens (`math`: the inside of an equation). */

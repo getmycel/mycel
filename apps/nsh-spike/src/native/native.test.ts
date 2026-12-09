@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test"
+import { notNative } from "./not-native"
 import {
   addLocalFolder,
   ancestorsOf,
@@ -36,7 +37,6 @@ import {
   pageOfPath,
   linkPage,
   openPath,
-  listWorkspaces,
   serialize,
   locateDiagnostics,
   NotNative,
@@ -51,9 +51,9 @@ import {
 } from "./index"
 
 test("a stub rejects with NotNative naming the facade function", async () => {
-  const error = await listWorkspaces().catch((e: unknown) => e)
+  const error = await notNative("project.scanFolder").catch((e: unknown) => e)
   expect(isNotNative(error)).toBe(true)
-  expect((error as NotNative).function).toBe("workspace.listWorkspaces")
+  expect((error as NotNative).function).toBe("project.scanFolder")
 })
 test("a library listener starts and stops", () => {
   const stop = onLibraryChanged(() => {})
