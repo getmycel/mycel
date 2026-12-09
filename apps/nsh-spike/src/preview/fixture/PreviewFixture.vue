@@ -5,6 +5,8 @@
 // was asked to reveal. Buttons change the source; texts say what the fakes saw.
 import { Text, View } from "nsh"
 import { computed, ref } from "vue"
+import DialogHost from "../../dialogs/DialogHost.vue"
+import { loadPageFiles, type PageFileEntry } from "../../pane/pageFiles"
 import { registerEditorBridge } from "../../pane/editor-bridge"
 import PaneBar from "../../pane/PaneBar.vue"
 import PaneRail from "../../pane/PaneRail.vue"
@@ -59,11 +61,16 @@ const editor = fakeBridge({
 editor.state.blocks = JSON.stringify({ type: "doc", content: [heading(1, "Intro"), heading(1, "Method"), heading(2, "Results")] })
 registerEditorBridge("a", editor.bridge)
 
-const files = [
+const files = ref<PageFileEntry[]>([
   { path: "ch1.typ", kind: "source" as const, key: "source:ch1.typ" },
   { path: "fig.png", kind: "asset" as const, key: "k1" },
   { path: "spare.png", kind: "asset" as const, key: "k2" },
-]
+])
+/** After an add or a remove the page lists its files again (the pages lane does this with `Pages.files`). */
+async function reloadFiles() {
+  const loaded = await loadPageFiles("page-1")
+  if (loaded.length) files.value = loaded
+}
 
 usePaneCommands({ pageOf: () => "page-1" })
 void startPanePrefs()
@@ -75,6 +82,7 @@ const engineList = computed(() => engines.value.join(","))
 </script>
 
 <template>
+  <View class="flex-1">
   <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)">
     <template #title>
       <View class="flex-row gap-4">
@@ -94,10 +102,12 @@ const engineList = computed(() => engines.value.join(","))
     <template #status><CompileStatus /></template>
     <template #sidebar><Text class="px-4 text-sm text-foreground">Sidebar</Text></template>
     <template #editorStrip="{ pane }"><PaneBar :pane="pane" title="Page one" /></template>
-    <template #rail="{ pane }"><PaneRail :pane="pane" :files="files" /></template>
+    <template #rail="{ pane }"><PaneRail :pane="pane" :files="files" pageId="page-1" @changed="reloadFiles" /></template>
     <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
     <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
     <template #editor="{ pane }"><Text :testID="`editor-${pane.key}`" class="p-4 text-sm text-foreground">editor {{ pane.key }}</Text></template>
     <template #preview="{ pane }"><PreviewPane :pane="pane" :source="source" :engine="engineOf(pane.key)" /></template>
   </AppShell>
+  <DialogHost />
+  </View>
 </template>

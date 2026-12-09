@@ -16,12 +16,13 @@ const text = computed(() => {
   return `Mycel ${version.value} is available.`
 })
 const idle = computed(() => phase.value === "available")
+const installable = computed(() => foundUpdate()?.canInstall ?? true)
 </script>
 
 <template>
   <View v-if="shown" testID="update-notice" class="h-10 flex-row items-center gap-3 border-b border-border bg-muted px-4">
     <Text class="flex-1 text-sm text-foreground">{{ text }}</Text>
     <Button v-if="idle" testID="update-notice-later" label="Later" variant="ghost" size="sm" @press="later" />
-    <Button v-if="idle" testID="update-notice-install" label="Update and restart" variant="primary" size="sm" @press="() => void installFoundUpdate()" />
+    <Button v-if="idle" testID="update-notice-install" :label="installable ? 'Update and restart' : 'Download'" variant="primary" size="sm" @press="() => void installFoundUpdate()" />
   </View>
 </template>

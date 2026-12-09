@@ -19,6 +19,8 @@ const props = withDefaults(
     dim?: boolean
     /** A mono face, for file names. */
     mono?: boolean
+    /** Takes the room of a row with a button beside it. */
+    fill?: boolean
     /** A number or short detail before the label (`2.1`). */
     prefix?: string
     testID?: string
@@ -31,7 +33,7 @@ const emit = defineEmits<{ press: [] }>()
 const style = computed(() => ({ paddingLeft: 8 + (props.level ?? 0) * 12 }))
 const frame = computed(
   () =>
-    `min-h-7 flex-row items-center gap-1.5 rounded-(--radius-sm) border-l-2 border-transparent py-1 pr-2 ${WASH} ${FOCUS} hover:bg-foreground/6 active:bg-foreground/12 selected:border-primary selected:bg-accent${props.dim ? " opacity-70" : ""}`,
+    `min-h-7 flex-row items-center gap-1.5 rounded-(--radius-sm) border-l-2 border-transparent py-1 pr-2 ${WASH} ${FOCUS} hover:bg-foreground/6 active:bg-foreground/12 selected:border-primary selected:bg-accent${props.dim ? " opacity-70" : ""}${props.fill ? " min-w-0 flex-1" : ""}`,
 )
 const text = computed(
   () => `min-w-0 shrink text-sm ${props.mono ? "font-mono " : ""}${props.current ? "font-semibold text-foreground" : "text-muted-foreground"}`,

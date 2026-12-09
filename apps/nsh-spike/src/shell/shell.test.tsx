@@ -167,3 +167,97 @@ test("each pane's view mode and the widths are what the last launch left", async
   await app.waitUntil(() => JSON.parse(app.storage()[LAYOUT_KEY] ?? "{}").panes?.a?.mode === "split")
   expect(JSON.parse(app.storage()[LAYOUT_KEY] ?? "{}").panes.b.mode).toBe("edit")
 })
+
+/** The width of what `selector` names, in points. */
+const widthOf = (app: Awaited<ReturnType<typeof open>>, selector: string) => app.layout(selector)?.width ?? 0
+
+test("the divider between the editor and the preview is dragged, remembered and read back", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  const before = widthOf(app, "id:pane:a:editor")
+  await app.drag("label:Resize the editor and the preview", { x: 120, y: 0 })
+  const after = widthOf(app, "id:pane:a:editor")
+  expect(after).toBeGreaterThan(before + 100)
+  expect(JSON.parse(app.storage()[LAYOUT_KEY] ?? "{}").panes.a.editorWidth).toBe(Math.round(after))
+
+  const again = await open("./fixture/ShellApp.tsx", { ...DESKTOP, storage: { [LAYOUT_KEY]: app.storage()[LAYOUT_KEY] ?? "" } })
+  await again.waitFor("editor-a made 1")
+  expect(Math.abs(widthOf(again, "id:pane:a:editor") - after)).toBeLessThan(2)
+})
+
+test("the divider stops at the sides' minimum widths", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  await app.drag("label:Resize the editor and the preview", { x: -2000, y: 0 })
+  expect(widthOf(app, "id:pane:a:editor")).toBeGreaterThanOrEqual(240)
+  await app.drag("label:Resize the editor and the preview", { x: 4000, y: 0 })
+  expect(widthOf(app, "id:pane:a:preview")).toBeGreaterThanOrEqual(240)
+})
+
+test("the divider between two panes is dragged and remembered", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  await app.keyboard.press("mod+\\")
+  await app.waitFor("editor-b made 1")
+  const before = widthOf(app, "id:pane:a")
+  await app.drag("label:Resize >> nth=1", { x: 150, y: 0 })
+  const after = widthOf(app, "id:pane:a")
+  expect(after).toBeGreaterThan(before + 100)
+  expect(JSON.parse(app.storage()[LAYOUT_KEY] ?? "{}").firstPaneWidth).toBe(Math.round(after))
+})
+
+test("a narrow window shows the focused pane alone and a switch for the other", async () => {
+  const app = await open("./fixture/ShellNarrowApp.tsx", { platform: "linux", width: 760, height: 820 })
+  await app.waitFor("editor-a made 1")
+  await app.keyboard.press("mod+\\")
+  await app.waitFor("b split focused")
+  await app.waitFor("id:pane-switch")
+  expect(app.shows("id:pane:a")).toBe(false)
+  expect(app.shows("id:pane:b")).toBe(true)
+
+  await app.press("Alpha")
+  await app.waitFor("a split focused")
+  expect(app.shows("id:pane:b")).toBe(false)
+  expect(app.shows("id:pane:a")).toBe(true)
+  // Both panes' content stays made: switching is not closing.
+  expect(app.shows("editor-a made 2")).toBe(false)
+
+  // With one pane there is nothing to switch.
+  await app.press("id:toggle-split")
+  await app.press("Beta")
+  await app.waitFor("b split focused")
+})
+
+test("a wide window shows both panes and no switch", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  await app.keyboard.press("mod+\\")
+  await app.waitFor("editor-b made 1")
+  expect(app.shows("id:pane-switch")).toBe(false)
+  expect(app.shows("id:pane:a")).toBe(true)
+  expect(app.shows("id:pane:b")).toBe(true)
+})
+
+test("the Page actions menu lists the registered page commands in groups and runs the chosen one", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  await app.press("id:page-actions")
+  await app.waitFor("Template options…")
+  await app.waitFor("Files…")
+  await app.waitFor("Export…")
+  await app.waitFor("Delete page…")
+  // File-only commands that can't act (Close file) and ones nobody registered (Show in folder) aren't offered.
+  expect(app.shows("Close file")).toBe(false)
+  expect(app.shows("Show in folder")).toBe(false)
+  await app.press("Files…")
+  await app.waitFor("ran files")
+})
+
+test("the header has Open to the side only while a lane registers it", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  // The shell registers it itself (it shows the second pane until the pages lane takes over).
+  await app.press("id:open-to-side")
+  await app.waitFor("b split focused")
+  await app.waitUntil(() => app.accessibility("id:open-to-side")?.disabled === true)
+})

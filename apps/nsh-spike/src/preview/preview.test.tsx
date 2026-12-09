@@ -152,3 +152,92 @@ test("open to the side shows the page in a second pane on an engine of its own, 
   await app.press("id:pane-close:b")
   await app.waitUntil(() => !app.shows("id:pane:b"))
 })
+
+/** An in-memory `Pages` file store for the rail's Files actions. */
+function fakePages(initial: Record<string, "source" | "asset">) {
+  const files = new Map(Object.entries(initial))
+  const calls: string[] = []
+  const members = {
+    "Pages.files": async () => [...files].map(([path, kind]) => ({ path, kind, size: 1 })),
+    "Pages.writeFile": async (id: string, path: string, data: Uint8Array) => {
+      calls.push(`write ${id} ${path} ${Object.keys(data).length}`)
+      files.set(path, /\.(typ|bib)$/.test(path) ? "source" : "asset")
+    },
+    "Pages.removeFile": async (id: string, path: string) => {
+      calls.push(`remove ${id} ${path}`)
+      files.delete(path)
+    },
+  }
+  return { members, calls, files }
+}
+const STORED = { "ch1.typ": "source", "fig.png": "asset", "spare.png": "asset" } as const
+
+test("Add files… writes the picked files to the page, numbers a taken name and lists them", async () => {
+  const pages = fakePages(STORED)
+  const app = await open(APP, { ...DESKTOP, modules: { "mycel-native": pages.members } })
+  await app.waitFor("id:rail-tab")
+  await app.press("Files")
+  app.onPick(() => [
+    { name: "fig.png", data: new Uint8Array([1, 2, 3]) },
+    { name: "refs.bib", data: new Uint8Array([4]) },
+  ])
+  await app.press("id:add-files")
+  await app.waitFor("Added 2 files")
+  expect(pages.calls).toEqual(["write page-1 fig-2.png 3", "write page-1 refs.bib 1"])
+  await app.waitFor("id:file:fig-2.png")
+  expect(app.shows("id:file:refs.bib")).toBe(true)
+})
+
+test("a cancelled Add files… changes nothing", async () => {
+  const pages = fakePages(STORED)
+  const app = await open(APP, { ...DESKTOP, modules: { "mycel-native": pages.members } })
+  await app.waitFor("id:rail-tab")
+  await app.press("Files")
+  await app.press("id:add-files")
+  await app.wait(200)
+  expect(pages.calls).toEqual([])
+})
+
+test("deleting a file asks first: Keep leaves it, Delete removes it", async () => {
+  const pages = fakePages(STORED)
+  const app = await open(APP, { ...DESKTOP, modules: { "mycel-native": pages.members } })
+  await app.waitFor("id:rail-tab")
+  await app.press("Files")
+  await app.press("id:delete:spare.png")
+  await app.waitFor("Delete this file?")
+  expect(app.texts().some((t) => t.includes("Deleted files can't be brought back with undo."))).toBe(true)
+  await app.press("Keep")
+  await app.wait(200)
+  expect(pages.calls).toEqual([])
+  expect(app.shows("id:file:spare.png")).toBe(true)
+
+  await app.press("id:delete:spare.png")
+  await app.press("Delete")
+  await app.waitFor("Deleted spare.png")
+  expect(pages.calls).toEqual(["remove page-1 spare.png"])
+  await app.waitUntil(() => !app.shows("id:file:spare.png"))
+})
+
+test("deleting a file the document reads warns that it will error where it's used", async () => {
+  const pages = fakePages(STORED)
+  const app = await open(APP, { ...DESKTOP, modules: { "mycel-native": pages.members } })
+  await app.waitFor("id:rail-tab")
+  await app.press("Files")
+  await app.press("id:delete:fig.png")
+  await app.waitFor("Delete this file?")
+  expect(app.texts().some((t) => t.includes("The document uses this file; after deleting it, the document shows an error where it's used."))).toBe(true)
+  await app.press("Keep")
+})
+
+test("Remove unused (N) asks once and removes every file nothing reads", async () => {
+  const pages = fakePages(STORED)
+  const app = await open(APP, { ...DESKTOP, modules: { "mycel-native": pages.members } })
+  await app.waitFor("id:rail-tab")
+  await app.press("Files")
+  await app.waitFor("id:remove-unused")
+  await app.press("id:remove-unused")
+  await app.waitFor("Delete 2 files?")
+  await app.press("Delete")
+  await app.waitFor("Deleted 2 files")
+  expect(pages.calls.sort()).toEqual(["remove page-1 ch1.typ", "remove page-1 spare.png"].sort())
+})

@@ -150,3 +150,15 @@ test("two panes on one page: an edit in either shows in both and is written once
   await app.wait(300)
   expect(Number(said(app, "writes ")) - before).toBe(2)
 })
+
+test("the rail's Contents shows the numbers Typst printed before the headings", async () => {
+  const app = await open("./fixture/PanesNumberedApp.tsx", DESKTOP)
+  // The set rule is the first block: Alpha is block 1, Beta 3, Gamma 35.
+  await app.waitFor("id:contents-entry:35")
+  await app.waitFor("id:contents-entry:3")
+  await app.waitUntil(() => app.texts().includes("1.1"), { timeout: 6000 })
+  expect(app.texts().filter((t) => ["1", "1.1", "2"].includes(t))).toEqual(["1", "1.1", "2"])
+  // Choosing a numbered entry still selects its block.
+  await app.press("id:contents-entry:35")
+  await caretIn(app, "35")
+})

@@ -9,12 +9,13 @@
 // changes all three.
 import { View, platform } from "nsh"
 import { computed } from "vue"
+import ActionMenu from "../ui/ActionMenu.vue"
 import AppMenuBar from "../ui/AppMenuBar.vue"
 import IconButton from "../ui/IconButton.vue"
 import Segmented from "../ui/Segmented.vue"
 import type { SegmentedOption } from "../ui/types"
 import { menuBarHidden } from "./menuBar"
-import { COMMANDS, run, shortcutOf } from "./commands"
+import { COMMANDS, isEnabled, isRegistered, pageMenuEntries, run, shortcutOf, type CommandId } from "./commands"
 import { focusedMode, layout, type ViewMode } from "./layout"
 
 /** macOS draws the application menu in its own bar; elsewhere it is hidden when the user chose so (Hide Menu Bar). */
@@ -32,6 +33,7 @@ const viewMode = computed<string>({
 })
 const sidebarOpen = computed(() => layout.value.sidebarOpen)
 const split = computed(() => layout.value.split)
+const pageItems = computed(() => pageMenuEntries())
 </script>
 
 <template>
@@ -59,8 +61,17 @@ const split = computed(() => layout.value.split)
       :selected="split"
       @press="() => run('toggle-split')"
     />
+    <IconButton
+      v-if="isRegistered('open-to-side')"
+      testID="open-to-side"
+      icon="open"
+      :label="COMMANDS['open-to-side'].label"
+      :disabled="!isEnabled('open-to-side')"
+      @press="() => run('open-to-side')"
+    />
     <View class="flex-row items-center gap-1">
       <slot name="actions" />
+      <ActionMenu v-if="pageItems.length" testID="page-actions" label="Page actions" :items="pageItems" @select="(id) => run(id as CommandId)" />
     </View>
   </View>
 </template>

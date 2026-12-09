@@ -25,13 +25,15 @@ const message = computed(() => {
     return p && p.total ? `Downloading Mycel ${update.version}: ${sizeLabel(p.received)} of ${sizeLabel(p.total)}.` : `Downloading Mycel ${update.version}…`
   }
   if (update && phase.value === "installing") return `Installing Mycel ${update.version}. Mycel restarts when it is done.`
-  if (update) return `Mycel ${update.version} is available.${update.notes ? ` ${update.notes}` : ""}`
   const result = outcome.value
+  if (result?.kind === "failed" && update) return result.message
+  if (update) return `Mycel ${update.version} is available.${update.notes ? ` ${update.notes}` : ""}`
   if (result?.kind === "checking") return "Looking for updates…"
   if (result?.kind === "latest") return `Mycel ${result.version || current} is the latest version.`
   if (result?.kind === "failed") return result.message.startsWith("Couldn't") ? result.message : `Couldn't check for updates: ${result.message}`
   return ""
 })
+const installable = computed(() => found.value?.canInstall ?? true)
 const offering = computed(() => found.value !== null && phase.value === "available")
 const busy = computed(() => phase.value === "downloading" || phase.value === "installing")
 </script>
@@ -41,7 +43,7 @@ const busy = computed(() => phase.value === "downloading" || phase.value === "in
     <Text testID="update-message" class="text-sm text-foreground">{{ message }}</Text>
     <template #footer>
       <Button v-if="offering" testID="update-later" label="Later" variant="outline" @press="later" />
-      <Button v-if="offering" testID="update-install" label="Update and restart" variant="primary" @press="() => void installFoundUpdate()" />
+      <Button v-if="offering" testID="update-install" :label="installable ? 'Update and restart' : 'Download'" variant="primary" @press="() => void installFoundUpdate()" />
       <Button v-if="!offering" testID="update-close" label="OK" :variant="busy ? 'outline' : 'primary'" :disabled="busy" @press="() => hideDialog('update')" />
     </template>
   </Dialog>
