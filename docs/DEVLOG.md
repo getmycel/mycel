@@ -1330,3 +1330,31 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   (`ext/library.rs`; `settle.rs` allows granted hosts).
 - **Left:** library packages (`libraryPackages`, `addLibraryPackage`, `removeLibraryPackage`, `addLibraryFolder`), the
   package cache, family aliases, then P2. Not tried by hand in the running app.
+
+## 2026-12-09 — NSH lane R: folder projects, import, Save As, font switch (port/nsh-native)
+
+- **Where lane R stands after four passes:** every facade stub in `apps/nsh-spike/src/native/` is real Rust
+  (`grep -c 'otNative("' src/native/*.ts` is 0 outside the tests). The passes did P0 and P1 (compile, regions,
+  crops, templates, plugins), linked files and page files, fonts, the library and its packages (kept on disk),
+  family aliases, links and backlinks, conflicts (keep mine / load theirs), HTML export, the workspaces registry,
+  reveal and rename, and this pass's P2.
+- **Folder projects:** `ext/project.rs` (module `Projects`) ports main's `project.rs`. Rust reads only folders the
+  user picked this run or added to the sidebar (`folders.json` in the data folder; the old TS `Storage` list is no
+  longer read). Linking a `.typ` page notes the files it took (`link_files`), so a save can tell an outside change
+  from Mycel's own; saving an open `.typ` page writes its other files beside it and asks before overwriting one
+  changed on disk. Lock order: the project's write lock is never taken while the workspace's lock is held
+  (`link_page` holds the workspace lock and then takes `files::WRITES`, so a shared lock would deadlock).
+- **Import:** `mycel-convert` is a path dependency of `mycel-native` (core unchanged). `Files.importDialog` reads
+  `.docx`, Markdown, `.typ` and `.mycel`, takes along the files beside the document that it refers to, and converts
+  again with `present` when some are missing (they become alt text and a note), as main's `contentsOf`.
+  `Pages.import` makes the page. File > Import… is wired; folder import and drops are not.
+- **Copy into workspace** copies the linked page's Yjs state into a new page (after the editor's pending edits are
+  written), so blocks, template and files come along unchanged.
+- **Save As / export to folder:** Save As on a shown page links it to the new file (a workspace page leaves for Open
+  files after a confirm); `Files.saveAs` with no `from` now takes the workspace page's files. Export to folder writes
+  `<name>/main.typ` and the files, never over a folder that has one.
+- **Fonts after a switch:** Typst can't unload a font (`MycelWorld` has `add_font` only), so switching away from a
+  workspace whose library had fonts starts every engine afresh under its id, before the new library's fonts arrive.
+  The engines lose what they were given; the next open and compile give it back.
+- **Checked:** `cargo clippy --all-targets -D warnings` clean; `nsh-vue check`; `nsh-vue test` 471 passed, 3 skipped
+  (Rust and TSX). Nothing in this pass was tried by hand in the running app.
