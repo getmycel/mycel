@@ -3,7 +3,7 @@
 // while a later version fails, "Compiling…" once a compile has taken a while,
 // and nothing compiled for a preview that has no width.
 import { expect, test } from "nsh/test"
-import { createCompile } from "./compile"
+import { createCompile, missingFonts } from "./compile"
 import { details, fakePort, sleep } from "./fake"
 import type { Compiled } from "./port"
 
@@ -160,4 +160,9 @@ test("an engine that throws is reported, and the pages stay", async () => {
   expect(compile.failure.value?.includes("engine gone")).toBe(true)
   expect(compile.pages.value).toEqual(["p"])
   compile.dispose()
+})
+
+test("the fonts a compile couldn't find are named, once each", () => {
+  expect(missingFonts(["@preview/x:1.0.0", "font Inter", "font Inter", "font  Lora ", "https://example.com/a"])).toEqual(["Inter", "Lora"])
+  expect(missingFonts([])).toEqual([])
 })

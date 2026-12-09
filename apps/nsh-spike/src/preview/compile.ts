@@ -153,3 +153,7 @@ export function createCompile(options: CompileOptions) {
     },
   }
 }
+
+/** The font families a compile gave up finding (`CompileDetails.unresolved` lists them as `font <family>`). */
+export const missingFonts = (unresolved: readonly string[]): string[] =>
+  [...new Set(unresolved.filter((entry) => entry.startsWith("font ")).map((entry) => entry.slice(5).trim()).filter(Boolean))]

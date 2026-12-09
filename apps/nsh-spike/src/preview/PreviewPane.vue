@@ -13,6 +13,8 @@ import { previewFollow } from "../pane/prefs"
 import { currentTheme, themeChoice } from "../shell/theme"
 import type { PaneContext } from "../shell/layout"
 import Button from "../ui/Button.vue"
+import { setBlockedHosts, setMissingFonts } from "../library/library"
+import { missingFonts } from "./compile"
 import { holdPreview, previewFor, releasePreview } from "./registry"
 import { PAGE_GAP, wheelFactor, zoomKey } from "./zoom"
 
@@ -46,6 +48,16 @@ watch(
   () => session.fitRemembered(),
 )
 
+// What the focused pane's compile tells the library: the hosts it refused and the fonts it lacked.
+watch(
+  () => [props.pane.focused, compile.blocked.value, compile.details.value] as const,
+  ([focused, blocked, known]) => {
+    if (!focused) return
+    setBlockedHosts(blocked)
+    setMissingFonts(missingFonts(known?.unresolved ?? []))
+  },
+  { immediate: true },
+)
 // ---- Jumps -----------------------------------------------------------------------
 
 watch(
