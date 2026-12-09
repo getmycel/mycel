@@ -15,9 +15,9 @@ import DocumentRail from "./DocumentRail.vue"
 import { editorBridge } from "./editor-bridge"
 import { addPageFiles, removePageFiles, type PageFileEntry } from "./pageFiles"
 import { headingNumbers, withNumbers } from "./numbers"
-import { railFolded } from "./prefs"
+import { railFolded, railTab } from "./prefs"
 import { glideNextLayout } from "../ui/motion"
-import { createRail, NARROW_SIDE, openedWhileNarrow, setOpenedWhileNarrow, shownFolded } from "./rail"
+import { createRail, filesAskOf, NARROW_SIDE, openedWhileNarrow, setOpenedWhileNarrow, shownFolded, takeFilesAsk } from "./rail"
 
 const props = defineProps<{
   pane: PaneContext
@@ -92,6 +92,20 @@ function fold(next: boolean) {
   if (narrow.value) setOpenedWhileNarrow(props.pane.key, !next)
   else railFolded.set(next)
 }
+
+// "Files…": the Files tab shows for the page it was asked for even with no files (a tab with nothing in it
+// is hidden otherwise), and the rail opens on it once per ask.
+const forceFiles = computed(() => filesAskOf(props.pane.key)?.page === props.pageId)
+watch(
+  () => filesAskOf(props.pane.key)?.seq,
+  () => {
+    const ask = takeFilesAsk(props.pane.key)
+    if (ask === null || ask.page !== props.pageId) return
+    railTab.set("files")
+    fold(false)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -106,6 +120,7 @@ function fold(next: boolean) {
       :used="session.compile.used.value"
       :current="props.current ?? null"
       :folded="folded"
+      :forceFiles="forceFiles"
       @jump="(entry) => void rail.jump(entry)"
       @show="(path) => emit('show', path)"
       @fold="fold"

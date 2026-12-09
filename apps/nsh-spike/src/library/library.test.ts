@@ -3,6 +3,7 @@
 import { expect, test } from "nsh/test"
 import type { FunctionInfo } from "../native/engine"
 import { PLUGIN_SPEC } from "./library"
+import { templateFiles, templateTitle } from "./newFromTemplate"
 import { argsFromValues, defaultTemplateAttr, defaultTemplateSignature, formFor, templateArgsFromForm, templateShowLabel, unwrapContent, wrapContent, type TemplateAttr } from "./templateOptions"
 
 const signature = {
@@ -66,4 +67,27 @@ test("a plugin is named by scope, name and version", () => {
   expect(PLUGIN_SPEC.test("@mycel/kanban:0.1.0")).toBe(true)
   expect(PLUGIN_SPEC.test("@mycel/kanban")).toBe(false)
   expect(PLUGIN_SPEC.test("kanban:0.1.0")).toBe(false)
+})
+
+test("a starter's page is titled by its starter's name when there are several, else by its package", () => {
+  const one = { entrypoint: "main.typ", source: "", files: [], starters: [] }
+  expect(templateTitle(one, "@preview/charged-ieee:0.4.1")).toBe("charged-ieee")
+  expect(templateTitle(one, "@local/thesis:0.1.0")).toBe("thesis")
+  expect(templateTitle(one, "not a spec")).toBe("Untitled")
+  const many = {
+    entrypoint: "report.typ",
+    source: "",
+    files: [],
+    starters: [
+      { name: "Thesis", entrypoint: "thesis.typ", thumbnail: null },
+      { name: "Long report", entrypoint: "report.typ", thumbnail: null },
+    ],
+  }
+  expect(templateTitle(many, "@preview/multi:1.0.0")).toBe("Long report")
+})
+
+test("a starter's files go to the page except one named main.typ", () => {
+  const data = new Uint8Array([1])
+  const starter = { entrypoint: "main.typ", source: "", starters: [], files: [{ path: "refs.bib", data }, { path: "main.typ", data }, { path: "img/a.png", data }] }
+  expect(templateFiles(starter).map((f) => f.path)).toEqual(["refs.bib", "img/a.png"])
 })

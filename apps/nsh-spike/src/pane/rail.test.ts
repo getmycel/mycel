@@ -5,7 +5,7 @@ import { expect, test } from "nsh/test"
 import { fakeBridge, sleep } from "../preview/fake"
 import { PANES_KEY, parsePanePages } from "./panes"
 import { parseFolded, parseFollow, parseRailTab, parseRailWidth, RAIL_WIDTH } from "./prefs"
-import { NARROW_SIDE, OUTLINE_DELAY, PIN_HOLD, SPY_DELAY, createRail, shownFolded } from "./rail"
+import { NARROW_SIDE, OUTLINE_DELAY, PIN_HOLD, SPY_DELAY, askForFiles, createRail, filesAskOf, shownFolded, takeFilesAsk } from "./rail"
 
 const heading = (level: number, text: string) => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] })
 const doc = (...content: unknown[]) => JSON.stringify({ type: "doc", content })
@@ -106,4 +106,20 @@ test("the panes' pages read back, and anything unreadable is nothing shown", () 
   expect(parsePanePages(JSON.stringify({ a: 3, b: "" }))).toEqual({ a: null, b: null })
   expect(parsePanePages("garbage")).toEqual({ a: null, b: null })
   expect(parsePanePages(null)).toEqual({ a: null, b: null })
+})
+
+test("a Files… ask is acted on once, and stays about the page it named", () => {
+  expect(filesAskOf("z")).toBeUndefined()
+  expect(takeFilesAsk("z")).toBeNull()
+  askForFiles("z", "p1")
+  expect(filesAskOf("z")?.page).toBe("p1")
+  // A rail made again must not open itself again.
+  expect(takeFilesAsk("z")?.page).toBe("p1")
+  expect(takeFilesAsk("z")).toBeNull()
+  // Asking again is a new ask, and the page it names replaces the old one.
+  askForFiles("z", "p2")
+  expect(filesAskOf("z")?.page).toBe("p2")
+  expect(takeFilesAsk("z")?.page).toBe("p2")
+  // Each pane has its own.
+  expect(filesAskOf("y")).toBeUndefined()
 })
