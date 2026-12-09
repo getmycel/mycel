@@ -140,11 +140,11 @@ const TypstTyping = defineExtension({
   addInputRules: () => typstInputRules(),
 })
 
-/** `*bold*` as in Typst, `Mod-b` as before. */
-const TypstBold = Bold.extend({ addInputRules: () => [...BOLD_RULES] })
+/** `*bold*` as in Typst, `Mod-b` as before. No paste rules: pasted Typst goes in through `paste.ts`, and Markdown's `*x*` is emphasis, where Typst's is strong. */
+const TypstBold = Bold.extend({ addInputRules: () => [...BOLD_RULES], addPasteRules: () => [] })
 
 /** `_emphasis_` as in Typst: a single `*` is bold. */
-const TypstItalic = Italic.extend({ addInputRules: () => [...ITALIC_RULES] })
+const TypstItalic = Italic.extend({ addInputRules: () => [...ITALIC_RULES], addPasteRules: () => [] })
 
 /** Strikethrough on `Mod-Shift-x`: `Mod-Shift-s` is Save As (main's `MycelStrike`). */
 const MycelStrike = Strike.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-x": toggleMark("strike") }) })

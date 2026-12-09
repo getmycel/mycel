@@ -108,3 +108,17 @@ test("Tab and Shift+Tab indent and outdent a list item, Shift+Enter breaks the l
   await app.type("id:editor", "more")
   await app.waitUntil(() => /- two\s?\\\n\s*more/.test(source(app)))
 })
+
+test("pasted Typst source becomes blocks; Ctrl+Shift+V pastes it as text", async () => {
+  const app = await open("./fixture/EditorApp.tsx", { ...DESKTOP, clipboard: "some *plain* text" })
+  await app.waitFor("id:source")
+  await app.press("Hello")
+  await app.keyboard.press("mod+end")
+  await app.keyboard.press("enter")
+  await app.paste("id:editor", { text: "== Pasted\n\n- one\n- two" })
+  await app.waitUntil(() => source(app).includes("== Pasted\n\n- one\n- two"))
+  await app.keyboard.press("enter")
+  await app.keyboard.press("enter")
+  await app.keyboard.press("mod+shift+v")
+  await app.waitUntil(() => source(app).includes("some \\*plain\\* text"))
+})
