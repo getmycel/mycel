@@ -3,7 +3,36 @@
   "id": "dev.getmycel.mycelnsh",
   "version": "0.1.0",
   "build": 1,
+  "icon": "icon.png",
   "theme": "theme.json",
+  "singleInstance": true,
+  "fileTypes": [
+    {
+      "name": "Typst document",
+      "extensions": ["typ"],
+      "mimeTypes": ["text/vnd.typst"],
+      "role": "editor"
+    },
+    {
+      "name": "Mycel document",
+      "extensions": ["mycel"],
+      "mimeTypes": ["application/vnd.mycel+zip"],
+      "role": "editor"
+    }
+  ],
+  "window": {
+    "title": "Mycel",
+    "defaultSize": { "width": 1280, "height": 800 },
+    "minSize": { "width": 720, "height": 480 }
+  },
+  "capabilities": {
+    "network": { "hosts": ["packages.typst.org"] },
+    "picker": true,
+    "clipboard": true,
+    "application": true,
+    "windows": true,
+    "openUrl": { "schemes": ["http", "https", "mailto"] }
+  },
   "dependencies": {
     "nsh-vue": {
       "github": "Snoozyman/nsh-vue",
