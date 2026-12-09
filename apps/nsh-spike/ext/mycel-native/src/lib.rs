@@ -28,6 +28,7 @@ mod preview;
 mod settle;
 mod store;
 mod workspace;
+mod workspaces;
 mod ydoc;
 
 use mycel_world::{Engine, Severity};
@@ -40,7 +41,8 @@ fn native(registry: &mut Registry) {
         .module::<Samples>()
         .module::<files::Files>()
         .module::<workspace::Pages>()
-        .module::<library::Library>();
+        .module::<library::Library>()
+        .module::<workspaces::Workspaces>();
 }
 
 /// The fonts installed on this machine, scanned once per run.

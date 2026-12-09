@@ -76,6 +76,16 @@ Family aliases: a font request for a family Mycel can't ship is answered with `a
 (`scripts/font-store.ts`'s alias table, copied into `settle.rs`), which helps only where an engine has the stand-in
 (installed on the system or added to the library); the font store itself isn't shipped (PARITY "Runtime fonts").
 
+The workspaces (`listWorkspaces`, `currentWorkspace`, `createWorkspace`, `renameWorkspace`, `switchWorkspace`,
+`deleteWorkspace`, `workspaceSettings`, `setWorkspaceSettings`) are done: `ext/workspaces.rs`, module `Workspaces`, keeps
+main's registry document `mycel-workspaces` and names each workspace's documents with its prefix
+(`${prefix}mycel-index`, `${prefix}mycel-page-<id>`), so a database copied from the desktop app opens its workspaces.
+The choice is the data folder's `workspace` file (main's `localStorage` `mycel:workspace`). Switching opens the other
+index (calls already running finish on the one left), resets the library's fonts and hosts, and fires `Pages` change.
+Delete is refused for the open workspace and the last one (the store switches first, as main does); it takes the entry
+off the list, then erases the pages, their file links and the index, then the assets only that workspace named. A file
+linked to another workspace's page isn't linked here: opening it makes a page in this workspace and moves the link.
+
 ## P2: files around the edges, folders, workspaces, import, HTML
 
 | Facade stub | Rust to add | Ports |
@@ -94,14 +104,6 @@ Family aliases: a font request for a family Mycel can't ship is answered with `a
 | `project.noteProjectFiles` | `Projects::note_files(path: String, rels: Vec<String>) -> Result<(), String>` | `tauri/project.rs` `project_note_files` (301) |
 | `project.changedProjectFiles` | `Projects::changed_files(path: String) -> Result<Vec<String>, String>` (async) | `tauri/project.rs` `project_changed_files` (308) |
 | `project.missingProjectFiles` | `Projects::missing(path: String, rels: Vec<String>) -> Result<Vec<String>, String>` (async) | `tauri/files.rs` `file_missing` (818) |
-| `workspace.listWorkspaces` | new `#[module] Workspaces` (`ext/workspace.rs`): `Workspaces::list(sys) -> Result<Vec<WorkspaceEntry>, String>` (registry doc `mycel-workspaces`) | `store/workspaces.ts` `WorkspaceRegistry.list` |
-| `workspace.currentWorkspace` | `Workspaces::current(sys) -> Result<WorkspaceEntry, String>` | `web/composables/useWorkspace.ts` |
-| `workspace.createWorkspace` | `Workspaces::create(name: String, sys) -> Result<WorkspaceEntry, String>` | `store/workspaces.ts` |
-| `workspace.renameWorkspace` | `Workspaces::rename(id: String, name: String, sys) -> Result<(), String>` | `store/workspaces.ts` |
-| `workspace.switchWorkspace` | `Workspaces::switch_to(id: String, sys) -> Result<(), String>` (async; closes open pages, reopens the index under its prefix; fires `Pages` change) | `web/composables/useWorkspace.ts` `leaveFor` (237) |
-| `workspace.deleteWorkspace` | `Workspaces::delete(id: String, sys) -> Result<(), String>` (async; its docs and unshared assets) | `web/composables/useWorkspace.ts` `deleteWorkspace` (245) |
-| `workspace.workspaceSettings` | `Workspaces::settings(sys) -> Result<WorkspaceSettings, String>` | `store/index.ts` `Workspace.settings` (318) |
-| `workspace.setWorkspaceSettings` | `Workspaces::set_settings(settings: WorkspaceSettings, sys) -> Result<(), String>` | `web/composables/useWorkspace.ts` `update` |
 
 ## Parity: main's 73 desktop commands (`tauri/lib.rs` `handlers()`)
 

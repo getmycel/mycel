@@ -112,9 +112,9 @@ Sidebar chrome:
 
 Workspaces and spaces:
 - [x] Space switcher: Mycel workspace, workspaces, "New workspace…", Open files, folders, "Add folder…", "Remove <folder> from the sidebar" — `SpaceSwitcher.vue` — switch spaces, list changes
-- [~] Several workspaces per device, switch reloads — `useWorkspace.ts: WorkspaceRegistry`, `App.vue: switchWorkspace` — switch, pages differ, first keeps old names (UI done over `listWorkspaces`/`switchWorkspace`, which are Rust stubs)
-- [~] New workspace dialog (name) — `WorkspaceDialog.vue` — Create (UI done; `createWorkspace` is a Rust stub)
-- [~] Workspace settings: name, editor text look ("Like the template" / "Mycel's own look"), "Delete workspace…" when more than one — `WorkspaceDialog.vue` — look applies to the editor text (UI done; `setWorkspaceSettings` is a Rust stub; look applying to the editor is lane B's)
+- [x] Several workspaces per device, switch reloads — `useWorkspace.ts: WorkspaceRegistry`, `App.vue: switchWorkspace` — switch, pages differ, first keeps old names (native: `ext/workspaces.rs`, main's registry doc and prefixes)
+- [x] New workspace dialog (name) — `WorkspaceDialog.vue` — Create
+- [~] Workspace settings: name, editor text look ("Like the template" / "Mycel's own look"), "Delete workspace…" when more than one — `WorkspaceDialog.vue` — look applies to the editor text (settings native; look applying to the editor is lane B's)
 - [~] Workspace in this app's data folder — `workspace.rs` — spike opens its own seeded copy of `mycel.sqlite`, read-only for the desktop's data
 
 Open files (single files from disk):

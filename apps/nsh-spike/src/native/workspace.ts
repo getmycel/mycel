@@ -6,9 +6,8 @@
 // never as a `Y.Doc`. The open → check → edit → close contract of `Pages`
 // stays (see `src/pages/pages.ts`): edits are written only after `checkPage`
 // said `null`.
-import { Pages, type Page, type PageInfo } from "mycel-native"
+import { Pages, Workspaces, type Page, type PageInfo } from "mycel-native"
 import type { BlockJson, EngineId } from "./engine"
-import { notNative } from "./not-native"
 
 export type { Page, PageInfo }
 
@@ -77,42 +76,43 @@ export interface PageFile {
 
 /** Every workspace on this device, the first one first, then oldest first. */
 export function listWorkspaces(): Promise<WorkspaceEntry[]> {
-  return notNative("workspace.listWorkspaces")
+  return Workspaces.list()
 }
 
 /** The workspace open now. */
 export function currentWorkspace(): Promise<WorkspaceEntry> {
-  return notNative("workspace.currentWorkspace")
+  return Workspaces.current()
 }
 
 /** Makes a workspace named `name` (it isn't opened). */
 export function createWorkspace(name: string): Promise<WorkspaceEntry> {
-  return notNative("workspace.createWorkspace")
+  return Workspaces.create(name)
 }
 
 /** Renames workspace `id`. */
 export function renameWorkspace(id: string, name: string): Promise<void> {
-  return notNative("workspace.renameWorkspace")
+  return Workspaces.rename(id, name)
 }
 
 /** Closes the open workspace (its pages saved) and opens workspace `id`; the page list changes. */
 export function switchWorkspace(id: string): Promise<void> {
-  return notNative("workspace.switchWorkspace")
+  return Workspaces.switchTo(id)
 }
 
 /** Deletes workspace `id`, its pages and the assets no other workspace uses; refused for the open one and the last one. */
 export function deleteWorkspace(id: string): Promise<void> {
-  return notNative("workspace.deleteWorkspace")
+  return Workspaces.delete(id)
 }
 
 /** The open workspace's settings. */
-export function workspaceSettings(): Promise<WorkspaceSettings> {
-  return notNative("workspace.workspaceSettings")
+export async function workspaceSettings(): Promise<WorkspaceSettings> {
+  const settings = await Workspaces.settings()
+  return { editorLook: settings.editorLook === "mycel" ? "mycel" : "template" }
 }
 
 /** Changes the open workspace's settings. */
 export function setWorkspaceSettings(settings: WorkspaceSettings): Promise<void> {
-  return notNative("workspace.setWorkspaceSettings")
+  return Workspaces.setSettings(settings)
 }
 
 // ---------------------------------------------------------------------------
