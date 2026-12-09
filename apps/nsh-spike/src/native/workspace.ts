@@ -8,6 +8,7 @@
 // said `null`.
 import { Pages, Workspaces, type Page, type PageInfo } from "mycel-native"
 import type { BlockJson, EngineId } from "./engine"
+import { notNative } from "./not-native"
 
 export type { Page, PageInfo }
 
@@ -260,6 +261,20 @@ export async function checkPage(id: string, blocks: BlockJson): Promise<string |
 /** Writes the editor's `blocks` into open page `id` (title and `updatedAt` follow); resolves its Typst. */
 export async function editPage(id: string, blocks: BlockJson): Promise<string> {
   return Pages.edit(id, blocks)
+}
+
+/**
+ * Writes document attributes `attrs` (`template`, `defaultTemplateArgs`; a
+ * `null` value removes one) into open page `id`'s `attrs` map, beside its
+ * blocks: `editPage` writes the blocks only, as main's Yjs binding does, and
+ * its Typst then carries these. Rejects while the page is read-only. Rust
+ * writes synchronously (as `Pages.edit`), before this returns its promise, so
+ * an edit made right after is saved with them in its Typst.
+ */
+export async function writePageAttrs(id: string, attrs: Record<string, unknown>): Promise<void> {
+  void id
+  void attrs
+  return notNative("workspace.writePageAttrs")
 }
 
 /** Lets open page `id` go (its edits are saved as made). */

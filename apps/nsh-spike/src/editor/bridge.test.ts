@@ -1,4 +1,4 @@
-import { createRichEditor, insertContent, setTextSelection } from "nsh/base"
+import { createRichEditor, insertContent, setTextSelection, undo } from "nsh/base"
 import { expect, test } from "nsh/test"
 import { Typst } from "mycel-native"
 import { caretLocation, createEditorBridge, measuredBox, replaceBlocks, revealDecoration, revealPath, textLength } from "./bridge"
@@ -41,6 +41,30 @@ test("another pane's blocks replace the document and keep the caret", () => {
   replaceBlocks(editor, Typst.toBlocks("= Notes\n\nHello world, again\n"))
   expect(Typst.toTypst(JSON.stringify(editor.getJSON()))).toContain("Hello world, again")
   expect(caretLocation(editor)).toEqual({ path: [1], text: "Hello" })
+})
+
+const TEMPLATED = '#import "@preview/charged-ieee:0.1.4": ieee\n#show: ieee.with(title: [A paper])\n\nHello world\n'
+
+test("another pane's template comes with its blocks, as one change, without an undo step of its own", async () => {
+  const editor = editorOf()
+  const bridge = createEditorBridge(editor, measuredBox())
+  let changes = 0
+  bridge.onChange(() => changes++)
+  // As the other pane's editor reports its document: what the echo check compares.
+  const given = JSON.stringify(editorOf(TEMPLATED).getJSON())
+  replaceBlocks(editor, given)
+  await settled()
+  expect(editor.getJSON().attrs?.template).toEqual(JSON.parse(given).attrs.template)
+  expect(JSON.stringify(editor.getJSON())).toBe(given)
+  expect(changes).toBe(1)
+  // Undo takes back the blocks the other pane gave; the template it wrote stays.
+  editor.run(undo())
+  expect(editor.getJSON().attrs?.template).toEqual(JSON.parse(given).attrs.template)
+  expect(editor.undoDepth).toBe(0)
+  // A document without one takes it away.
+  replaceBlocks(editor, Typst.toBlocks("Hello world\n"))
+  expect(editor.getJSON().attrs?.template ?? null).toBe(null)
+  bridge.dispose()
 })
 
 /** Session events arrive after the call that caused them. */

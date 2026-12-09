@@ -15,6 +15,7 @@ import { chain, scrollIntoView, setTextSelection, type RichDecoration, type Rich
 import { DURATION, REVEAL_FADE } from "../ui/motion"
 import type { BlockPlace, CaretLocation, EditorBridge, EditorScroll, Stop } from "../pane/editor-bridge"
 import { blockAt, nodeSize, rangeAt, topBlocks } from "./blocks"
+import { docAttrsOf, setDocAttrs } from "./frontmatter/docAttr"
 
 /** The editor's box, as its view measures it. */
 export interface EditorBox {
@@ -159,11 +160,15 @@ export function revealPath(editor: RichEditorSession, path: readonly number[], p
 
 /**
  * Replaces the document with `blocks` from another pane, keeping the caret
- * where the new document still has room for it.
+ * where the new document still has room for it. Its page attributes (the
+ * template) come too: `setContent` leaves them, and the other pane already
+ * wrote them, so they are set without an undo step here.
  */
 export function replaceBlocks(editor: RichEditorSession, blocks: string): void {
   const { anchor = 0, head = 0 } = editor.selection
-  editor.setContent(JSON.parse(blocks) as RichNodeJSON, "json")
+  const doc = JSON.parse(blocks) as RichNodeJSON
+  editor.setContent(doc, "json")
+  setDocAttrs(editor, docAttrsOf(doc))
   const size = nodeSize(editor.getJSON()) - 2
   editor.run(setTextSelection(Math.min(anchor, size), Math.min(head, size)))
 }

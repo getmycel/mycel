@@ -4,9 +4,17 @@
 // editor's document writes back as no change (`Pages.check`): only then do
 // edits go to the page, so nothing the editor can't show is written away.
 //
+// The page's document attributes (its template and the default template's
+// options) are kept apart from its blocks, as main's store keeps them in the
+// page's `attrs` map (`DocAttrsSync`): an edit whose attributes changed writes
+// them first (`writePageAttrs`), then the blocks, whose Typst then has them.
+//
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { ref, shallowRef } from "nsh-vue"
 import { Pages, type Page } from "mycel-native"
+import { changedDocAttrs, docAttrsOf, type DocAttrs } from "../editor/frontmatter/docAttr"
+import { isNotNative } from "../native/not-native"
+import { writePageAttrs } from "../native/workspace"
 
 /** The engine pages compile in: their own, so a file document's files stay in engine 1. */
 export const PAGE_ENGINE = 2
@@ -22,7 +30,37 @@ export interface PagesOptions {
   engine?(): number
 }
 
-export function usePages(options: PagesOptions = {}) {
+/** The calls into Rust a page makes (a test gives fakes). */
+export interface PagesIo {
+  open(id: string, engineId: number): Promise<Page>
+  check(id: string, blocks: string): string | null
+  edit(id: string, blocks: string): string
+  close(id: string): void
+  /** Writes changed document attributes (`null` removes one); see `writePageAttrs`. */
+  writeAttrs(id: string, attrs: DocAttrs): Promise<void>
+}
+
+const NATIVE_IO: PagesIo = {
+  open: (id, engineId) => Pages.open(id, engineId),
+  check: (id, blocks) => Pages.check(id, blocks),
+  edit: (id, blocks) => Pages.edit(id, blocks),
+  close: (id) => Pages.close(id),
+  writeAttrs: (id, attrs) => writePageAttrs(id, attrs),
+}
+
+/** Said once per app run: document attributes aren't written until Rust can. */
+let attrsUnsaved = false
+
+/** The document attributes of the editor's document JSON `blocks` (none when it doesn't parse). */
+function attrsOfBlocks(blocks: string): DocAttrs {
+  try {
+    return docAttrsOf(JSON.parse(blocks) as { attrs?: Record<string, unknown> })
+  } catch {
+    return {}
+  }
+}
+
+export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
   const page = shallowRef<Page | null>(null)
   /** The open page's Typst, for the preview. */
   const source = ref("")
@@ -32,6 +70,8 @@ export function usePages(options: PagesOptions = {}) {
   const generation = ref(0)
   const error = ref<string | null>(null)
   let pending: { id: string; blocks: string } | undefined
+  /** The document attributes the open page has in Rust, as last read or written. */
+  let savedAttrs: { id: string; attrs: DocAttrs } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const attempt = <T>(run: () => T): T | undefined => {
@@ -44,14 +84,44 @@ export function usePages(options: PagesOptions = {}) {
     }
   }
 
+  /**
+   * Writes the document attributes of `blocks` that page `id` doesn't have
+   * yet, before its blocks, so the Typst the blocks' write gives has them.
+   * Until Rust can write them (`NotNative`) they stay in the editor only.
+   */
+  const writeAttrs = (id: string, blocks: string) => {
+    const was = savedAttrs?.id === id ? savedAttrs.attrs : {}
+    const next = attrsOfBlocks(blocks)
+    const changed = changedDocAttrs(was, next)
+    if (!changed) return
+    savedAttrs = { id, attrs: next }
+    let written: Promise<void>
+    try {
+      written = io.writeAttrs(id, changed)
+    } catch (e) {
+      written = Promise.reject(e)
+    }
+    written.catch((e: unknown) => {
+      if (isNotNative(e)) {
+        if (!attrsUnsaved) console.warn("the template and its options stay in the editor until Rust writes them:", String(e))
+        attrsUnsaved = true
+        return
+      }
+      // Not written: the next edit tries again.
+      if (savedAttrs?.id === id) savedAttrs = { id, attrs: was }
+      error.value = `The template couldn't be saved: ${String(e)}`
+    })
+  }
+
   /** Writes the edit waiting, if any. */
   const flush = () => {
     clearTimeout(timer)
     const edit = pending
     pending = undefined
     if (!edit) return
+    writeAttrs(edit.id, edit.blocks)
     attempt(() => {
-      const typst = Pages.edit(edit.id, edit.blocks)
+      const typst = io.edit(edit.id, edit.blocks)
       if (page.value?.id === edit.id) source.value = typst
       options.changed?.()
     })
@@ -66,7 +136,7 @@ export function usePages(options: PagesOptions = {}) {
     wanted = null
     flush()
     const open = page.value
-    if (open) attempt(() => Pages.close(open.id))
+    if (open) attempt(() => io.close(open.id))
     page.value = null
   }
 
@@ -89,13 +159,14 @@ export function usePages(options: PagesOptions = {}) {
       if (wanted !== id) return
       try {
         error.value = null
-        const opened = await Pages.open(id, options.engine?.() ?? PAGE_ENGINE)
+        const opened = await io.open(id, options.engine?.() ?? PAGE_ENGINE)
         if (wanted !== id) {
-          attempt(() => Pages.close(id))
+          attempt(() => io.close(id))
           return
         }
         readOnly.value = "checking"
         source.value = opened.source
+        savedAttrs = { id, attrs: attrsOfBlocks(opened.blocks) }
         page.value = opened
         generation.value++
       } catch (e) {
@@ -110,7 +181,7 @@ export function usePages(options: PagesOptions = {}) {
     const open = page.value
     if (!open) return
     try {
-      readOnly.value = Pages.check(open.id, blocks)
+      readOnly.value = io.check(open.id, blocks)
     } catch (e) {
       readOnly.value = `the check failed: ${String(e)}`
     }
