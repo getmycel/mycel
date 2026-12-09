@@ -59,6 +59,8 @@ const choose = (next: RailTab) => {
 </script>
 
 <template>
+  <!-- A root of its own: a root `v-if` is evaluated by the slot that made the rail, which would make it again at every change of its tabs. -->
+  <View class="flex-row">
   <!-- Folded: one button per tab opens the rail there. -->
   <View v-if="tabs.length && props.folded" testID="rail" accessibilityLabel="Document" class="w-9 items-center gap-1 border-l border-border bg-card py-1">
     <View v-for="t in tabs" :key="t.id" class="relative">
@@ -103,5 +105,6 @@ const choose = (next: RailTab) => {
       :current="props.current"
       @show="(path) => emit('show', path)"
     />
+  </View>
   </View>
 </template>
