@@ -52,3 +52,59 @@ test("the empty line with the caret hints at the menus", async () => {
   await app.type("id:editor", "x")
   await app.waitUntil(() => !app.texts().some((t) => t.includes("Type / for blocks")))
 })
+
+test("- and [ ] start a bulleted and a task list, ``` a code block", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n- one\n\n")
+  await app.waitUntil(() => source(app).includes("- one"))
+  await app.type("id:editor", "[ ] todo\n\n")
+  await app.waitUntil(() => source(app).includes("- [ ] todo"))
+  await app.type("id:editor", "```")
+  await app.keyboard.press("enter")
+  await app.type("id:editor", "let x")
+  await app.waitUntil(() => source(app).includes("```\nlet x\n```"))
+})
+
+test("mark shortcuts toggle bold, italic, underline, strike and code", async () => {
+  const app = await atEnd()
+  const marked = async (key: string, expected: string) => {
+    await app.type("id:editor", "\nword")
+    await app.keyboard.press("shift+home")
+    await app.keyboard.press(key)
+    await app.waitUntil(() => source(app).includes(expected))
+    await app.keyboard.press("end")
+  }
+  await marked("mod+b", "*word*")
+  await marked("mod+i", "_word_")
+  await marked("mod+u", "#underline[word]")
+  await marked("mod+shift+x", "#strike[word]")
+  await marked("mod+e", "`word`")
+})
+
+test("block shortcuts make headings, lists, a quote and a code block", async () => {
+  const block = async (key: string, expected: RegExp) => {
+    // A fresh editor each: Enter in a list or a quote would go on with it.
+    const app = await atEnd()
+    await app.type("id:editor", "\nline")
+    await app.keyboard.press(key)
+    await app.waitUntil(() => expected.test(source(app)))
+  }
+  await block("mod+alt+3", /\n=== line\n/)
+  await block("mod+shift+7", /\n\+ line\n/)
+  await block("mod+shift+8", /\n- line\n/)
+  await block("mod+shift+9", /\n- \[ \] line\n/)
+  await block("mod+shift+b", /#quote\(block: true\)\[\s*line\s*\]/)
+  await block("mod+alt+c", /```\nline\n```/)
+})
+
+test("Tab and Shift+Tab indent and outdent a list item, Shift+Enter breaks the line", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n- one\ntwo")
+  await app.keyboard.press("tab")
+  await app.waitUntil(() => /- one\n  - two/.test(source(app)))
+  await app.keyboard.press("shift+tab")
+  await app.waitUntil(() => /- one\n- two/.test(source(app)))
+  await app.keyboard.press("shift+enter")
+  await app.type("id:editor", "more")
+  await app.waitUntil(() => /- two\s?\\\n\s*more/.test(source(app)))
+})

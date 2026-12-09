@@ -157,11 +157,11 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
 
 Typing and shortcuts (`ShortcutsDialog.vue` is the list):
-- [~] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work" — spike: `=`, `+`, `*x*`, `_x_`, `$x$`, `$$ `, `---` tested (`editor.test.tsx`); `- `, `[ ] `, fenced code are StarterKit's, untested
-- [~] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them) — spike: Ctrl+Shift+X bound; Ctrl+B tested
+- [x] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work" — spike: each tested (`editor.test.tsx`); `- `, `[ ] ` and fenced code are StarterKit's
+- [x] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark — spike: each tested (`editor.test.tsx`; StarterKit binds all but Ctrl+Shift+X)
 - [x] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
-- [ ] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block
-- [ ] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list
+- [x] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block — spike: StarterKit's, each tested (`editor.test.tsx`)
+- [x] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list — spike: StarterKit's, tested (`editor.test.tsx`)
 - [x] Undo and redo, atom edits one step each — `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` — PORT.md: atom edits are undoable; menu Undo/Redo items are not wired (see E)
 - [ ] Paste Typst source becomes blocks; Ctrl+Shift+V pastes plain text — `editor/typst-paste.ts` — smoke: "Pasted Typst source turns into blocks"
 - [ ] Typed call (`#image("a.png")`, `#line()`, `#align(center)[hi]`) becomes a block when the caret leaves; one undo restores the text — `editor/typst-code.ts` — smoke: "a typed call closes the menu and becomes a block"
