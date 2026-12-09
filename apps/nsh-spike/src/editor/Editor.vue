@@ -9,9 +9,13 @@
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
 import { View, type ContextMenuEvent, type GestureResponderEvent } from "nsh"
-import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension } from "nsh/base"
+import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo } from "nsh/base"
 import { openUrl } from "nsh"
-import { computed, ref, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref, watch } from "vue"
+import { registerEditorBridge } from "../pane/editor-bridge"
+import { register } from "../shell/commands"
+import type { PaneKey } from "../shell/layout"
+import { createEditorBridge, measuredBox, onDocChange } from "./bridge"
 import ActionMenu from "../ui/ActionMenu.vue"
 import OptionList from "../ui/OptionList.vue"
 import { popupMenu } from "../ui/menu"
@@ -24,7 +28,8 @@ import { createSlashMenu, editorTick } from "./menus"
 import { mycelExtensions } from "./schema"
 import { watchTypedRules } from "./typing"
 
-const props = withDefaults(defineProps<{ content: string; editable?: boolean }>(), { editable: true })
+/** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
+const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey }>(), { editable: true, pane: undefined })
 const emit = defineEmits<{ change: [blocks: string]; ready: [blocks: string] }>()
 
 const slash = createSlashMenu()
@@ -44,6 +49,30 @@ const editor = createRichEditor({
 })
 slash.attach(editor)
 
+// What the pane's preview and rail ask of this editor.
+const box = measuredBox()
+const bridge = createEditorBridge(editor, box)
+// Once mounted: registering during setup would change what the parent is rendering.
+let unregister: (() => void) | undefined
+onMounted(() => {
+  if (props.pane) unregister = registerEditorBridge(props.pane, bridge)
+})
+// Edit > Undo and Redo act on the editor that last had the keyboard.
+let commandStops: (() => void)[] = []
+function claimCommands() {
+  commandStops.forEach((stop) => stop())
+  commandStops = [
+    register("undo", () => editor.run(undo()), () => editor.can(undo())),
+    register("redo", () => editor.run(redo()), () => editor.can(redo())),
+  ]
+}
+editor.on("focus", claimCommands)
+onUnmounted(() => {
+  unregister?.()
+  bridge.dispose()
+  commandStops.forEach((stop) => stop())
+})
+
 /**
  * What the empty paragraph with the caret suggests (main's `empty-line.ts`):
  * only that one, at the top level, so never in a table cell. By type, as
@@ -52,7 +81,7 @@ slash.attach(editor)
 const EMPTY_LINE_HINT = "Type / for blocks, # for Typst functions"
 
 const blocks = () => JSON.stringify(editor.getJSON())
-editor.on("revision", () => emit("change", blocks()))
+onDocChange(editor, (json) => emit("change", json))
 watchTypedRules(editor)
 // After setup, once whoever made this listens.
 queueMicrotask(() => emit("ready", blocks()))
@@ -203,12 +232,13 @@ const classes = {
 </script>
 
 <template>
-  <View class="flex-1" @contextMenu="openContextMenu">
+  <View class="flex-1" @contextMenu="openContextMenu" @layout="(e) => box.setViewport(e.bounds.size.height)">
     <RichEditor
       :editor="editor"
       :classes="classes"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
+      @contentSizeChange="(e) => box.setContent(e.contentSize.height)"
       testID="editor"
       class="flex-1"
     >
