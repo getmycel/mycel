@@ -9,7 +9,7 @@ import MountProbe from "./MountProbe.vue"
 </script>
 
 <template>
-  <AppShell sidebarTitle="Probe">
+  <AppShell sidebarTitle="Probe" :paneTitles="() => ({ a: 'Alpha', b: 'Beta' })">
     <template #title><Text class="text-sm text-foreground">Fixture</Text></template>
     <template #status><Text testID="status" class="text-xs text-muted-foreground">Compiled</Text></template>
     <template #sidebar><Text class="px-4 text-sm text-foreground">Sidebar content</Text></template>

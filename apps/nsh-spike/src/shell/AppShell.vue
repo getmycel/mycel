@@ -18,6 +18,9 @@ import { isEnabled, run, startCommands, useCommand } from "./commands"
 import {
   focusPane,
   layout,
+  narrowWindow,
+  paneShown,
+  reportWindowWidth,
   setFirstPaneWidth,
   setSidebarWidth,
   setSplit,
@@ -28,6 +31,7 @@ import {
   SIDEBAR_MIN,
   type PaneContext,
 } from "./layout"
+import Segmented from "../ui/Segmented.vue"
 import AppHeader from "./AppHeader.vue"
 import Pane from "./Pane.vue"
 import Sidebar from "./Sidebar.vue"
@@ -47,6 +51,8 @@ const props = defineProps<{
   preview?: PaneSlot
   /** Whether a pane has nothing to show (no page in it): then it is one area, its `editor` slot alone. */
   blank?: (pane: PaneContext) => boolean
+  /** The titles of the two panes, for the switch a narrow window shows (a pane without a page: empty). */
+  paneTitles?: () => { a: string; b: string }
 }>()
 
 void startLayout()
@@ -75,16 +81,32 @@ const sidebarOpen = computed(() => layout.value.sidebarOpen)
 const sidebarWidth = computed(() => layout.value.sidebarWidth)
 const split = computed(() => layout.value.split)
 const firstWidth = computed(() => (layout.value.split ? layout.value.firstPaneWidth : null))
+const switching = computed(() => split.value && narrowWindow.value)
+const switchOptions = computed(() => {
+  const titles = props.paneTitles?.()
+  return [
+    { value: "a", label: titles?.a || "First page" },
+    { value: "b", label: titles?.b || "Second page" },
+  ]
+})
+const focusedKey = computed<string>({
+  get: () => layout.value.focused,
+  set: (key) => focusPane(key === "b" ? "b" : "a"),
+})
 </script>
 
 <template>
-  <View testID="shell" class="flex-1 bg-background">
+  <View testID="shell" class="flex-1 bg-background" @layout="(e) => reportWindowWidth(e.bounds.size.width)">
     <AppHeader>
       <template #title><slot name="title" /></template>
       <template #status><slot name="status" /></template>
       <template #actions><slot name="actions" /></template>
     </AppHeader>
     <slot name="notices" />
+    <!-- Two panes don't fit a narrow window: the focused one shows, and this switches to the other. -->
+    <View v-if="switching" testID="pane-switch" class="h-10 flex-row items-center border-b border-border px-3">
+      <Segmented v-model="focusedKey" :options="switchOptions" accessibilityLabel="Page shown" size="sm" />
+    </View>
     <ResizablePanelGroup
       class="flex-1"
       handleClass="w-px bg-border transition-colors duration-120 ease-out group-hover:w-0.5 group-hover:bg-ring group-active:bg-ring motion-reduce:transition-none"
@@ -102,7 +124,7 @@ const firstWidth = computed(() => (layout.value.split ? layout.value.firstPaneWi
           <slot name="sidebar" />
         </Sidebar>
       </ResizablePanel>
-      <ResizablePanel :size="firstWidth" :minSize="320" @resize="(e) => split && setFirstPaneWidth(e.size)">
+      <ResizablePanel :visible="paneShown('a')" :size="firstWidth" :minSize="320" @resize="(e) => split && setFirstPaneWidth(e.size)">
         <Pane
           paneKey="a"
           :editorStrip="props.editorStrip"
@@ -115,7 +137,7 @@ const firstWidth = computed(() => (layout.value.split ? layout.value.firstPaneWi
           :blank="props.blank"
         />
       </ResizablePanel>
-      <ResizablePanel :visible="split" :minSize="320">
+      <ResizablePanel :visible="paneShown('b')" :minSize="320">
         <!-- The second pane's content exists only while it shows. -->
         <Pane
           v-if="split"
