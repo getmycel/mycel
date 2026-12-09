@@ -63,6 +63,8 @@ test("a compile's looks carry how each heading printed and the body size", async
       asked.push(JSON.stringify(ranges))
       return [{ text: "2.1 Background", style: STYLE }, { text: "Body", style: { ...STYLE, size: 12, weight: 400 } }]
     },
+    previewMain: async () => null,
+    layoutRegions: async () => null,
   }
   const two: RichNodeJSON = { type: "doc", content: doc.content!.slice(0, 2) }
   const looks = await computeLooks(port, two, "== Background\n\nBody\n", [], [{ width: 595, height: 842 }], [])

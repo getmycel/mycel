@@ -18,6 +18,7 @@ import type { BlockSpan, EditorRegions, PageSize, Ranges, RangeText, Serialized 
 import { degrade } from "../preview/port"
 import { rangeAt } from "./blocks"
 import { NO_HEADING_LOOKS, type HeadingLooks } from "./headingLook"
+import { DOC_PATH, LAYOUT_PATH, blocksToLayOut, layoutMain, layoutPageSize, layoutRule, pngSize, withRule } from "./oneColumn"
 
 /** A rectangle of a page image, in points, and the page it is cut from. */
 export interface BlockCrop {
@@ -91,6 +92,10 @@ export interface LooksPort {
   editorRegions(ranges: Ranges): Promise<EditorRegions | null>
   /** The text each range printed and its style (headings, the body text). */
   texts(ranges: Ranges): Promise<RangeText[] | null>
+  /** The main file the last compile ran (`oneColumn.ts` lays the page out again under it). */
+  previewMain(): Promise<string | null>
+  /** `editorRegions` of `source` compiled as `LAYOUT_PATH` under `main`, its pages drawn `width` pixels wide. */
+  layoutRegions(main: string, source: string, ranges: Ranges, width: number): Promise<EditorRegions | null>
 }
 
 /** Points of padding around a crop, as main's `REGION_PAD`. */
@@ -99,13 +104,85 @@ export const CROP_PAD = 2
 /** Pixels per point the pages are drawn at for crops: main's `RENDER_PT` (1.6), twice for dense screens. */
 export const CROP_PIXELS_PER_PT = 3.2
 
+/** The widest page image crops are cut from, in pixels. */
+const MAX_PAGE_PIXELS = 2400
+
+/** The pixel width to draw a page `width` points wide at for crops. */
+export function cropPixels(width: number): number {
+  return Math.min(Math.round(width * CROP_PIXELS_PER_PT), MAX_PAGE_PIXELS)
+}
+
 /** The engine's own calls for engine `id`'s document, its pages drawn `width` pixels wide. */
 export function engineLooksPort(id: number, width: number): LooksPort {
   return {
     serialize: (blocks) => degrade(() => engine.serialize(blocks), null),
-    editorRegions: (ranges) => degrade(() => engine.editorRegions(id, "/doc.typ", ranges, CROP_PAD, width), null),
-    texts: (ranges) => degrade(() => engine.texts(id, "/doc.typ", ranges), null),
+    editorRegions: (ranges) => degrade(() => engine.editorRegions(id, DOC_PATH, ranges, CROP_PAD, width), null),
+    texts: (ranges) => degrade(() => engine.texts(id, DOC_PATH, ranges), null),
+    previewMain: () => degrade(() => engine.previewMain(id), null),
+    layoutRegions: (main, source, ranges, pixels) =>
+      degrade(() => engine.layoutRegions(id, main, LAYOUT_PATH, source, ranges, CROP_PAD, pixels), null),
   }
+}
+
+/** The last one-column layout of an editor (each is a whole compile), kept while the laid-out text is the same. */
+export interface LayoutCache {
+  text: string | null
+  crops: Map<number, BlockCrop[]>
+}
+
+/** An empty `LayoutCache`. */
+export const layoutCache = (): LayoutCache => ({ text: null, crops: new Map() })
+
+/**
+ * The crops of the rendered blocks (by their index in `ranges`) laid out
+ * again in one column at an editor `column` points wide (`oneColumn.ts`),
+ * for those the compile's `regions` put in a column of their page, or all of
+ * them when the template's text is wider than the column. Empty when no
+ * block needs it or the engine can't lay out; a block the layout still finds
+ * in a column keeps its crop.
+ */
+async function oneColumnCrops(
+  port: LooksPort,
+  source: string,
+  spans: readonly BlockSpan[],
+  ranges: Ranges,
+  regions: EditorRegions,
+  pageSizes: readonly PageSize[],
+  column: number,
+  cache: LayoutCache,
+): Promise<Map<number, BlockCrop[]>> {
+  const rule = layoutRule(regions.textArea, column)
+  const chosen = blocksToLayOut(regions.rects, rule.pageWidth !== null)
+  const size = layoutPageSize(pageSizes, rule)
+  if (!chosen.length || !size) return new Map()
+  const { text, shift } = withRule(source, spans, rule.rule)
+  if (cache.text === text) return cache.crops
+  const main = await port.previewMain()
+  const laidMain = main === null ? null : layoutMain(main)
+  if (laidMain === null) return new Map()
+  const shifted = chosen.flatMap((i) => {
+    const range = ranges[i]
+    return range ? [[range[0] + shift, range[1] + shift] as const] : []
+  })
+  const found = await port.layoutRegions(laidMain, text, shifted, cropPixels(size.width))
+  if (!found) return new Map()
+  const images = new Map(found.pages.map((page) => [page.page, page.image]))
+  const crops = new Map<number, BlockCrop[]>()
+  chosen.forEach((block, i) => {
+    const wide = (found.rects[i] ?? []).filter((rect) => rect.width > 0 && rect.height > 0)
+    if (!wide.length || wide.some((rect) => rect.column)) return
+    const list = wide.flatMap((rect) => {
+      const image = images.get(rect.page)
+      if (!image) return []
+      const pixels = pngSize(image)
+      const page = pixels ? { width: size.width, height: (size.width * pixels.height) / pixels.width } : size
+      return [{ image, page, x: rect.x, y: rect.y, width: rect.width, height: rect.height }]
+    })
+    if (list.length === wide.length) crops.set(block, list)
+  })
+  cache.text = text
+  cache.crops = crops
+  return crops
 }
 
 /** A node's text, as the compile saw it. */
@@ -160,6 +237,9 @@ function spanAt(spans: readonly BlockSpan[], offset: number): BlockSpan | undefi
  * `pageSizes` as the images `pages` (the preview's: crops come from these
  * unless the engine draws a page of its own for them), or `null` when `compiled` isn't `doc` serialized (the editor
  * moved on, or the preview shows other text), so its offsets mean nothing here.
+ * Blocks in a column of their page, or on text wider than the editor's
+ * `layout.column` (points at the editor's scale, 0 until the editor says),
+ * are laid out again at that width (`oneColumnCrops`).
  */
 export async function computeLooks(
   port: LooksPort,
@@ -168,6 +248,7 @@ export async function computeLooks(
   issues: readonly CompileIssue[],
   pageSizes: readonly PageSize[],
   pages: readonly string[],
+  layout: { column: number; cache: LayoutCache } = { column: 0, cache: layoutCache() },
 ): Promise<Looks | null> {
   const serialized = await port.serialize(JSON.stringify(doc))
   if (!serialized || serialized.source !== compiled) return null
@@ -177,11 +258,13 @@ export async function computeLooks(
     return span ? [{ path, node, span }] : []
   })
   const blocks = new Map<number, BlockLook>()
-  const regions = rendered.length ? await port.editorRegions(rendered.map(({ span }) => [span.start, span.end] as const)) : null
+  const ranges = rendered.map(({ span }) => [span.start, span.end] as const)
+  const regions = rendered.length ? await port.editorRegions(ranges) : null
   if (regions) {
     const images = new Map(regions.pages.map((page) => [page.page, page.image]))
+    const laidOut = await oneColumnCrops(port, compiled, serialized.spans, ranges, regions, pageSizes, layout.column, layout.cache)
     rendered.forEach(({ path, node }, i) => {
-      const crops = (regions.rects[i] ?? []).flatMap((rect) => {
+      const crops = laidOut.get(i) ?? (regions.rects[i] ?? []).flatMap((rect) => {
         const image = images.get(rect.page) ?? pages[rect.page]
         const page = pageSizes[rect.page]
         if (!image || !page || rect.width <= 0 || rect.height <= 0) return []

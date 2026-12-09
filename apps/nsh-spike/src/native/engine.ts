@@ -510,6 +510,14 @@ export function layoutRegions(
 }
 
 /**
+ * The main file engine `engineId`'s last compile ran (the preview's, around
+ * the page `/doc.typ`): what `layoutRegions` lays the page out under again.
+ */
+export function previewMain(_engineId: EngineId): Promise<string> {
+  return notNative("engine.previewMain")
+}
+
+/**
  * Renders bytes `[start, end)` of `source` (file `path` under main file
  * `main`) on its own, as PNGs `width` pixels wide: a math, raw Typst or call
  * block before the next full compile.

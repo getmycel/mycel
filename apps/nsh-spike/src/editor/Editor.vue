@@ -29,6 +29,7 @@ import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
 import { useHeadingNumbers } from "./headingNumbers"
 import { COLUMN_GUTTER, clampEditorZoom, columnGutter, editorZoom, sizedText, zoomKeysPlugin } from "./zoom"
+import { COLUMN_SETTLE_MS, columnPoints } from "./oneColumn"
 import { wheelFactor } from "../preview/zoom"
 import { addImageFiles, dropPosition, imageFilesOf, imageResolver, type GivenFile } from "./images/imageFiles"
 import { notify } from "../dialogs/toasts"
@@ -383,6 +384,24 @@ const contentRoom = computed(() => ({
 }))
 /** The front matter and the linked-from list line up with the column (they hold `px-10` of their own). */
 const besideColumn = computed(() => ({ left: gutter.value - COLUMN_GUTTER, right: gutter.value - COLUMN_GUTTER }))
+/**
+ * The column's width in points at the editor's scale, which rendered blocks
+ * are laid out to (`oneColumn.ts`), as main's `useEditorWidth`: in steps,
+ * once a resize settles (at once the first time), and not while hidden.
+ */
+const columnPt = computed(() => columnPoints(paneWidth.value - 2 * gutter.value, zoom.value))
+let columnTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  columnPt,
+  (width) => {
+    clearTimeout(columnTimer)
+    if (width <= 0 || width === shared.context.column.value) return
+    const wait = shared.context.column.value ? COLUMN_SETTLE_MS : 0
+    columnTimer = setTimeout(() => (shared.context.column.value = width), wait)
+  },
+  { immediate: true },
+)
+onUnmounted(() => clearTimeout(columnTimer))
 
 /** The editor's own text sizes at 100%, as `[size, leading]` in points: Tailwind's `text-base leading-relaxed`, `text-sm`, `text-3xl`… */
 const TEXT = { body: [16, 26], code: [14, 20] } as const

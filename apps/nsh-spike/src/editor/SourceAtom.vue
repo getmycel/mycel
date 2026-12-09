@@ -30,6 +30,7 @@ import { openRequest } from "./sourceOpen"
 import { replaceStep } from "./typing"
 import { contextOf } from "./editorContext"
 import { atomSource, rawDisplay, type BlockCrop, type BlockLook, type BlockProblem } from "./looks"
+import { RENDER_PT } from "./oneColumn"
 import { WASH } from "../ui/motion"
 import ReferenceChip from "./refs/ReferenceChip.vue"
 
@@ -119,8 +120,6 @@ const invalid = ref(false)
 
 // ---- What the page drew --------------------------------------------------------
 
-/** Points to pixels the page is shown at, at most (main's `RENDER_PT`). */
-const RENDER_PT = 1.6
 /** The look shown: the last one made for this node's source. */
 const look = shallowRef<BlockLook | null>(null)
 /** The look before it, whose images stand in while the new ones load. */
