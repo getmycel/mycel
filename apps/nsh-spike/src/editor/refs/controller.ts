@@ -132,7 +132,7 @@ export function createReferences(options: { pageId: () => string | null }) {
       await appendBibtex(id, file, added.text)
     } catch (error) {
       if (isNotNative(error)) throw new Error("Adding a source isn't available in this build yet.")
-      throw error
+      throw new Error(`Couldn't write ${file}: ${error instanceof Error ? error.message : String(error)}`)
     }
     await loadCitations()
     return file

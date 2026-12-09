@@ -18,7 +18,7 @@ test("@key shows what it points at, and @ offers the labels and Add a source…"
   await app.waitUntil(() => !app.shows("id:slash-menu"))
 })
 
-test("Add a source… opens the dialog; without a place for the .bib file the dialog says why and keeps its form", async () => {
+test("Add a source… opens the dialog; when the .bib file can't be written the dialog says why and keeps its form", async () => {
   const app = await open("./fixture/RefsApp.tsx", DESKTOP)
   await app.waitFor("id:source")
   await app.keyboard.press("mod+end")
@@ -28,7 +28,7 @@ test("Add a source… opens the dialog; without a place for the .bib file the di
   await app.waitFor("id:source-dialog")
   await app.type("id:source-title", "Moss and its friends")
   await app.press("id:source-add")
-  await app.waitFor("Adding a source isn't available in this build yet.")
+  await app.waitFor("id:source-error")
   expect(app.shows("id:source-dialog")).toBe(true)
   await app.press("id:source-cancel")
   await app.waitUntil(() => !app.shows("id:source-dialog"))
