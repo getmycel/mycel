@@ -11,6 +11,7 @@ import {
   COMMANDS,
   isChecked,
   isEnabled,
+  isReserved,
   isRegistered,
   PALETTE,
   paletteCommands,
@@ -211,4 +212,16 @@ test("a stored layout is read back within its limits", () => {
   expect(read.panes.a.mode).toBe("split")
   // The second pane can't have the focus while there is one.
   expect(parseLayout(JSON.stringify({ split: false, focused: "b" })).focused).toBe("a")
+})
+
+test("a shortcut the platform keeps is left unbound without a warning, anything else still warns", () => {
+  let reserved: unknown
+  try {
+    keymap.bind(platform.os === "macos" || platform.os === "ios" ? "mod+q" : "ctrl+q", () => undefined)
+  } catch (error) {
+    reserved = error
+  }
+  expect(reserved).toBeDefined()
+  expect(isReserved(reserved)).toBe(true)
+  expect(isReserved(new TypeError('keymap.bind: unknown key "banana"'))).toBe(false)
 })

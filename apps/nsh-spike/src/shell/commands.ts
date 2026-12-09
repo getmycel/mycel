@@ -327,6 +327,9 @@ export function applicationMenu(): DesktopMenuItem[] {
   return menus.filter((menu): menu is DesktopMenuItem => menu !== null)
 }
 
+/** Whether `keymap.bind` refused a keystroke because the platform keeps it (quit, hide, minimize, full screen). */
+export const isReserved = (error: unknown): boolean => String(error).includes("cannot be bound")
+
 /**
  * Binds every registered command's shortcut and sets the application menu,
  * both following the registry, for as long as the calling component lives.
@@ -344,8 +347,10 @@ export function startCommands(): void {
       try {
         removers.push(keymap.bind(keys, () => void run(id)))
       } catch (error) {
-        // A keystroke the platform keeps for itself (⌘M on macOS): the menu still has the command.
-        console.warn(`no shortcut ${keys} for ${id}:`, error)
+        // A keystroke the platform keeps for itself (Ctrl+Q, ⌘M on macOS) is left unbound
+        // without a word: the menu still has the command. NSH names those ("cannot be
+        // bound: it quits the app"), so its own list of them is the one followed.
+        if (!isReserved(error)) console.warn(`no shortcut ${keys} for ${id}:`, error)
       }
     }
     cleanup(() => {
