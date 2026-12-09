@@ -28,6 +28,8 @@ pub mod thumbnail;
 mod update;
 #[cfg(desktop)]
 mod watch;
+#[cfg(desktop)]
+mod zotero;
 #[cfg(target_os = "linux")]
 mod webkit;
 
@@ -217,6 +219,7 @@ fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         update::update_check,
         update::update_download,
         update::update_install,
+        zotero::zotero_local_get,
         menu::bar::menu_bar_show,
         menu::bar::menu_bar_peek,
         menu::bar::menu_bar_end_peek,
