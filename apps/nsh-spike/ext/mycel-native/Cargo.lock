@@ -1879,6 +1879,7 @@ dependencies = [
  "mycel-world",
  "notify-debouncer-mini",
  "nsh-core",
+ "resvg",
  "rusqlite",
  "serde",
  "serde_json",

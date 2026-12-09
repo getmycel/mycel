@@ -11,10 +11,12 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
 mod bundle;
+mod crops;
 mod details;
 mod editor_doc;
 mod files;
 mod highlight;
+mod inspect;
 mod pages;
 mod plugins;
 #[cfg(test)]
@@ -87,6 +89,17 @@ async fn with_engine<T: Send + 'static>(
     blocking(move || f(&mut lock(&engine)))
         .await
         .map_err(|e| format!("the engine stopped: {e}"))
+}
+
+/// Byte ranges as the engine takes them: each `[start, end]`.
+fn byte_ranges(ranges: &[Vec<u32>]) -> Result<Vec<(usize, usize)>, String> {
+    ranges
+        .iter()
+        .map(|range| match range.as_slice() {
+            [start, end] if start <= end => Ok((*start as usize, *end as usize)),
+            _ => Err(format!("a range is [start, end], got {range:?}")),
+        })
+        .collect()
 }
 
 /// A page's size in points.
@@ -472,6 +485,215 @@ impl Typst {
         lock(compile_details()).remove(&engine_id);
         pages::forget(engine_id);
         files::forget_engine(engine_id);
+    }
+
+    /// Gives engine `engine_id` a file at `path` (`/assets/photo.png`),
+    /// replacing one there; later compiles read it.
+    pub async fn set_file(engine_id: u32, path: String, data: Vec<u8>) -> Result<(), String> {
+        with_engine(engine_id, move |e| {
+            e.world.set_file(&path, data).map_err(|e| e.to_string())
+        })
+        .await?
+    }
+
+    /// Takes file `path` from engine `engine_id`; whether it was there.
+    pub async fn remove_file(engine_id: u32, path: String) -> Result<bool, String> {
+        with_engine(engine_id, move |e| {
+            e.world.remove_file(&path).map_err(|e| e.to_string())
+        })
+        .await?
+    }
+
+    /// Where each byte range (`[start, end]`) of file `path`, as last
+    /// compiled, is on engine `engine_id`'s pages: at most one rectangle a
+    /// page, padded by `pad` points; none for a range that shows nothing.
+    pub async fn regions(
+        engine_id: u32,
+        path: String,
+        ranges: Vec<Vec<u32>>,
+        pad: f64,
+    ) -> Result<Vec<Vec<crops::PageRect>>, String> {
+        let ranges = byte_ranges(&ranges)?;
+        with_engine(engine_id, move |e| crops::rects(e.regions(&path, &ranges, pad))).await
+    }
+
+    /// `regions`, plus the pages to crop blocks from where the preview's
+    /// won't do (without the boxes around cropped blocks), drawn `width`
+    /// pixels wide, and where the text sits.
+    pub async fn editor_regions(
+        engine_id: u32,
+        path: String,
+        ranges: Vec<Vec<u32>>,
+        pad: f64,
+        width: u32,
+    ) -> Result<crops::EditorRegions, String> {
+        let ranges = byte_ranges(&ranges)?;
+        with_engine(engine_id, move |e| {
+            crops::editor_regions(e.editor_regions(&path, &ranges, pad), width)
+        })
+        .await?
+    }
+
+    /// `editor_regions` of the document laid out again with file `path` set
+    /// to `source` under main file `main` (one column, say): every page a
+    /// rectangle is on is drawn. The engine's files and last compile stay.
+    pub async fn layout_regions(
+        engine_id: u32,
+        main: String,
+        path: String,
+        source: String,
+        ranges: Vec<Vec<u32>>,
+        pad: f64,
+        width: u32,
+    ) -> Result<crops::EditorRegions, String> {
+        let ranges = byte_ranges(&ranges)?;
+        with_engine(engine_id, move |e| {
+            crops::editor_regions(e.layout_regions(&main, &path, &source, &ranges, pad), width)
+        })
+        .await?
+    }
+
+    /// Bytes `[start, end)` of `source` (file `path` under main file
+    /// `main`) rendered on their own, as PNG pages `width` pixels wide with
+    /// the block's areas: a math, raw Typst or call block before the next
+    /// full compile. Empty when the snippet doesn't compile.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the facade's call, main's engine_render_snippet"
+    )]
+    pub async fn render_snippet(
+        engine_id: u32,
+        main: String,
+        path: String,
+        source: String,
+        start: u32,
+        end: u32,
+        pad: f64,
+        width: u32,
+    ) -> Result<Vec<crops::SnippetPage>, String> {
+        let range = byte_ranges(&[vec![start, end]])?[0];
+        with_engine(engine_id, move |e| {
+            crops::snippet_pages(e.render_snippet(&main, &path, &source, range, pad), width)
+        })
+        .await?
+    }
+
+    /// The text each byte range of file `path` produced in engine
+    /// `engine_id`'s last compile, and the style of its longest run.
+    pub async fn texts(
+        engine_id: u32,
+        path: String,
+        ranges: Vec<Vec<u32>>,
+    ) -> Result<Vec<crops::RangeText>, String> {
+        let ranges = byte_ranges(&ranges)?;
+        with_engine(engine_id, move |e| {
+            e.texts(&path, &ranges)
+                .into_iter()
+                .map(crops::RangeText::from)
+                .collect()
+        })
+        .await
+    }
+
+    /// The packages engine `engine_id`'s last successful compile used
+    /// (`@preview/x:1.0.0`), `@mycel/sdk` left out.
+    pub async fn used_packages(engine_id: u32) -> Result<Vec<String>, String> {
+        with_engine(engine_id, |e| e.used_packages().to_vec()).await
+    }
+
+    /// The functions package `spec` exports (or a project file the page
+    /// imports, `template.typ`), fetching it first when engine `engine_id`
+    /// lacks it.
+    pub async fn package_functions(
+        engine_id: u32,
+        spec: String,
+    ) -> Result<Vec<inspect::FunctionInfo>, String> {
+        let found = inspect::settled(
+            engine_id,
+            move |e| e.package_functions(&spec).map_err(|e| e.to_string()),
+            |found| found.requests.clone(),
+        )
+        .await?;
+        Ok(found.functions.into_iter().map(inspect::FunctionInfo::from).collect())
+    }
+
+    /// Package `spec`'s plugin manifest, fetched first when needed; rejects
+    /// when it isn't a usable plugin, saying why.
+    pub async fn plugin_manifest(spec: String) -> Result<inspect::PluginManifest, String> {
+        let manifest = inspect::settled(
+            inspect::LOOKUP_ENGINE,
+            move |e| e.plugin_manifest(&spec).map_err(|e| e.to_string()),
+            |manifest| manifest.requests.clone(),
+        )
+        .await?;
+        Ok(manifest.into())
+    }
+
+    /// The manifests of the plugins Mycel ships, the newest version of each.
+    pub async fn builtin_plugins() -> Result<Vec<inspect::PluginManifest>, String> {
+        with_engine(inspect::LOOKUP_ENGINE, |e| {
+            inspect::newest_builtin_specs()
+                .into_iter()
+                .map(|spec| {
+                    if !e.world.has_package(&spec) {
+                        let files = plugins::files(&spec)
+                            .ok_or_else(|| format!("{spec} isn't built in"))?;
+                        for (path, data) in files {
+                            e.world
+                                .add_package_file(&spec, &path, data)
+                                .map_err(|error| format!("package {spec}: {error}"))?;
+                        }
+                    }
+                    e.plugin_manifest(&spec)
+                        .map(inspect::PluginManifest::from)
+                        .map_err(|error| format!("{spec}: {error}"))
+                })
+                .collect()
+        })
+        .await?
+    }
+
+    /// Template `spec`'s starter, fetched first when needed: its main file
+    /// and the template directory's other files. `entrypoint` picks one of
+    /// several starters; else the package's own.
+    pub async fn template_starter(
+        spec: String,
+        entrypoint: Option<String>,
+    ) -> Result<inspect::TemplateStarter, String> {
+        inspect::settled(
+            inspect::LOOKUP_ENGINE,
+            move |e| {
+                let starter = e
+                    .template_starter_for(&spec, entrypoint.as_deref())
+                    .map_err(|e| e.to_string())?;
+                let requests = starter.requests.clone();
+                Ok((inspect::template_starter(e, &spec, starter), requests))
+            },
+            |(_, requests)| requests.clone(),
+        )
+        .await
+        .map(|(starter, _)| starter)
+    }
+
+    /// File `path` of template `spec`'s template directory, fetched first
+    /// when needed; `null` when it has none there.
+    pub async fn template_file(spec: String, path: String) -> Result<Option<Vec<u8>>, String> {
+        inspect::settled(
+            inspect::LOOKUP_ENGINE,
+            move |e| {
+                let requests = if e.world.has_package(&spec) {
+                    Vec::new()
+                } else {
+                    vec![mycel_world::Request::Package {
+                        spec: spec.clone(),
+                    }]
+                };
+                Ok((e.template_file(&spec, &path), requests))
+            },
+            |(_, requests)| requests.clone(),
+        )
+        .await
+        .map(|(file, _)| file)
     }
 }
 

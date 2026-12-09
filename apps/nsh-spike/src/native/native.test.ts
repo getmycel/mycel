@@ -23,6 +23,14 @@ import {
   jumpFromCursor,
   onLibraryChanged,
   regions,
+  editorRegions,
+  renderSnippet,
+  texts,
+  setEngineFile,
+  removeEngineFile,
+  usedPackages,
+  builtinPlugins,
+  fontFaces,
   serialize,
   locateDiagnostics,
   NotNative,
@@ -37,9 +45,9 @@ import {
 } from "./index"
 
 test("a stub rejects with NotNative naming the facade function", async () => {
-  const error = await regions(1, "/doc.typ", [[0, 1]]).catch((e: unknown) => e)
+  const error = await fontFaces("Libertinus Serif").catch((e: unknown) => e)
   expect(isNotNative(error)).toBe(true)
-  expect((error as NotNative).function).toBe("engine.regions")
+  expect((error as NotNative).function).toBe("engine.fontFaces")
 })
 
 test("a listener stub throws NotNative at once", () => {
@@ -194,4 +202,45 @@ test("highlight tags Typst's tokens with UTF-16 offsets", async () => {
   const seen = spans.map((s) => [source.slice(s.start, s.end), s.tag])
   expect(seen).toContainEqual(["#let", "key"])
   expect(seen).toContainEqual(["\"s\"", "str"])
+})
+
+test("regions find a block on the page, with its text and the text area", async () => {
+  const source = "#set page(width: 200pt, height: 100pt, margin: 10pt)\n= Title\n\nBody text."
+  await compile(96, source, 300)
+  const start = source.indexOf("= Title")
+  const ranges: [number, number][] = [[start, start + "= Title".length]]
+  const [rects] = await regions(96, "/doc.typ", ranges)
+  expect(rects?.[0]?.page).toBe(0)
+  expect(rects![0]!.width).toBeGreaterThan(0)
+  const found = await editorRegions(96, "/doc.typ", ranges, 2, 400)
+  expect(found.rects[0]?.length).toBe(rects!.length)
+  expect(found.textArea?.pageWidth).toBe(200)
+  const [heading] = await texts(96, "/doc.typ", ranges)
+  expect(heading?.text).toBe("Title")
+  await closeEngine(96)
+})
+
+test("a snippet is drawn on its own as PNG pages", async () => {
+  const source = "Before $x^2$ after"
+  const start = source.indexOf("$")
+  const pages = await renderSnippet(97, '#include "/snip.typ"', "/snip.typ", source, start, source.lastIndexOf("$") + 1, 2, 200)
+  expect(pages.length).toBe(1)
+  expect(pages[0]!.image.startsWith("data:image/png;base64,")).toBe(true)
+  expect(pages[0]!.rects.length).toBeGreaterThan(0)
+  await closeEngine(97)
+})
+
+test("a project file reaches the compile until it is removed", async () => {
+  await setEngineFile(98, "/part.typ", new TextEncoder().encode("Included"))
+  expect((await compile(98, '#include "part.typ"', 300)).ok).toBe(true)
+  expect(await removeEngineFile(98, "/part.typ")).toBe(true)
+  expect((await compile(98, '#include "part.typ"', 300)).ok).toBe(false)
+  expect(await usedPackages(98)).toEqual([])
+  await closeEngine(98)
+})
+
+test("the built-in plugins carry their manifests", async () => {
+  const plugins = await builtinPlugins()
+  expect(plugins.length).toBeGreaterThan(0)
+  expect(plugins.every((p) => p.spec.startsWith("@mycel/"))).toBe(true)
 })
