@@ -1,0 +1,349 @@
+# Parity checklist: Tauri desktop app to NSH
+
+Baseline: `main` at acb9fb4, merged into `port/nsh`. Desktop only (Linux, Windows, macOS). Out of scope: embed, service worker, web folder access, mobile layout and Android. Function blocks with a body are deferred (waiting on nsh content node views).
+
+Decisions (2026-12-09):
+- **Opened files are linked pages**, as on main: opening a `.typ`/`.mycel` makes (or finds) a workspace page linked to its path; it shows under "Open files", edits save back to the file. The spike's standalone file document is replaced (lane A, with `link_*` from lane R).
+- **Own database**, seeded once from the Tauri app's `mycel.sqlite`, never writing to it. `migrate.rs` is only that seed.
+- **Updater**: NSH's own (`nsh/updater`, its own `latest.json` and key), set up in lane P; cutover from Tauri installs comes after parity.
+- **One menu model**: the shell's command registry (`src/shell/commands.ts`) builds the application menu; lane E gives it main's full layout from `tauri/menu.rs`.
+- `webkit.rs` and mobile-only `export.rs` paths are not ported.
+
+Line format: `- [ ] feature — where it lives on main — acceptance`. `[x]` done (PORT.md "Done" or spike code), `[~]` partly done (the line says what is missing), `[ ]` not started.
+
+Path shorthand: `tauri/` = `apps/desktop-mobile/src-tauri/src/`, `web/` = `apps/web/src/`, `editor/` = `core/packages/editor/src/`, `smoke` = `apps/web/e2e/smoke.ts` (step names are its `console.log` lines or the comment above the step), `spike/` = `apps/nsh-spike/`.
+
+## R: native (Rust)
+
+Engine (`tauri/engine.rs`, 31 commands):
+- [x] Compile a page to pages and diagnostics — `engine_set_main`, `engine_set_file`, `engine_compile` — type in the editor, the preview and the error list follow (`spike/ext/mycel-native/src/lib.rs`: `Typst.compile`)
+- [~] One engine per open pane, freed on close — `engine_close` — spike makes an engine per id on first use; freeing on pane close is not done or checked
+- [x] Blocks to Typst and Typst to blocks — `engine_blocks_to_typst`, `engine_typst_to_blocks` — `Typst.toBlocks` / `toTypst`; `schema.test.ts` round-trips Mycel's sample documents
+- [x] Requests settle loop (packages, `request()` hosts, refused hosts reported) — `engine_resolve_resource`, `engine_resolve_resource_error`, `engine_set_context` — a page importing `@preview/oxifmt:0.2.1` compiles; a request to an unallowed host is listed under the preview (smoke: "plugins work")
+- [~] Package archives kept across restarts, used-package list — `engine_add_package_archive`, `engine_used_packages`, `engine_package_paths`, `engine_package_file` — spike keeps packages for the run only and packs the last compile's packages into `.mycel`; reload compiles without asking Universe again (smoke: "Packages are cached")
+- [~] Built-in plugin catalog and manifest — `engine_plugin_manifest` — `plugins.rs` resolves `@mycel/<name>:<ver>` from `core/plugins`; manifest (commands, permissions, hosts) is not exposed to the UI
+- [x] System fonts — `engine::system_fonts` (thread started in `lib.rs` setup) — a page naming an installed font shows it
+- [ ] Workspace fonts and family aliases — `engine_add_font`, `engine_alias_family` — add a .ttf in the Library, a page naming it compiles with it (smoke: "fonts work")
+- [ ] Remove a project file from the engine — `engine_remove_file` — delete an image from a page; the preview shows the error, "Remove unused" clears it
+- [ ] Today's date for the document — `engine_set_today` — `#datetime.today()` shows today
+- [ ] Preview click and caret to source/preview position — `engine_jump_from_click`, `engine_jump_from_cursor` — click text in the preview, its block is selected (smoke: "Click-to-block")
+- [ ] Block spans for editor and preview — `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts` — diagnostics land on blocks; heading numbers and looks reach the editor
+- [ ] One block rendered on its own — `engine_render_snippet` — math/raw block shows its rendering in the editor
+- [ ] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions
+- [ ] PDF export — `engine_pdf` — Export PDF writes a valid PDF named after the page (smoke: "PDF export downloads the last compile")
+- [ ] HTML export — `engine_html` — Export HTML writes Typst's HTML with a stylesheet (smoke: "HTML export")
+- [ ] Highlight Typst for source fields — `engine_highlight` — source editor and atom fields are coloured by Typst's own parser (smoke: "Typst's own highlighter")
+
+Store (`tauri/store.rs`, 10 commands):
+- [x] Page documents as Yjs updates, compaction after 64 — `store_doc_load`, `store_doc_append`, `store_doc_compact` — `parity/parity.ts`: 16 of 16 pages read back the same with yjs
+- [ ] Remove a page's document — `store_doc_remove` — delete a page, its updates and assets are gone
+- [~] Assets (images, files by key) — `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` — spike keeps the layout and reads it; putting a new asset (paste/drop an image) is not done
+- [ ] Meta table (workspace index, menu-bar-hidden flag, recent list) — `store_meta`, `store_set_meta` — index and flags survive a restart
+
+Files on disk (`tauri/files.rs`, 18 commands):
+- [x] Open with the system dialog — `file_open_dialog` — Ctrl+O picks a .typ or .mycel and shows it
+- [ ] Open for import (copy, not linked; .docx, .md, .zip) — `file_open_dialog(forImport)` — File > Import… makes a new page, the file stays untouched
+- [ ] Files opened from outside (command line, file manager, second launch, macOS Finder) — `file_take_opened`, `files-opened` event, `typ_arguments`, `open_from_outside` — `mycel file.typ` opens it (PORT.md: not done); spike has no single instance
+- [x] Read files the document refers to, followed through `#include` — `file_read`, `file_opened_bytes` — a PNG and an included file show in the preview (`Files.load`)
+- [x] Save atomically, refuse when changed on disk unless forced — `file_save` — rename-over reload and Keep mine overwriting (PORT.md GTK checks)
+- [x] Save As, `.mycel` by default, `.typ` by extension — `file_save_as_dialog` — Save As with a new name writes the chosen format
+- [ ] Save generated bytes with a native dialog (exports) — `file_save_bytes` — Export PDF/.mycel/HTML/.zip opens a save dialog
+- [ ] Which referenced files are missing — `file_missing` — open a page whose image is gone, the notice names it
+- [ ] Write a new file next to the linked file, never replacing one — `file_write_new` — save a page with an added image; the image appears beside the .typ
+- [ ] Show in the file manager — `file_reveal` — "Show in folder" opens the folder with the file selected
+- [~] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — spike checks, keeps and reloads by path for the one open file; no link to a workspace page, no `link_find` to reopen an already open file
+- [ ] Rename the linked file — `link_rename` — click the file name in the header, type a name, the file is renamed on disk (keeps extension)
+- [ ] Remove the link — `link_remove` — Close file leaves the file on disk
+
+Projects and folders (`tauri/project.rs`, 7 commands):
+- [ ] Save a project's other file, ask when changed on disk — `project_save_file` — save a page with a chapter edited; a chapter changed outside asks to overwrite
+- [ ] Note files as read — `project_note_files` — after loading from disk nothing counts as unsaved
+- [ ] Changed project files — `project_changed_files` — a chapter changed outside is reported
+- [ ] Pick a folder — `folder_pick_dialog` — Add folder… opens the system folder picker
+- [ ] Scan a folder for Typst projects — `folder_scan` — sidebar lists main.typ projects and loose .typ files
+- [ ] Open a folder project — `folder_open` — a project opens with its files
+- [ ] Write a new file in a folder — `folder_write_new` — Export to folder… writes `<name>/main.typ` and its files
+
+Watching, recent, update, menu bar:
+- [~] Watch linked files' folders, debounced, bytes compared — `watch.rs: link_watch`, event `linked-file-changed` — spike watches the open file's folder (400 ms); other files of a page (chapters, bibliography) are not watched
+- [x] Recent list of 10, kept across restarts, Clear Recent — `recent.rs: RecentList`, `build_submenu`, `clear-recent` — File > Open Recent lists files, choosing one opens it
+- [ ] A recent file that no longer exists is dropped with a notice — `recent.rs: handle_menu_item`, `notify` event — pick a deleted file, a message shows and the entry goes
+- [ ] Update check, download, install and restart — `update.rs: update_check`, `update_download`, `update_install` — see P
+- [ ] Menu bar hide, show, peek — `menu.rs bar: menu_bar_show`, `menu_bar_peek`, `menu_bar_end_peek` — Ctrl+M hides it, Alt shows it once, Ctrl+M brings it back, state survives a restart
+- [ ] Single instance — `lib.rs: tauri_plugin_single_instance` — a second launch hands its files to the running window and focuses it
+- [ ] Window size, position, maximized, fullscreen remembered — `lib.rs: tauri_plugin_window_state` — resize, quit, relaunch; same geometry
+- [ ] Close request asks about unsaved linked files — `desktop.ts: onCloseRequested`, `useDesktop.ts: confirmUnsaved` — close with an unsaved file, the dialog offers Close or Cancel
+- [ ] Old identifier folders moved (`eu.snoozyman.mycel` to `dev.getmycel.mycel`) — `migrate.rs: old_identifier_folders` — decide if NSH needs it (see ambiguities)
+- [ ] Thumbnailer mode — `thumbnail.rs: mycel-app --thumbnail <in> <out> [size]` — runs on a .mycel and writes its first-page PNG; a file without one writes nothing
+- [x] WebKitGTK DMABUF workaround — `webkit.rs` — not needed, NSH has no WebView (drop)
+
+## A: workspace and sidebar
+
+Tree and pages:
+- [x] Sidebar lists the workspace's pages and folders as a tree, expand/collapse — `web/components/page-tree/Sidebar.vue`, `TreeNode.vue` — `spike/src/pages/PageTree.vue` shows a copy of the desktop's workspace
+- [x] Open a page by pressing its row, edits written as Yjs after 300 ms, title and `updatedAt` follow — `useWorkspace.ts`, `useDocumentSession.ts` — edit, read back with yjs (PORT.md)
+- [ ] New page (button, Ctrl+N, menu) — `commands.ts: new-page`, `useWorkspaceActions.ts: addNode` — a page with an empty first heading holding the caret (smoke: "A new page starts with an empty first heading")
+- [ ] New folder — `commands.ts: new-folder` — folder appears at the top level
+- [ ] New page or folder inside a row (hover "+", row menu "New page inside", "New folder inside") — `TreeNode.vue` — child appears under the row, expanded (smoke: "New child page")
+- [ ] Rename inline (Enter, Esc, blur); empty name lets the title follow the first heading again — `TreeNode.vue: finishRename` — renamed titles stop following content (smoke: "Rename it from its row's menu")
+- [ ] Delete page or folder with confirm, closes it in every pane — `AppDialogs.vue` ("Delete this page?", "Keep page"), `useWorkspaceActions.ts` — Esc keeps, confirm removes, descendants counted (smoke: "Delete asks first")
+- [ ] Star or unstar (row menu, header star, Page menu, palette) — `commands.ts: star`, `Sidebar.vue` — page shows under Starred
+- [ ] Move up, Move down, Move out of parent (row menu) — `TreeNode.vue` — announced through the live region (smoke: "Move out of parent")
+- [ ] Drag and drop to reorder or nest; marker line or outline; autoscroll near edges; Esc cancels; mouse and pen only — `Sidebar.vue` — "Child page" dropped into "New folder" (smoke: "Drag and drop")
+- [ ] Right-click, Shift+F10 or Menu key opens the row menu at the pointer — `TreeNode.vue`, `ActionMenu.vue: openAt` — menu opens at the pointer
+- [ ] Ctrl/Cmd-click a row opens it to the side — `TreeNode.vue: activate` — second pane shows it
+- [ ] Row menu "Open to the side" — `Sidebar.vue` — see C
+- [ ] Starred section — `Sidebar.vue` — starred pages listed, right-click gives Open / Open to the side / Remove from starred
+- [ ] Recent section (top 5, only past 8 pages) — `Sidebar.vue: RECENT_FROM` — appears once there are over 8 pages
+- [ ] Pages section heading and tree — `Sidebar.vue` — `aria-labelledby="pages-heading"`
+- [ ] Open page's ancestors expand to reveal it — `Sidebar.vue` ("Reveal the open page") — open a nested page by palette, its row is visible
+- [~] First run: sample pages and a welcome page — `useWorkspace.ts`, `lib.rs: Samples` — spike seeds a copy of the desktop database once (never written to); a fresh install has no pages
+- [ ] Automatic page title from the first heading, template's own title for the automatic title — `headingTitle.ts` — type a heading, the row title follows
+- [ ] Linked from (backlinks) list under the document — `PageBacklinks.vue` — see B
+
+Sidebar chrome:
+- [ ] Show or hide sidebar (header button, Ctrl+Alt+B, palette, View menu) — `commands.ts: toggle-sidebar`, `useSidebarVisibility.ts` — hides, remembered per device (smoke: "sidebar collapsing")
+- [ ] Sidebar width dragged by its edge, arrow keys, Home/End, Enter/double-click resets, remembered — `DesktopLayout.vue`, `ResizeHandle.vue`, `useStoredWidth.ts` — smoke: "as wide as their edges are dragged"
+- [ ] Narrow window stacks the sidebar above the workspace — `DesktopLayout.vue` — shrink the window
+- [ ] Footer "Mycel" menu: Library…, Settings…, Keyboard shortcuts, Show menu bar, About — `SidebarFooter.vue`, `commands.ts: WORKSPACE_MENU` — smoke: "menus work (Mycel has the Library)"
+- [ ] Workspace settings cog — `SidebarFooter.vue` — opens the workspace dialog
+- [ ] About shows version and build in the status — `App.vue: case "about"` — notice reads "Mycel x.y.z (build), a Typst-native workspace."
+
+Workspaces and spaces:
+- [ ] Space switcher: Mycel workspace, workspaces, "New workspace…", Open files, folders, "Add folder…", "Remove <folder> from the sidebar" — `SpaceSwitcher.vue` — switch spaces, list changes
+- [ ] Several workspaces per device, switch reloads — `useWorkspace.ts: WorkspaceRegistry`, `App.vue: switchWorkspace` — switch, pages differ, first keeps old names
+- [ ] New workspace dialog (name) — `WorkspaceDialog.vue` — Create
+- [ ] Workspace settings: name, editor text look ("Like the template" / "Mycel's own look"), "Delete workspace…" when more than one — `WorkspaceDialog.vue` — look applies to the editor text
+- [~] Workspace in this app's data folder — `workspace.rs` — spike opens its own seeded copy of `mycel.sqlite`, read-only for the desktop's data
+
+Open files (single files from disk):
+- [~] Open file lists under "Open files": name, dirty dot, tooltip path — `OpenFiles.vue`, `useDesktop.ts` — spike shows the opened file as the document, not as a workspace page in a list
+- [ ] Open files row menu: Show in folder, Copy into workspace, Close file (right-click) — `OpenFiles.vue` — Copy makes a workspace page with unsaved edits and files
+- [ ] Hint text "Each saves to its own file with Ctrl+S." — `OpenFiles.vue` — shown above the rows
+- [ ] Close file with unsaved changes asks Save / Don't save / Cancel — `useDesktop.ts: closeFile` — dialog "Close file"
+- [ ] Save As on a workspace page moves it out of the workspace after a confirm — `useDesktop.ts: saveAs` ("will be saved as a file and leave the workspace") — Save as file
+- [ ] An outside change reloads a clean page, asks about a dirty one (Load theirs / Keep mine) — `useDesktop.ts: askAboutLinked` — "File changed on disk" dialog (done in spike for the one file, see E)
+
+Local folders:
+- [ ] Add folder, project list with refresh, "Looking for Typst documents…", "No Typst documents here." — `FolderProjects.vue`, `useLocalFolders.ts` — add a folder with two projects, both listed
+- [ ] Open a project (click), right-click Open / Show in folder — `FolderProjects.vue` — project opens as a file page
+- [ ] Project in the open page is marked current — `SidebarPanel.vue` — row highlighted
+- [ ] Export to folder… (Page menu, palette) writes `<name>/main.typ` and files, "Exported to <dir>/main.typ" — `commands.ts: export-to-folder` — folder shows files
+
+Import:
+- [ ] Import… menu: Typst document, .mycel or .zip; Word (.docx); Markdown; Folder — `Sidebar.vue` import menu items — each makes a new page (smoke: "importing a folder works")
+- [ ] Folder import keeps main.typ, chapter and image with the page — `projectFiles.ts: planImport` — announced
+- [ ] Drop files or folders on the sidebar; drop highlight (`data-file-drop`) — `SidebarPanel.vue`, `dropEntries.ts` — smoke: "dropping files on the sidebar imports them"
+- [ ] .docx and Markdown conversion with notes of what was left out — `convertImports.ts`, `mycel-convert` — a .docx becomes a page with its look (`template.typ`)
+- [ ] Round trip: export zip then import it — smoke: "importing the exported zip works (round trip)"
+- [ ] File drops elsewhere are refused — `useFileDropGuard.ts` — dropping on the preview does nothing
+
+## B: editor
+
+Nodes and marks (editor schema, `editor/schema.ts`):
+- [x] Paragraph, heading levels, bullet list, ordered list, list item — `editor/schema.ts` — `spike/src/editor/schema.test.ts` round-trips the samples
+- [x] Task list and items, checkbox toggles in the editor — `editor/schema.ts: TaskList` — click a checkbox, the source changes
+- [x] Blockquote, code block, divider (`horizontalRule`) — StarterKit — same test
+- [~] Image block (`#image("a.png", alt:, width:)`) — `editor/image.ts: MycelImage` — spike shows the path, not the picture
+- [x] Math block and inline math (`$..$`) as atoms — `editor/schema.ts: MathBlock`, `MathInline` — selected, edit its source, undoable, recompiles
+- [x] Raw Typst block and inline (`rawTypst`, `rawInline`) — `editor/schema.ts: RawTypst`, `RawInline` — same
+- [x] Call without a body as `functionCall` atom — `editor/schema.ts: FunctionBlock` (no body) — `#repo-card("typst/typst")` shown as its source
+- [ ] Function block with a body: header with name and arguments, editable body, form for name and arguments — `editor/function-view.ts` — deferred (waiting on nsh content node views); smoke: "function block editing works"
+- [ ] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — not in the spike schema; smoke: "tables work"
+- [x] Marks that round-trip: bold, italic, underline, strike, code, link — StarterKit marks — schema test
+- [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — in the schema and round-trip; no colouring or styling in the editor (only smallcaps has a class)
+- [x] Block attributes `id`, `tight`, `label`; document `template` attribute — `editor/schema.ts: BlockAttributes`, `doc-attrs.ts` — schema test fails without them
+- [ ] Template and default-template options kept in a Yjs map (`DocAttrsSync`) — `editor/doc-attrs.ts` — template header survives reload
+- [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
+
+Typing and shortcuts (`ShortcutsDialog.vue` is the list):
+- [ ] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work"
+- [ ] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them)
+- [ ] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
+- [ ] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block
+- [ ] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list
+- [x] Undo and redo, atom edits one step each — `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` — PORT.md: atom edits are undoable; menu Undo/Redo items are not wired (see E)
+- [ ] Paste Typst source becomes blocks; Ctrl+Shift+V pastes plain text — `editor/typst-paste.ts` — smoke: "Pasted Typst source turns into blocks"
+- [ ] Typed call (`#image("a.png")`, `#line()`, `#align(center)[hi]`) becomes a block when the caret leaves; one undo restores the text — `editor/typst-code.ts` — smoke: "a typed call closes the menu and becomes a block"
+- [ ] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple
+- [ ] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works"
+- [ ] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block"
+- [ ] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
+- [ ] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)"
+
+Block menu, reference menu, page links:
+- [ ] `/` or `#` in an empty paragraph opens a filterable block menu; arrows, Enter or Tab choose, Escape keeps the text — `editor/slash.ts`, `SlashMenu.vue` — smoke: "slash menu works"
+- [ ] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block
+- [ ] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
+- [ ] Item: Function call (opens the call form) — `editor/slash.ts: functionItem` — deferred with function blocks
+- [ ] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item"
+- [ ] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]`
+- [ ] Items: plugin commands (import and call as raw Typst) — `editor/slash.ts: pluginCommandItem` — the GitHub card command inserts import and call (smoke: "plugins work")
+- [ ] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work"
+- [ ] "Add a source…" dialog: form (Journal article, Book, Conference paper, Book chapter, Web page, Thesis, Report, Other) or paste BibTeX / DOI lookup; key check — `SourceDialog.vue` — smoke: "adding a source works"
+- [ ] `@key` chip shows the citation or label target; unknown keys marked; click jumps — `editor/references.ts` — smoke: "A label reference names its target"
+- [ ] `[[` page-link menu; Ctrl/Cmd-click opens; missing page marked; link title follows the page — `editor/page-links.ts` — smoke: "page links"
+- [ ] "Linked from N pages" under the document — `PageBacklinks.vue` — listed, clicking opens
+
+Bubbles and menus:
+- [ ] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
+- [ ] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection
+- [ ] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
+- [ ] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts
+- [ ] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked
+- [ ] "Format…": Bold, Italic, Underline, Strikethrough, Highlight, Code, Colour…, Link…/Edit link…, Clear formatting — `EditorContextMenu.vue` — marks toggle
+- [ ] "Table…": Insert row above/below, Insert column left/right, Header row, Delete row, Delete column, Delete table — `EditorContextMenu.vue` — smoke: "Table… → Insert column right"
+- [ ] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
+
+Rendered blocks and look:
+- [ ] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render"
+- [ ] Rendered block cue (2px rule, hover tag "Typst · click to edit") — CSS in `style.css` — smoke: "strips work (rendered-block cue…)"
+- [ ] Rendered crops swap without a blank frame — `block-render.ts` — type elsewhere, crops never disappear (smoke: "must swap without a blank frame")
+- [ ] Raw blocks that draw nothing read as a note (comments) or "uses …" (imports) — `editor/raw-kind.ts` — a `//` comment is a muted aside
+- [ ] Diagnostics on the block they point at (error/warning class, message after) — `editor/diagnostics.ts` — smoke: "its error shows on the block"
+- [ ] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C
+- [ ] Headings look like the template (number, font, size, colour) — `editor/heading-look.ts` — thesis template heading shows "2.1" in its font
+- [ ] Images in the editor resolve to the stored picture; pasted and dropped image files stored with the page — `editor/image.ts: ImageFiles`, `usePageFiles.ts` — smoke: "Paste an image file, then drop one"
+- [ ] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails
+- [ ] Editor tells the engine its column width so rendered blocks fit — `useEditorWidth.ts` — math block wraps like the editor text
+
+Front matter:
+- [ ] Template arguments as fields above the document (title, author, abstract, …); content fields as rich text — `FrontMatter.vue`, `ContentField.vue`, `editor/front-matter.ts` — smoke: "front matter works"
+- [ ] Line naming the template (`charged-ieee 0.1.4`), "Template options" opener — `FrontMatter.vue` — opens the options dialog
+- [ ] Setup lines before, between and after the template call, edited as code — `FrontMatter.vue`, `editor/slash.ts: templateSetup` — saves rewrite the preamble
+
+## C: preview and panes
+
+Preview:
+- [x] Live preview beside the editor, compile 150 ms after typing; errors and warnings listed, last good pages kept — `PreviewPane.vue`, `usePreviewJump.ts` — `spike/Preview.vue` (smoke: "Type into the first paragraph and expect a recompile")
+- [x] Pages drawn at the pixel width they show, only changed pages redrawn — `PreviewPane.vue` — `pages.rs` (PORT.md)
+- [ ] "Showing the last version that compiled" banner and errors pinned on top — `PreviewPane.vue` — break the source; message and last pages stay
+- [ ] Empty state "Rendering…" — `PreviewPane.vue` — shown before the first compile
+- [ ] Click a page to select its block in the editor — `usePreviewJump.ts: jump`, `engine_jump_from_click` — smoke: "Click-to-block"
+- [ ] Show the caret in the preview (Ctrl+Alt+P; View menu; palette `show-caret`) — `usePreviewJump.ts: showCaret` — centres and marks the point (smoke: "Ctrl+Alt+P marks the caret's place")
+- [ ] Preview follows the caret when it leaves view — `usePreviewJump.ts` — move the caret down; the preview scrolls
+- [ ] Follow toggle (preview scroll follows the editor's, remembered, on by default) — `usePreviewFollow.ts`, preview strip — smoke: "strips work (… Follow on)"
+- [ ] Preview zoom: Fit or levels, buttons, Ctrl +, -, 0, Ctrl+wheel, pinch, remembered — `usePreviewZoom.ts`, `useZoom.ts`, `ZoomBar.vue` — smoke: "Zoom: the buttons step through levels"
+- [ ] Preview strip (above the pages) — `PageView.vue` — Follow left, zoom right
+- [ ] View modes Edit, Split, Preview as a toolbar (arrow keys, Enter) — `ViewToolbar.vue`, `commands.ts: view-edit, view-split, view-preview` — smoke: "keyboard toolbar navigation works"
+- [ ] Mode kept per pane and across reload — `useSplitLayout.ts` — smoke: "layout survives a reload"
+- [ ] Editor and preview divider (drag, arrow keys, Home/End, Enter or double-click resets, value text) — `PageView.vue: ResizeHandle` — smoke: "the divider between editor and preview moves"
+- [ ] With the preview hidden, full compile waits for a pause; rendered blocks still update — `PageView.vue: render` — smoke: "In edit mode … math block renders on its own"
+
+Panes:
+- [ ] Two pages side by side: Ctrl+\ splits, again focuses the other pane (View menu "Two Pages Side by Side", `toggle-split`) — `useSplitLayout.ts`, `App.vue: toggleSplit` — smoke: "Ctrl+\ splits the view"
+- [ ] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side")
+- [ ] Pane header with title (click focuses editor) and Close — `PageView.vue` — closing one keeps the other
+- [ ] Focused pane marked; header and dialogs act on it — `App.vue: focusedPane` — border on top
+- [ ] Both panes edit one Y.Doc — `useOpenPages.ts` — smoke: "both panes edit one document"
+- [ ] Pane divider: drag, arrows, remembered — `SplitDivider.vue` — smoke: "The divider moves with the keyboard"
+- [ ] Layout, pages and divider survive a reload — `useSplitLayout.ts` — smoke: "the layout survives a reload"
+- [ ] Narrow window shows one pane (header switches) — `PageView.vue` — smoke: "narrow screens show one pane at a time"
+
+Document rail and files:
+- [ ] Rail Contents tab: headings numbered as Typst prints, indented, current one marked while scrolling — `DocumentRail.vue`, `ContentsList.vue`, `useHeadingSpy.ts` — smoke: "document rail works"
+- [ ] Click an entry: scroll, caret, mark — `ContentsList.vue` — smoke: "Clicking an entry scrolls to the heading"
+- [ ] Rail Files tab: main document, chapters in include order, other .typ, text sources, assets, package rows, "Not used" tags — `FilesList.vue` — smoke: "files rail works"
+- [ ] Unused badge "N unused" on the tab; Remove unused (N); Add files… — `DocumentRail.vue`, `FilesList.vue` — smoke: "page files in the rail work"
+- [ ] Delete a file (button or Delete key) with confirm "Deleted files can't be brought back with undo." — `FilesList.vue` — Keep or Delete
+- [ ] Keyboard: arrows, Home/End walk rows — `FilesList.vue` — focus follows
+- [ ] Page command "Files…" focuses the rail on the shown file — `commands.ts: files` — smoke: "'Files…' in the page menu focuses the rail"
+- [ ] Rail folds to a 36px strip, remembered; tab remembered; width dragged; folded beside a narrow side; absent with nothing to show — `useRailFolded.ts`, `useRailTab.ts`, `DocumentRail.vue` — smoke: "Folding the rail is remembered"
+- [ ] Chapter opens in the block editor with "Chapter · <path>" bar and "Back to main.typ" — `PageView.vue: chapter-bar` — smoke: "A chapter opens in the block editor"
+- [ ] "Whole document" toggle stacks chapters below main.typ, "main.typ only" back — `PageView.vue: whole-bar`, `ChapterEditor.vue` — smoke: "whole document works"
+- [ ] Asset view: image preview, size, download, "No preview for this kind of file." — `AssetFileView.vue` — smoke: "An image opens as a preview with a download button"
+- [ ] Page files live in the page's Yjs doc, mirrored to the engine, survive reload — `usePageFiles.ts` — smoke: "page files survive a reload"
+- [ ] Editor strip above the editor: Blocks | Typst switch, editor zoom — `PageView.vue` — see D
+- [ ] Editor zoom: Ctrl +, -, 0 in the editor, Ctrl+wheel, 100% reset, remembered — `useEditorZoom.ts` — smoke: "Editor zoom scales the document column"
+
+## D: source mode
+
+- [ ] Blocks | Typst switch in the editor strip; Ctrl+Alt+S; palette `toggle-source` — `SourceSwitch.vue`, `useSourceMode.ts`, `commands.ts: toggle-source` — smoke: "Blocks | Typst switch shows the source and goes back"
+- [ ] Source editor with line numbers, Typst highlighting, search, bracket matching, own undo, Tab indents — `SourceEditor.vue`, `source/codemirror.ts` — smoke: "the field is CodeMirror"
+- [ ] Compile as typed; after a pause the changed blocks are replaced; caret stays — `useSourceMode.ts`, `source/sync.ts` — type in source, preview and blocks follow (smoke: "The live update leaves the caret where it was")
+- [ ] Errors underlined with a lint gutter — `SourceEditor.vue: lintGutter` — error shows at the right place
+- [ ] Edits from another pane reach the open source editor — `SourceEditor.vue: applyEdit` — second pane typing shows in source
+- [~] Math and raw Typst atoms edited as source — `editor/source-view.ts` — spike has an `Input` per atom, no highlighting, no CodeMirror fields
+- [ ] Source fields: highlight, inline field flows in the line, long source scrolls (~20 lines), Tab indents two spaces, visible caret — `source/field.ts: codeMirrorFields` — smoke: "long source scrolls inside its field"
+- [ ] A rendered call edits as source: becomes a raw block, render stays above, live updates, Escape restores — `editor/function-view.ts`, `source-view.ts` — smoke: "rendered calls edit as source"
+- [ ] Clicking a rendered `#table(..)` opens it as a table block, or as source when it can't be held — `editor/table.ts` — see B Table
+- [ ] Text files of the page (.bib, data, .typ not included) as plain text bound to a Y.Text; edits merge — `SourceFileView.vue` — smoke: "source files work"
+- [ ] Bibliography entries list beside a .bib ("N entries", key, text, "No entries yet.") — `SourceFileView.vue`, `editor/bibtex.ts` — typing adds one; rail count follows
+- [ ] Source mode applies to block documents only (main or a chapter), not text or asset files — `PageView.vue: sourceShown` — switch disabled on a .bib
+
+## E: library, settings and chrome
+
+Header and window:
+- [ ] Header: sidebar button, breadcrumbs (ancestors open on click), page title or "Untitled" — `AppHeader.vue` — click an ancestor to open it
+- [ ] Star toggle next to the title — `AppHeader.vue`, `commands.ts: star` — toggles, tooltip "Add to starred"
+- [~] File badge: name, folder, dirty dot, tooltip with "(unsaved changes, Ctrl+S saves)" — `AppHeader.vue` — spike's file bar shows a title with a dot, no folder
+- [ ] Rename the open file inline (stem edited, extension kept, name check) — `AppHeader.vue: finishRename`, `useDesktop.ts: renameFile` — Enter renames, Esc cancels, "Renamed to <name>"
+- [ ] Status line ("Compiled in N ms", "Compiling…" after 300 ms); "N errors" chip jumps to the first error — `AppHeader.vue`, `useEngineClient.ts` — a failed compile shows the chip
+- [ ] Offline badge — `AppHeader.vue`, `useOnline.ts` — shown without network
+- [ ] Window title follows the page or file — `useDesktop.ts: setWindowTitle` — title bar changes on open
+- [~] Title with a dot while dirty, Save button — `spike/src/files/FileBar.vue` — done for the one open file
+- [ ] Page actions menu "Page actions" (⋯): Template options…, Files…, Export…, Export to folder…, Delete page… — `commands.ts: PAGE_MENU` — smoke: "menus work (page menu: 5 commands in 3 groups)"
+- [ ] Open-file actions menu: Template options…, Files…, Save to file, Export…, Show in folder, Copy into workspace, Close file — `commands.ts: FILE_MENU` — shown for a file page
+- [ ] Open to the side button in the header — `AppHeader.vue` — see C
+- [ ] View toolbar in the header (Edit, Split, Preview) — `ViewToolbar.vue` — see C
+
+Native menu bar (`tauri/menu.rs`):
+- [~] File: Open… Ctrl+O, Open Recent, Save Ctrl+S, Save As… Ctrl+Shift+S — `menu.rs: build` — done in `spike/src/files/FileBar.vue` via `Menu.setApplicationMenu`
+- [ ] File: New Page Ctrl+N, New Folder, New from Template…, Import…, Library…, Export…, Close Window Ctrl+W, Quit Ctrl+Q (macOS: system close/quit) — `menu.rs: build` — each emits its command
+- [ ] Edit: Undo, Redo, Settings…; macOS Cut, Copy, Paste, Select All — `menu.rs: build` — Undo/Redo act on the focused editor
+- [ ] View: Editor Only, Editor and Preview, Preview Only, Toggle Sidebar, Show Caret in Preview, Two Pages Side by Side, Hide Menu Bar Ctrl+M (not macOS) — `menu.rs: build` — switches mode
+- [ ] Page: Template Options…, Files…, Open to the Side, Star or Unstar, Delete Page… — `menu.rs: build` — acts on the focused pane
+- [ ] Help: Keyboard Shortcuts, Check for Updates…, About — `menu.rs: build` — each opens
+- [ ] Hidden menu bar: Alt shows it once, Ctrl+M restores; shortcuts keep working while hidden; "Menu bar hidden. Alt shows it once, Ctrl+M brings it back." — `useMenuBar.ts`, `menu.rs: forward` — hide, press Ctrl+O, the dialog opens
+
+Command palette and shortcuts:
+- [ ] Command palette (Ctrl+P): search commands and (once typed) pages, all words must match, arrows, Ctrl+Home/End, Enter, Esc, "Nothing matches." — `CommandPalette.vue`, `commands.ts: PALETTE` — smoke: "command palette works"
+- [ ] Palette commands, in order: `view-edit`, `view-split`, `view-preview`, `toggle-source`, `show-caret`, `toggle-sidebar`, `toggle-split`, `open-to-side`, `new-page`, `new-folder`, `new-from-template`, `template-options`, `files`, `export-pdf`, `export-html`, `export-typst`, `export-mycel`, `export`, `export-to-folder`, `save`, `save-as`, `star`, `show-in-folder`, `copy-into-workspace`, `close-file`, `library`, `fonts`, `plugins`, `settings`, `shortcuts`, `show-menu-bar`, `check-updates`, `about`, `delete` — `commands.ts: PALETTE` — each runs; ones that don't apply are left out (page commands with no page, file commands on workspace pages)
+- [ ] Keyboard shortcuts dialog (Ctrl+/): Formatting, Blocks, Editing, Typing like Typst, App, Files (desktop), Menu bar (desktop) — `ShortcutsDialog.vue` — smoke: "shortcut help works"
+- [ ] App shortcuts: Ctrl+P palette, Ctrl+Alt+B sidebar, Ctrl+\ split, Ctrl+Alt+P caret, Ctrl+Alt+S source, Ctrl+, settings, Ctrl+/ shortcuts, Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q, Ctrl+M — `App.vue: onKeydown`, `menu.rs` — each fires (Ctrl+O, Ctrl+S, Ctrl+Shift+S done in spike)
+
+Dialogs:
+- [ ] Settings (Ctrl+,): theme list by family (Mycel Light/Dark, Catppuccin Latte, Frappé, Macchiato, Mocha), "Match system" with a theme for light and dark, "Dim preview pages in dark themes" slider (Off to 50%) — `SettingsDialog.vue`, `useTheme.ts`, `themes.ts` — smoke: "Settings (Mycel, Settings…): a theme applies at once"
+- [~] Theme tokens and Mycel's colours — `themes/*.json` — spike has Mycel's colours in `theme.json` (`5682767`)
+- [ ] Export dialog: PDF, Mycel document (.mycel), Web page (.html), Typst source (.typ or .zip), remembers last — `ExportDialog.vue`, `commands.ts: export` — smoke: "exportAs"
+- [ ] Export commands: `export-pdf` (file named after the page, "Exported PDF"), `export-html`, `export-typst` (.zip when the page has files), `export-mycel` (with thumbnail) — `App.vue: onMenuCommand` — saved through the native dialog
+- [x] Open and save `.mycel` (zip of main.typ, files, packages, mycel.json, thumbnail) — `utils/exportBundle` — PORT.md `bundle.rs`; GTK check with a bundled image and package
+- [ ] New from template gallery: search, My templates, Typst Universe list ("Showing N of M"), thumbnails, offline copy note, Close — `TemplateGallery.vue`, `useTemplateCatalog.ts` — smoke: "New from template: search the gallery"
+- [ ] "Which template?" starter chooser for packages with several starters — `StarterDialog.vue` — pick one, the page compiles
+- [ ] Template options dialog: named parameters from the signature, text (Typst markup) or code, defaults shown, empty uses default, "no named options", page with its own layout — `TemplateOptions.vue`, `useTemplateState.ts` — smoke: "Template options: the form lists the template's named parameters"
+- [ ] Library dialog, tabs Templates, Fonts, Plugins (arrow keys, Home/End, last tab remembered) — `LibraryDialog.vue` — smoke: "Tabs: arrow keys move between them"
+- [ ] Library Templates: Upload folder…, Upload .zip…, "No templates of your own yet.", list with Remove — `TemplatesPanel.vue`, `useLibrary.ts` — smoke: "my templates work"
+- [ ] Library Fonts: add font files, list, Remove, "This page asks for X, which isn't available." — `FontsPanel.vue` — smoke: "fonts work"
+- [ ] Library Plugins: built-in listed ("Comes with Mycel"), installed removable, install from Universe or library after a review (hosts, commands), sites pages may fetch from with "Stop allowing" — `PluginsPanel.vue`, `usePlugins.ts` — smoke: "plugins work"
+- [ ] Workspace dialog — see A
+- [ ] Confirm dialogs (safe action focused, Esc cancels) and three-way choose — `ConfirmDialog.vue`, `AppDialogs.vue: askDialog` — each prompt below uses it
+- [~] "File changed on disk" with Load theirs / Keep mine, "<name> changed on disk since Mycel last saved it. Overwrite it with this page?" — `useDesktop.ts` — spike shows a notice bar with Load theirs / Keep mine (one file), overwrite prompt is a bar not a dialog
+- [ ] "Files changed on disk" prompt for chapters and other files — `useDesktop.ts: writeFiles` — save with a changed chapter asks
+- [ ] "Unsaved changes" on window close and before update restart — `useDesktop.ts: confirmUnsaved` — lists the files, Close or Restart anyway
+- [ ] Update notice: "Mycel x is available.", Update and restart, Later; downloading and installing phases — `UpdateNotice.vue`, `useAppUpdate.ts` — see P
+- [ ] Check for updates: "Mycel x is the latest version." or error — `useAppUpdate.ts` — Help > Check for Updates…
+
+Notices and feedback:
+- [ ] Blocked host prompt: "A page wants to fetch data from <host>. Allow it for this workspace?" Allow / dismiss — `BlockedHostPrompt.vue` — smoke: "A fetch to a host no plugin was granted is blocked, and the app asks" (spike lists refused hosts under the preview only)
+- [ ] Missing fonts notice with "Add font…" and dismiss — `MissingFontsNotice.vue` — page naming an unknown font shows it
+- [ ] Toasts at the top, tap to dismiss, errors last twice as long — `ToastStack.vue`, `useToasts.ts` — smoke: "toasts work"
+- [ ] Announcer live region for messages worth hearing — `useAnnouncer.ts` — screen reader reads moves and exports
+- [ ] Keyboard toolbar navigation (roving tabindex) — `useRovingToolbar.ts` — smoke: "keyboard toolbar navigation works"
+- [ ] Action menus (⋯): keyboard open, arrows, Escape; right-click opens at the pointer — `ActionMenu.vue` — focus moves into the menu on keyboard open
+- [ ] Dark and light themes follow the system by default — `useTheme.ts` — smoke: "Dark mode: the app adapts, the paper stays light"
+
+## P: platform (packaging, updater, CI)
+
+- [ ] Installers per OS: Linux deb, rpm, AppImage; Windows installer; macOS app and dmg; name Mycel, id `dev.getmycel.mycel`, version from one source, icons, category Productivity — `src-tauri/tauri.conf.json: bundle` — install and launch on each OS
+- [ ] Window defaults: 1280x800, title "Mycel", resizable — `tauri.conf.json: app.windows` — first launch size
+- [ ] File associations: `.typ` (Typst document, `text/vnd.typst`) and `.mycel` (`application/vnd.mycel+zip`); `Exec ... %F`, `StartupWMClass=Mycel` — `tauri.conf.json: fileAssociations`, `linux/mycel.desktop`, `linux/mycel-mime.xml` — double-click a .typ in the file manager opens Mycel
+- [ ] Linux Wayland app id and X11 class `Mycel` match the desktop entry — `lib.rs: glib::set_prgname` — window shows Mycel's icon
+- [ ] Thumbnailer for `.mycel` in KDE and GNOME file managers — `linux/mycel.thumbnailer`, `thumbnail.rs` — Dolphin shows page 1 (needs the `--thumbnail` mode, see R)
+- [ ] Updater: signed check against `releases/latest/download/latest.json`, quiet check shortly after start, manual check, download, unsaved prompt, install, restart; refused outside an installed build ("updates only work in an installed build") — `update.rs`, `tauri.conf.json: plugins.updater`, `useAppUpdate.ts` — publish a newer draft release, installed app offers it
+- [ ] Updater key and secrets (`~/.tauri/mycel.key`, `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`) — `desktop-release.yml` — decide if NSH reuses them (see ambiguities)
+- [ ] Release workflow for NSH: `v*` tag builds Linux, macOS arm64, macOS x64, Windows into a draft release; tag must match the version — `.github/workflows/desktop-release.yml` — tag a test version, draft has every bundle and `latest.json`
+- [ ] CI: required checks "Rust (clippy + tests)" and "Web (types, tests, e2e)" have an NSH counterpart (`nsh-vue check`, `nsh-vue test`) — `.github/workflows/ci.yml` — a PR touching the spike runs it
+- [~] Tests: a headless app test, schema round trip, Yjs parity against yjs — `spike/App.test.tsx`, `src/editor/schema.test.ts`, `parity/parity.ts` — no NSH counterpart of the smoke steps above
+- [ ] Runtime fonts the web app ships (Inter for the default template, TeX Gyre Termes and the font store) — `bun run fonts`, `web/document-fonts.ts` — a page with the default template renders in Inter, charged-ieee in TeX Gyre Termes (smoke: "charged-ieee names TeX Gyre Termes")
+- [ ] App data folder compatible with the Tauri app, old identifier folders moved — `tauri/migrate.rs`, `workspace.rs` — decide shared or copied (see ambiguities)
+- [ ] Version shown in the sidebar footer and About — `SidebarFooter.vue`, `__APP_VERSION__` — "Mycel" tooltip shows the version
