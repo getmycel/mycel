@@ -487,6 +487,28 @@ impl Files {
         .map_err(|e| e.to_string())?
     }
 
+    /// Shows opened file `path` in the system's file manager (its folder).
+    pub async fn reveal(path: String) -> Result<(), String> {
+        known(&path)?;
+        reveal_path(path).await
+    }
+
+    /// Renames opened file `path` to `name` (same folder and extension,
+    /// never over a file); its linked page, if any, follows. Resolves the
+    /// new path.
+    pub async fn rename(path: String, name: String, sys: System) -> Result<String, String> {
+        let workspace = crate::workspace::handle(&sys).ok();
+        blocking(move || {
+            let to = rename_opened(&path, &name)?;
+            if let Some(workspace) = workspace {
+                crate::workspace::move_link(&workspace, &path, &to)?;
+            }
+            Ok(to)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     /// Stops tracking opened file `path`: it may no longer be saved, checked
     /// or read (the file stays on disk; a watch stops with its own `Stop`).
     pub fn close(path: String) {
@@ -805,6 +827,45 @@ pub(crate) fn known(path: &str) -> Result<Option<Vec<u8>>, String> {
         .ok_or_else(|| format!("{path} wasn't opened in Mycel"))
 }
 
+/// Renames opened file `path` to `name`, a plain file name with the same
+/// extension, in the same folder and never over another file (main's
+/// `rename_linked`); what Mycel knows of the file moves along. Returns the
+/// new path.
+pub(crate) fn rename_opened(path: &str, name: &str) -> Result<String, String> {
+    // Not while a save writes the file.
+    let _writing = lock(&WRITES);
+    known(path)?;
+    let from = PathBuf::from(path);
+    let named = Path::new(name);
+    // One plain name: no folders, not `.` or `..` (those have no `file_name`).
+    let plain = !name.contains(['/', '\\']) && named.file_name() == Some(std::ffi::OsStr::new(name));
+    let same_kind = named.extension().map(std::ffi::OsStr::to_ascii_lowercase)
+        == from.extension().map(std::ffi::OsStr::to_ascii_lowercase);
+    if !plain || !same_kind || named.file_stem().is_none_or(std::ffi::OsStr::is_empty) {
+        return Err(format!("“{name}” isn't a name for this file: keep its extension, no folders"));
+    }
+    let to = from.with_file_name(name);
+    if to == from {
+        return Ok(path.to_owned());
+    }
+    // `rename` replaces an existing file; refuse instead. On a
+    // case-insensitive disk a change of case finds the file itself.
+    if to.exists() && to.canonicalize().ok() != from.canonicalize().ok() {
+        return Err(format!("there is a file named “{name}” already"));
+    }
+    std::fs::rename(&from, &to).map_err(|e| format!("{path}: {e}"))?;
+    let to = to.display().to_string();
+    let mut opened = lock(opened());
+    if let Some(disk) = opened.remove(path) {
+        opened.insert(to.clone(), disk);
+    }
+    let mut carried = lock(carried());
+    if let Some(packages) = carried.remove(path) {
+        carried.insert(to.clone(), packages);
+    }
+    Ok(to)
+}
+
 fn save(path: &str, data: &[u8], force: bool) -> Result<String, String> {
     let _writing = lock(&WRITES);
     let known = known(path)?;
@@ -1060,6 +1121,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn rename_should_move_an_opened_file_and_what_is_known_of_it() {
+        let dir = folder("rename");
+        let from = dir.join("a.typ").display().to_string();
+        std::fs::write(&from, "= A").unwrap();
+        seed_known(&from, Some(b"= A".to_vec()));
+        let to = rename_opened(&from, "b.typ").unwrap();
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "= A");
+        assert!(known(&from).is_err(), "the old path is no opened file now");
+        assert_eq!(known(&to).unwrap(), Some(b"= A".to_vec()));
+    }
+
+    #[test]
+    fn rename_should_refuse_folders_other_extensions_and_a_taken_name() {
+        let dir = folder("rename-refused");
+        let from = dir.join("a.typ").display().to_string();
+        std::fs::write(&from, "= A").unwrap();
+        std::fs::write(dir.join("taken.typ"), "x").unwrap();
+        seed_known(&from, None);
+        for name in ["sub/b.typ", "b.md", ".typ", "..", "taken.typ"] {
+            assert!(rename_opened(&from, name).is_err(), "{name}");
+        }
+        assert!(rename_opened(&dir.join("never.typ").display().to_string(), "n.typ").is_err(), "not opened");
     }
 
     #[test]

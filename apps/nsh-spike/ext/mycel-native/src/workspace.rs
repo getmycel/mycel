@@ -1476,6 +1476,19 @@ fn linked_page(opened: &Opened, path: &str) -> Result<Option<String>, String> {
     Ok(here.then_some(id))
 }
 
+/// Moves the link of the page linked to file `from` to `to` (the file was
+/// renamed): the page's `file` and the links table follow.
+pub(crate) fn move_link(workspace: &Handle, from: &str, to: &str) -> Result<(), String> {
+    let opened = lock(workspace);
+    let Some(id) = linked_page(&opened, from)? else {
+        return Ok(());
+    };
+    links::move_link(&opened.store, &id, to)?;
+    let before = opened.index.transact().snapshot();
+    tree::set_file(&opened.index, &id, Some(to))?;
+    save_index(&opened, &before).map(drop)
+}
+
 /// The title and files of the page linked to file `path`, for a `.mycel`
 /// save; `None` when no page is.
 pub(crate) fn linked_bundle(

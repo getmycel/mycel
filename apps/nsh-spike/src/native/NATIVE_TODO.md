@@ -90,8 +90,6 @@ linked to another workspace's page isn't linked here: opening it makes a page in
 
 | Facade stub | Rust to add | Ports |
 | --- | --- | --- |
-| `files.revealInFolder` | `Files::reveal(path: String) -> Result<(), String>` (async; an opened path only) | `tauri/files.rs` `file_reveal` (794) |
-| `files.renameFile` | `Files::rename(path: String, name: String, sys) -> Result<String, String>` (async) | `tauri/files.rs` `link_rename` (771) |
 | `files.copyIntoWorkspace` | `Files::copy_into_workspace(path: String, sys) -> Result<String, String>` (async; a page with its files) | `web/composables/useDesktop.ts` `copyIntoWorkspace` (584) |
 | `files.importDialog` | `Files::import_dialog(sys) -> Result<Option<ConvertedDocument>, String>` (async; `.docx`/`.md`/`.typ`, with files referred to next to it; nothing linked) | `tauri/files.rs` `file_open_dialog(forImport)` (547); `web/composables/useDesktop.ts` `importCopy` |
 | `files.convertDocument` | `Files::convert(name: String, data: Vec<u8>, present: Option<Vec<String>>) -> Result<ConvertedDocument, String>` (async; `mycel-convert` from `core/crates/convert`, no Typst dependency) | `engine/convert.ts` `convertDocument`; `core/crates/convert-wasm` |
@@ -135,9 +133,9 @@ counterpart on NSH.
 | `file_missing` | stub `project.missingProjectFiles` |
 | `file_write_new` | inside `Files.saveAs` (takes the page's files along) |
 | `file_opened_bytes` | n/a: Rust unpacks `.mycel` itself |
-| `file_reveal` | stub `files.revealInFolder` |
+| `file_reveal` | ✔ `files.revealInFolder` (`Files.reveal`, nsh-core `reveal_path`; opened files only, so a folder project's path waits on `Projects`) |
 | `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile`; reload = `files.reloadLinked(pageId)` (`Pages.reloadLinked`: the page takes its file's content); keep = `saveFile(…, force: true)` (writes at once; main's `link_keep` only lets the next save overwrite) |
-| `link_rename`, `link_remove` | stub `files.renameFile`; ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
+| `link_rename`, `link_remove` | ✔ `files.renameFile` (`Files.rename`; the linked page follows); ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
 | `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. `files.linkPage` (`Pages.linkPage`) makes or finds the page for an opened file, which the sidebar's open flow uses. The workspace seeds the opened files from the `links` table when it opens, so a linked page's file saves, checks and watches after a restart; a save updates the link. The link calls run off the UI thread |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |
 | `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | stubs in `project` |

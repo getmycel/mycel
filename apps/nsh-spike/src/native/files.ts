@@ -154,12 +154,12 @@ export function loadFiles(engineId: EngineId, path: string, source: string): Pro
 
 /** Shows opened file `path` in the system's file manager. */
 export function revealInFolder(path: string): Promise<void> {
-  return notNative("files.revealInFolder")
+  return Files.reveal(path)
 }
 
 /** Renames opened file `path` to `name` (same folder and extension, never over a file); resolves the new path. */
 export function renameFile(path: string, name: string): Promise<string> {
-  return notNative("files.renameFile")
+  return Files.rename(path, name)
 }
 
 /**

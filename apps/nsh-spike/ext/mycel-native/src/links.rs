@@ -116,6 +116,16 @@ pub(crate) fn note_written(store: &Store, path: &str, disk: &[u8], saved: &str) 
         .map_err(|e| e.to_string())
 }
 
+/// Moves page `page_id`'s link to `path` (its file was renamed), keeping
+/// what is known about it and its other files.
+pub(crate) fn move_link(store: &Store, page_id: &str, path: &str) -> Result<(), String> {
+    store
+        .conn()
+        .execute("UPDATE links SET path = ?2 WHERE page_id = ?1", [page_id, path])
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
 /// Removes page `page_id`'s link and what was known about its other files.
 pub(crate) fn remove_link(store: &Store, page_id: &str) -> Result<(), String> {
     let mut conn = store.conn();
