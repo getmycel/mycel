@@ -143,3 +143,43 @@ test("Template Options… in the Page menu opens the options of the page's templ
   await app.waitFor("id:options-cancel")
   await app.waitFor("Template options")
 })
+
+/** Whether pane `key` shows its bar (two panes are open). */
+const bar = (app: Awaited<ReturnType<typeof open>>, key: string) => app.shows(`id:pane-title:${key}`)
+
+test("Ctrl-click on a row and the row menu each open a page in a second pane", async () => {
+  const workspace = fakeWorkspace(pages())
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.waitFor("First page text.")
+  expect(bar(app, "b")).toBe(false)
+
+  // Ctrl-click: another page, in a pane of its own.
+  await app.keyboard.down("mod")
+  await app.press("id:page:Draft")
+  await app.keyboard.up("mod")
+  await app.waitFor("id:pane-title:b")
+  await app.waitFor("Second page text.")
+  expect(app.shows("First page text.")).toBe(true)
+
+  // Closing the second pane leaves the first; the row menu opens the page to the side again.
+  await app.press("id:pane-close:b")
+  await app.waitUntil(() => !bar(app, "b"))
+  await app.press("id:page-actions:Draft")
+  await app.press("Open to the side")
+  await app.waitFor("id:pane-title:b")
+  await app.waitFor("Second page text.")
+})
+
+test("the Page menu opens the shown page to the side: the same page in both panes", async () => {
+  const workspace = fakeWorkspace(pages())
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.waitFor("First page text.")
+  await app.press("Page")
+  await app.press("Open to the Side")
+  await app.waitFor("id:pane-title:b")
+  await app.waitUntil(() => app.texts().filter((t) => t === "First page text.").length > 1)
+})

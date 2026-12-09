@@ -92,8 +92,8 @@ Tree and pages:
 - [x] Move up, Move down, Move out of parent (row menu) — `TreeNode.vue` — announced through the live region (smoke: "Move out of parent")
 - [~] Drag and drop to reorder or nest; marker line or outline; autoscroll near edges; Esc cancels; mouse and pen only — `Sidebar.vue` — "Child page" dropped into "New folder" (smoke: "Drag and drop") (mouse and pen, marker, escape and drop tested; edge autoscroll written, not exercised)
 - [~] Right-click, Shift+F10 or Menu key opens the row menu at the pointer — `TreeNode.vue`, `ActionMenu.vue: openAt` — menu opens at the pointer (right-click only; no keyboard opening)
-- [~] Ctrl/Cmd-click a row opens it to the side — `TreeNode.vue: activate` — second pane shows it (asks the window for the second pane; showing the page there is lane C)
-- [~] Row menu "Open to the side" — `Sidebar.vue` — see C (see C)
+- [x] Ctrl/Cmd-click a row opens it to the side — `TreeNode.vue: activate` — second pane shows it (the window shows the page in the second pane, tested in `pane/windowWiring.test.tsx`)
+- [x] Row menu "Open to the side" — `Sidebar.vue` — see C (tested in `pane/windowWiring.test.tsx`)
 - [x] Starred section — `Sidebar.vue` — starred pages listed, right-click gives Open / Open to the side / Remove from starred
 - [x] Recent section (top 5, only past 8 pages) — `Sidebar.vue: RECENT_FROM` — appears once there are over 8 pages
 - [x] Pages section heading and tree — `Sidebar.vue` — `aria-labelledby="pages-heading"`
@@ -233,7 +233,7 @@ Preview:
 
 Panes:
 - [x] Two pages side by side: Ctrl+\ splits, again focuses the other pane (View menu "Two Pages Side by Side", `toggle-split`) — `useSplitLayout.ts`, `App.vue: toggleSplit` — smoke: "Ctrl+\ splits the view" — `toggle-split` opens the second pane (the page there when there is one) and, with two, moves the focus to the other (`shell.test.tsx`); closing is the pane's Close
-- [~] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side") — `open-to-side` shows the page in a second pane on an engine of its own (`preview.test.tsx`, `panes.test.tsx`); a different page than the first pane's opens in the second on its own (`Workspace.vue`, `pagesB`), built but not driven: the headless app has no data folder for Rust's pages
+- [x] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side") — `open-to-side` shows the page in a second pane on an engine of its own (`preview.test.tsx`, `panes.test.tsx`); a different page than the first pane's opens in the second on its own (`Workspace.vue`, `pagesB`); driven in the whole window against a stood-in page store (`pane/windowWiring.test.tsx`): Ctrl-click and the row menu open another page in the second pane, the Page menu the same page in both (the same command as the palette's `open-to-side`); the second pane on Rust's real pages was not run (no data folder headless)
 - [x] Pane header with title (click focuses editor) and Close — `PageView.vue` — closing one keeps the other — `PaneBar.vue` while two panes show; closing the second keeps the first, closing the first moves the second'"'"'s page in (`preview.test.tsx`)
 - [~] Focused pane marked; header and dialogs act on it — `App.vue: focusedPane` — border on top — the focus follows a press or a click in a pane and the view mode acts on it (`shell.test.tsx`); the border (`border-primary`) is styled, not seen
 - [x] Both panes edit one Y.Doc — `useOpenPages.ts` — smoke: "both panes edit one document" — two real editors on one page: an edit in either shows in both and is written once, not again by the other's copy (`panes.test.tsx`, `sync.ts`). Rust keeps one document per page, so the second pane mirrors the first's editor through `setBlocks` rather than holding the page itself
