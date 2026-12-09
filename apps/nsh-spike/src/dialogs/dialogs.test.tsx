@@ -127,3 +127,11 @@ test("the export dialog opens on the format chosen last time", async () => {
   expect(app.accessibility("id:export-format:export-html")?.checked).toBe("true")
   expect(app.accessibility("id:export-format:export-pdf")?.checked).toBe("false")
 })
+
+test("a press on a toast dismisses it", async () => {
+  const app = await fixture()
+  await app.press("id:toast")
+  await app.waitFor("Exported PDF")
+  await app.press("id:toast-text:toast-0")
+  await app.waitUntil(() => !app.shows("Exported PDF"))
+})

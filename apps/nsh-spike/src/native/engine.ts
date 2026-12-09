@@ -11,6 +11,7 @@
 // gives (as `Typst.compile` draws them), never SVG. Rectangles, points and
 // jumps are in Typst points from a page's top left, as on main.
 import { Typst, type Compiled, type Problem } from "mycel-native"
+import { notNative } from "./not-native"
 
 export type { Compiled, Problem }
 
@@ -506,6 +507,14 @@ export function layoutRegions(
   width: number,
 ): Promise<EditorRegions> {
   return Typst.layoutRegions(engineId, main, path, source, rangeList(ranges), pad, width).then(toEditorRegions)
+}
+
+/**
+ * The main file engine `engineId`'s last compile ran (the preview's, around
+ * the page `/doc.typ`): what `layoutRegions` lays the page out under again.
+ */
+export function previewMain(_engineId: EngineId): Promise<string> {
+  return notNative("engine.previewMain")
 }
 
 /**

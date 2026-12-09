@@ -189,3 +189,27 @@ export function setEditorWidth(pane: PaneKey, next: number): void {
   const current = state.value.panes[pane]
   save({ ...state.value, panes: { ...state.value.panes, [pane]: { ...current, editorWidth: width(next) } } })
 }
+
+// ---------------------------------------------------------------------------
+// A narrow window
+// ---------------------------------------------------------------------------
+
+/** Below this window width (main's shell breakpoint, 50rem) two panes don't fit: only the focused one shows. */
+export const NARROW_WINDOW = 800
+
+const windowWidth = shallowRef(0)
+
+/** The window's width as laid out, in points (the shell reports it). */
+export function reportWindowWidth(width: number): void {
+  if (windowWidth.value !== width) windowWidth.value = width
+}
+
+/** Whether the window is too narrow for two panes beside each other (reactive). */
+export const narrowWindow = computed(() => windowWidth.value > 0 && windowWidth.value < NARROW_WINDOW)
+
+/** Whether pane `key` is drawn: with two panes in a narrow window, only the focused one is. */
+export function paneShown(key: PaneKey): boolean {
+  const s = state.value
+  if (key === "b") return s.split && !(narrowWindow.value && s.focused === "a")
+  return !(s.split && narrowWindow.value && s.focused === "b")
+}

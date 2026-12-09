@@ -5,7 +5,7 @@
 // atom extensions' options (`mycelExtensions({ editorId })`); a node view finds
 // the context by that id (`contextOf`).
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
-import { shallowRef, type Ref } from "nsh-vue"
+import { ref, shallowRef, type Ref } from "nsh-vue"
 import { NO_LOOKS, type Looks } from "./looks"
 import type { References } from "./refs/controller"
 
@@ -15,6 +15,14 @@ export interface EditorContext {
   refs?: References
   /** What its pane's last compile drew of its blocks and found wrong in them (`followLooks.ts`). */
   looks: Ref<Looks>
+  /** The editor zoom (1 is 100%): what the text, headings and rendered blocks scale by (`zoom.ts`). */
+  zoom: Ref<number>
+  /** Shows an image block's `src`: a URL to draw, `undefined` when there is none (`images/imageFiles.ts`). */
+  resolveImage?: (src: string) => Promise<string | undefined>
+  /** The document column's width in points at the editor's scale, 0 while unknown: rendered blocks are laid out to it (`oneColumn.ts`). */
+  column: Ref<number>
+  /** Bumped when the page's files change, so images resolve again. */
+  files: Ref<number>
 }
 
 const contexts = new Map<string, EditorContext>()
@@ -23,7 +31,7 @@ let next = 0
 /** A new editor's context: `id` goes in `mycelExtensions`; `close` when the editor goes. */
 export function openEditorContext(): { id: string; context: EditorContext; close(): void } {
   const id = `editor${++next}`
-  const context: EditorContext = { looks: shallowRef(NO_LOOKS) }
+  const context: EditorContext = { looks: shallowRef(NO_LOOKS), zoom: ref(1), column: ref(0), files: ref(0) }
   contexts.set(id, context)
   return { id, context, close: () => contexts.delete(id) }
 }

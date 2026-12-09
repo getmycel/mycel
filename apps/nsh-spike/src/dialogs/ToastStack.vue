@@ -3,7 +3,7 @@
 // newest nearest the edge. A press (or Escape over the stack) dismisses one;
 // the timers wait while the pointer is on the stack. An error is drawn in the
 // danger colour and said first by screen readers (the `alert` role).
-import { Overlay, Text } from "nsh"
+import { Overlay, Text, View } from "nsh"
 import { Toast, ToastStack as BaseStack } from "nsh/base"
 import { computed } from "vue"
 import { dismissNewest, dismissToast, pauseToasts, toastValue, visibleToasts } from "./toasts"
@@ -27,7 +27,10 @@ const any = computed(() => toasts.value.length > 0)
         swipeDirection="up"
         @dismissRequest="() => dismissToast(t.id)"
       >
-        <Text :class="`text-sm ${t.error ? 'text-destructive' : 'text-card-foreground'}`">{{ t.text }}</Text>
+        <!-- A tap dismisses it (a swipe up or Escape too). -->
+        <View :testID="`toast-text:${t.id}`" role="button" focusable accessibilityDescription="Press to dismiss" @press="() => dismissToast(t.id)">
+          <Text :class="`text-sm ${t.error ? 'text-destructive' : 'text-card-foreground'}`">{{ t.text }}</Text>
+        </View>
       </Toast>
     </BaseStack>
   </Overlay>

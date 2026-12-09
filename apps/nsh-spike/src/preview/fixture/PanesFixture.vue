@@ -35,7 +35,8 @@ const filler = Array.from(
   { length: 30 },
   (_, i) => `Filler paragraph ${i + 1} runs on long enough that the page fills up and the editor has plenty to scroll through.`,
 ).join("\n\n")
-const START = `= Alpha\n\nfirst paragraph\n\n== Beta\n\nsecond paragraph\n\n${filler}\n\n= Gamma\n\nlast paragraph\n`
+const props = defineProps<{ /** The headings are numbered ("1.1"): a set rule is the first block. */ numbered?: boolean }>()
+const START = `${props.numbered ? '#set heading(numbering: "1.1")\n\n' : ""}= Alpha\n\nfirst paragraph\n\n== Beta\n\nsecond paragraph\n\n${filler}\n\n= Gamma\n\nlast paragraph\n`
 
 /** The page as the pages lane holds it: its blocks as last written. */
 const first = Typst.toBlocks(START)

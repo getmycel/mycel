@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // How an atom holding Typst shows in the editor: math, a call without a body
-// (`functionCall`), an image (its path), and the Typst the block model can't
-// express (`rawTypst`, `rawInline`). Its source, in a monospace chip; inline
+// (`functionCall`), an image (its picture from the page's files, else its path),
+// and the Typst the block model can't express (`rawTypst`, `rawInline`). Its
+// source, in a monospace chip; inline
 // atoms sit in the text, block ones take a line.
 //
 // As main's source view (`core/packages/editor/src/source-view.ts`): a press
@@ -29,6 +30,7 @@ import { openRequest } from "./sourceOpen"
 import { replaceStep } from "./typing"
 import { contextOf } from "./editorContext"
 import { atomSource, rawDisplay, type BlockCrop, type BlockLook, type BlockProblem } from "./looks"
+import { RENDER_PT } from "./oneColumn"
 import { WASH } from "../ui/motion"
 import ReferenceChip from "./refs/ReferenceChip.vue"
 
@@ -58,12 +60,46 @@ const source = computed(() => {
   }
 })
 
+// ---- An image's picture ----------------------------------------------------------
+// Its `src` is a path among the page's files: the editor's context reads it as
+// a `data:` URL (`images/imageFiles.ts`), again when the page's files change.
+
+const isImage = computed(() => props.node.type === "image")
+/** The picture to show; `undefined` while it is asked for or when there is none. */
+const picture = shallowRef<string | undefined>()
+/** The picture was asked for and isn't there. */
+const missing = ref(false)
+/** Its size in pixels, once drawn. */
+const natural = shallowRef<{ width: number; height: number } | null>(null)
+let asked = 0
+watch(
+  () => [isImage.value ? source.value : null, contextOf(props)?.files.value ?? 0] as const,
+  async ([src]) => {
+    if (src === null) return
+    const ask = ++asked
+    const resolve = contextOf(props)?.resolveImage
+    const url = resolve ? await resolve(src) : /^(?:https?:|data:)/i.test(src) ? src : undefined
+    if (ask !== asked) return
+    if (url !== picture.value) natural.value = null
+    picture.value = url
+    missing.value = url === undefined
+  },
+  { immediate: true },
+)
+/** The block's `width` (Typst: `50%`, `4cm`): a share of the column when it is a percentage. */
+const widthShare = computed(() => {
+  const found = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(String((props.node.attrs as { width?: unknown }).width ?? ""))
+  return found ? Math.min(Number(found[1]) / 100, 1) : null
+})
+
 /** What the chip shows. */
 const shown = computed(() => {
   switch (props.node.type) {
     case "mathBlock": return `$ ${source.value} $`
     case "mathInline": return `$${source.value}$`
-    case "image": return `Image: ${source.value}`
+    case "image":
+      if (!missing.value) return `Image: ${source.value}`
+      return source.value ? `Image not found: ${source.value}` : "Empty image"
     default: return source.value
   }
 })
@@ -84,8 +120,6 @@ const invalid = ref(false)
 
 // ---- What the page drew --------------------------------------------------------
 
-/** Points to pixels the page is shown at, at most (main's `RENDER_PT`). */
-const RENDER_PT = 1.6
 /** The look shown: the last one made for this node's source. */
 const look = shallowRef<BlockLook | null>(null)
 /** The look before it, whose images stand in while the new ones load. */
@@ -113,7 +147,9 @@ const noteClass = computed(() => (note.value?.kind === "import" ? "text-sm text-
 const failing = computed(() => problems.value.some((p) => p.severity === "error"))
 /** The atom's width, which a crop fits into. */
 const room = ref(0)
-const scale = (crop: BlockCrop) => (room.value > 0 ? Math.min(RENDER_PT, room.value / crop.width) : RENDER_PT)
+/** Points to pixels a crop shows at: main's `RENDER_PT` at the editor zoom, narrower when the column is. */
+const renderScale = () => RENDER_PT * (contextOf(props)?.zoom.value ?? 1)
+const scale = (crop: BlockCrop) => (room.value > 0 ? Math.min(renderScale(), room.value / crop.width) : renderScale())
 /** A crop's box, and its page placed so that box shows the crop. */
 const cropBox = (crop: BlockCrop) => ({ width: crop.width * scale(crop), height: crop.height * scale(crop) })
 const pageBox = (crop: BlockCrop) => {
@@ -121,9 +157,20 @@ const pageBox = (crop: BlockCrop) => {
   return { left: -crop.x * k, top: -crop.y * k, width: crop.page.width * k, height: crop.page.height * k }
 }
 
+/** The picture's box: its natural width (or its share of the column) at most the column, at its own aspect. */
+const pictureBox = computed(() => {
+  const size = natural.value
+  const column = Math.max(room.value, 1)
+  const width = widthShare.value !== null ? column * widthShare.value : Math.min(size?.width ?? column, column)
+  return size && size.width > 0 ? { width, height: (width * size.height) / size.width } : { width, height: width * 0.5 }
+})
+/** The picture shows (while its field is closed). */
+const showsPicture = computed(() => isImage.value && !editing.value && picture.value !== undefined)
+
 /** The frame around what shows. */
 const frame = computed(() => {
   if (chip.value) return ""
+  if (showsPicture.value) return ["my-1 rounded border", props.selected ? "border-primary" : "border-transparent"]
   if (crops.value) {
     const rule = props.selected ? "border-primary" : failing.value ? "border-destructive" : "border-border hover:border-primary"
     return `group relative my-1 border-l-2 pl-3 ${rule} ${WASH}`
@@ -279,6 +326,15 @@ function blurred() {
         />
       </View>
       <Text class="absolute top-0 right-0 rounded border border-border bg-background px-1.5 text-xs text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-120 motion-reduce:transition-none">Typst · click to edit</Text>
+    </View>
+    <View v-else-if="showsPicture" role="button" :accessibilityLabel="`Edit ${shown}`" @press="pressed">
+      <Image
+        testID="image-picture"
+        :src="picture!"
+        :accessibilityLabel="String((props.node.attrs as { alt?: unknown }).alt ?? '')"
+        :style="pictureBox"
+        @load="(e) => (natural = { width: e.size.width, height: e.size.height })"
+      />
     </View>
     <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" @edit="pressed" />
     <View v-else role="button" :accessibilityLabel="`Edit ${shown}`" @press="pressed">

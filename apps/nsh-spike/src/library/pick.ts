@@ -19,7 +19,7 @@ export const MAX_PICK_BYTES = 64 * 1024 * 1024
  * name, so the panel can say which.
  */
 export async function pickFiles(label: string, extensions: readonly string[], multiple = false): Promise<PickedBytes[]> {
-  const picked = await Picker.pickFiles({ multiple, filters: [{ name: label, extensions: [...extensions] }], maxSize: MAX_PICK_BYTES })
+  const picked = await Picker.pickFiles({ multiple, filters: extensions.length ? [{ name: label, extensions: [...extensions] }] : [], maxSize: MAX_PICK_BYTES })
   const out: PickedBytes[] = []
   for (const file of picked) {
     if (!file.file) throw new Error(`${file.name} is larger than ${MAX_PICK_BYTES / (1024 * 1024)} MB`)

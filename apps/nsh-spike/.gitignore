@@ -60,3 +60,4 @@ target/
 /src/workspace/fixture/SidebarFixture.tsx
 /src/preview/fixture/PanesFixture.tsx
 /src/workspace/fixture/LinkedNoticeFixture.tsx
+/src/editor/fixture/LooksFixture.tsx

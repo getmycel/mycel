@@ -4,6 +4,7 @@
 // page the palette opened and the guard's answer are shown for the test.
 import { Text, View } from "nsh"
 import { ref } from "vue"
+import { compile } from "../../native/engine"
 import { run, startCommands } from "../../shell/commands"
 import Button from "../../ui/Button.vue"
 import DialogHost from "../DialogHost.vue"
@@ -14,6 +15,10 @@ import { notify } from "../toasts"
 import { useUnsavedGuard } from "../unsaved"
 
 startCommands()
+
+const SOURCE = "= Thesis\n\nHello world."
+// What the export acts on is a compiled document (PDF and HTML are the last compile's).
+void compile(1, SOURCE, 300)
 
 const opened = ref("nothing opened")
 usePaletteSource(
@@ -27,7 +32,7 @@ useUnsavedGuard(() => ["Thesis"])
 useExportTarget({
   engineId: () => 1,
   title: () => "Thesis",
-  source: () => "= Thesis",
+  source: () => SOURCE,
   from: () => null,
 })
 </script>

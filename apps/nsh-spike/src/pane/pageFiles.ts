@@ -1,6 +1,7 @@
 // A page's files as the rail lists them (`usePageFiles.ts`' `PageFileEntry`
 // of the web app); the pages lane fills them from `listPageFiles`.
-import { listPageFiles, type PageFile } from "../native/workspace"
+import type { PickedBytes } from "../library/pick"
+import { listPageFiles, removePageFile, writePageFile, type PageFile } from "../native/workspace"
 
 /** One of the open page's files. */
 export interface PageFileEntry {
@@ -33,4 +34,34 @@ export async function loadPageFiles(id: string | null): Promise<PageFileEntry[]>
     console.warn("couldn't list the page's files:", error)
     return []
   }
+}
+
+/** `name`, or `name-2`, `name-3`… before its extension, when `taken` has it. */
+export function uniquePath(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name
+  const dot = name.lastIndexOf(".")
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""]
+  for (let n = 2; ; n++) if (!taken.has(`${stem}-${n}${ext}`)) return `${stem}-${n}${ext}`
+}
+
+/**
+ * Adds the picked files to page `id` under their own names (a taken name gets
+ * a number); resolves the paths added, in order. A file Rust refuses rejects,
+ * with the files before it already added.
+ */
+export async function addPageFiles(id: string, picked: readonly PickedBytes[], existing: readonly string[]): Promise<string[]> {
+  const taken = new Set(["main.typ", ...existing])
+  const added: string[] = []
+  for (const file of picked) {
+    const path = uniquePath(file.name, taken)
+    await writePageFile(id, path, file.data)
+    taken.add(path)
+    added.push(path)
+  }
+  return added
+}
+
+/** Removes `paths` from page `id` (a package row's files all go). */
+export async function removePageFiles(id: string, paths: readonly string[]): Promise<void> {
+  for (const path of paths) await removePageFile(id, path)
 }

@@ -58,7 +58,7 @@ interface Stored<T> {
   load(): Promise<void>
 }
 
-function stored<T>(key: string, fallback: T, parse: (raw: string | null) => T, write: (value: T) => string | null): Stored<T> {
+export function stored<T>(key: string, fallback: T, parse: (raw: string | null) => T, write: (value: T) => string | null): Stored<T> {
   const state = shallowRef<T>(fallback)
   /** A choice made before the read came back wins over it. */
   let touched = false
