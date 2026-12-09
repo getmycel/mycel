@@ -8,7 +8,7 @@
 // bubble over selected text, the link bubble at a link, the context menu
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
-import { Text, View, type ContextMenuEvent, type GestureResponderEvent, type ViewRef } from "nsh"
+import { Text, View, type ContextMenuEvent, type GestureResponderEvent, type ViewProps, type ViewRef } from "nsh"
 import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
@@ -28,6 +28,12 @@ import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
 import { useHeadingNumbers } from "./headingNumbers"
+import { addImageFiles, dropPosition, imageFilesOf, imageResolver, type GivenFile } from "./images/imageFiles"
+import { notify } from "../dialogs/toasts"
+import { isNotNative } from "../native/not-native"
+
+/** What a view hears when files are dropped on it (`onFileDrop`). */
+type FileDropEvent = Parameters<NonNullable<ViewProps["onFileDrop"]>>[0]
 import { previewIn } from "../preview/registry"
 import Backlinks from "./links/Backlinks.vue"
 import FrontMatter from "./frontmatter/FrontMatter.vue"
@@ -59,6 +65,8 @@ const emit = defineEmits<{
 /** What this editor shares with its atoms' node views. */
 const shared = openEditorContext()
 onUnmounted(shared.close)
+// Image blocks show the page's file their `src` names (`images/imageFiles.ts`).
+shared.context.resolveImage = imageResolver(() => props.pageId ?? null)
 const extras = createEditorExtras({ pageId: () => props.pageId ?? null, editor: shared.context })
 const slash = createSlashMenu(extras.slash)
 /** Typst source pasted as blocks, Mod-Shift-V as plain text. */
@@ -267,6 +275,31 @@ function color(value: string | null) {
   editor.focus()
 }
 
+// ---- Image files pasted or dropped ----------------------------------------------
+
+/** Stores the pictures among `files` with the page and inserts them at `at` (between blocks), else at the selection. */
+async function addImages(files: readonly GivenFile[], at: number | null) {
+  if (!imageFilesOf(files).length || !editor.isEditable) return
+  const id = props.pageId
+  if (!id) return notify("Images are kept with a page: open or make one first.", true)
+  try {
+    await addImageFiles(editor, id, files, at)
+    shared.context.files.value++
+  } catch (error) {
+    notify(isNotNative(error) ? "Adding images isn't available in this build yet." : `Couldn't add the image: ${error instanceof Error ? error.message : String(error)}`, true)
+  }
+}
+
+/** Files dropped from a file manager: the pictures go after the block under the pointer. */
+async function droppedFiles(event: FileDropEvent) {
+  const read = await Promise.all(
+    event.files.map(async (file): Promise<GivenFile[]> => (file.status === "read" && file.file ? [{ name: file.name, mime: file.type, data: new Uint8Array(await file.file.arrayBuffer()) }] : [])),
+  )
+  const files = read.flat()
+  const pos = event.pagePosition ? editor.posAtPageCoords(event.pagePosition) : null
+  await addImages(files, dropPosition(editor, pos))
+}
+
 // ---- The context menu and the block handle ------------------------------------
 
 /** The block menu's entries at the selection. */
@@ -369,6 +402,7 @@ const classes = {
     @wheel="measureSoon"
     @layout="(e) => { box.setViewport(e.bounds.size.height); laidOut++; measureSoon() }"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
+    @fileDrop="(e) => void droppedFiles(e)"
   >
     <RichEditor
       :editor="editor"
@@ -377,6 +411,7 @@ const classes = {
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => { box.setContent(e.contentSize.height); laidOut++; measureSoon() }"
+      @pasteFiles="(e) => void addImages(e.paste.files, null)"
       testID="editor"
       class="flex-1"
     >
