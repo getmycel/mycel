@@ -159,7 +159,7 @@ const markerAt = (i: number) => {
         <View
           v-if="markerAt(page.n)"
           testID="caret-marker"
-          :class="`pointer-events-none absolute -ml-2 -mt-2 size-4 rounded-full border-2 border-primary bg-primary/30 transition-opacity duration-240 ease-out motion-reduce:transition-none ${markerAt(page.n)?.shown ? 'opacity-100' : 'opacity-0'}`"
+          :class="`pointer-events-none absolute -ml-2 -mt-2 size-4 rounded-full border-2 border-primary bg-primary/30 transition-opacity duration-240 ease-in-out motion-reduce:transition-none ${markerAt(page.n)?.shown ? 'opacity-100' : 'opacity-0'}`"
           :style="{ left: markerAt(page.n)?.left, top: markerAt(page.n)?.top }"
         />
       </View>

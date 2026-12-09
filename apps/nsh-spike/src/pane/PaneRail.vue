@@ -12,6 +12,7 @@ import DocumentRail from "./DocumentRail.vue"
 import { editorBridge } from "./editor-bridge"
 import type { PageFileEntry } from "./pageFiles"
 import { railFolded } from "./prefs"
+import { glideNextLayout } from "../ui/motion"
 import { createRail, NARROW_SIDE, openedWhileNarrow, setOpenedWhileNarrow, shownFolded } from "./rail"
 
 const props = defineProps<{
@@ -42,6 +43,7 @@ watch(narrow, (now) => !now && setOpenedWhileNarrow(props.pane.key, false))
 
 const folded = computed(() => shownFolded(railFolded.get(), narrow.value, openedWhileNarrow(props.pane.key)))
 function fold(next: boolean) {
+  glideNextLayout()
   if (narrow.value) setOpenedWhileNarrow(props.pane.key, !next)
   else railFolded.set(next)
 }

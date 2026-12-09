@@ -217,14 +217,14 @@ Front matter:
 Preview:
 - [x] Live preview beside the editor, compile 150 ms after typing; errors and warnings listed, last good pages kept — `PreviewPane.vue`, `usePreviewJump.ts` — `spike/Preview.vue` (smoke: "Type into the first paragraph and expect a recompile")
 - [x] Pages drawn at the pixel width they show, only changed pages redrawn — `PreviewPane.vue` — `pages.rs` (PORT.md)
-- [ ] "Showing the last version that compiled" banner and errors pinned on top — `PreviewPane.vue` — break the source; message and last pages stay
-- [ ] Empty state "Rendering…" — `PreviewPane.vue` — shown before the first compile
-- [ ] Click a page to select its block in the editor — `usePreviewJump.ts: jump`, `engine_jump_from_click` — smoke: "Click-to-block"
-- [ ] Show the caret in the preview (Ctrl+Alt+P; View menu; palette `show-caret`) — `usePreviewJump.ts: showCaret` — centres and marks the point (smoke: "Ctrl+Alt+P marks the caret's place")
-- [ ] Preview follows the caret when it leaves view — `usePreviewJump.ts` — move the caret down; the preview scrolls
-- [ ] Follow toggle (preview scroll follows the editor's, remembered, on by default) — `usePreviewFollow.ts`, preview strip — smoke: "strips work (… Follow on)"
-- [ ] Preview zoom: Fit or levels, buttons, Ctrl +, -, 0, Ctrl+wheel, pinch, remembered — `usePreviewZoom.ts`, `useZoom.ts`, `ZoomBar.vue` — smoke: "Zoom: the buttons step through levels"
-- [ ] Preview strip (above the pages) — `PageView.vue` — Follow left, zoom right
+- [x] "Showing the last version that compiled" banner and errors pinned on top — `PreviewPane.vue` — break the source; message and last pages stay — `PreviewPane.vue` pins the errors and "Showing the last version that compiled" over the last pages (`preview.test.tsx`, fake engine; the real engine takes the same path)
+- [~] Empty state "Rendering…" — `PreviewPane.vue` — shown before the first compile — shown until the first compile settles; seen in the second pane in `preview.test.tsx`, not asserted on its own
+- [~] Click a page to select its block in the editor — `usePreviewJump.ts: jump`, `engine_jump_from_click` — smoke: "Click-to-block" — `jump.ts: click` with the real `jumpFromClick` and `serialize`, tested against a fake editor (`jump.test.ts`); the real editor's `registerEditorBridge` (lane B: `revealBlock`) is not there yet
+- [~] Show the caret in the preview (Ctrl+Alt+P; View menu; palette `show-caret`) — `usePreviewJump.ts: showCaret` — centres and marks the point (smoke: "Ctrl+Alt+P marks the caret's place") — `show-caret` is registered (`paneCommands.ts`) and centres and marks the point (`jump.test.ts`, `preview.test.tsx`: fake editor); needs lane B's `caret()`
+- [~] Preview follows the caret when it leaves view — `usePreviewJump.ts` — move the caret down; the preview scrolls — `jump.ts` (`jump.test.ts`, fake editor); needs lane B's `onCaretMove`
+- [~] Follow toggle (preview scroll follows the editor's, remembered, on by default) — `usePreviewFollow.ts`, preview strip — smoke: "strips work (… Follow on)" — the toggle shows with both sides and is remembered (`preview.test.tsx`, real app too); the scroll following is tested against a fake editor, it needs lane B's `places`, `scroll`, `onScroll`
+- [~] Preview zoom: Fit or levels, buttons, Ctrl +, -, 0, Ctrl+wheel, pinch, remembered — `usePreviewZoom.ts`, `useZoom.ts`, `ZoomBar.vue` — smoke: "Zoom: the buttons step through levels" — Fit, levels, buttons and the remembered zoom are tested (`preview.test.tsx`, `real.test.tsx`, `zoom.test.ts`); the keys, Ctrl+wheel and pinch are built, not driven
+- [x] Preview strip (above the pages) — `PageView.vue` — Follow left, zoom right — Follow left, zoom right (`preview.test.tsx`); the Blocks | Typst slot is lane D'"'"'s
 - [ ] View modes Edit, Split, Preview as a toolbar (arrow keys, Enter) — `ViewToolbar.vue`, `commands.ts: view-edit, view-split, view-preview` — smoke: "keyboard toolbar navigation works"
 - [ ] Mode kept per pane and across reload — `useSplitLayout.ts` — smoke: "layout survives a reload"
 - [ ] Editor and preview divider (drag, arrow keys, Home/End, Enter or double-click resets, value text) — `PageView.vue: ResizeHandle` — smoke: "the divider between editor and preview moves"
@@ -232,23 +232,23 @@ Preview:
 
 Panes:
 - [ ] Two pages side by side: Ctrl+\ splits, again focuses the other pane (View menu "Two Pages Side by Side", `toggle-split`) — `useSplitLayout.ts`, `App.vue: toggleSplit` — smoke: "Ctrl+\ splits the view"
-- [ ] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side")
-- [ ] Pane header with title (click focuses editor) and Close — `PageView.vue` — closing one keeps the other
+- [~] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side") — `open-to-side` (palette, sidebar, the shell's button) shows the page in a second pane on an engine of its own (`preview.test.tsx`); only the open page can show there (Rust opens one document per page, see the report)
+- [x] Pane header with title (click focuses editor) and Close — `PageView.vue` — closing one keeps the other — `PaneBar.vue` while two panes show; closing the second keeps the first, closing the first moves the second'"'"'s page in (`preview.test.tsx`)
 - [ ] Focused pane marked; header and dialogs act on it — `App.vue: focusedPane` — border on top
-- [ ] Both panes edit one Y.Doc — `useOpenPages.ts` — smoke: "both panes edit one document"
+- [~] Both panes edit one Y.Doc — `useOpenPages.ts` — smoke: "both panes edit one document" — the second pane is a read-only mirror until lane B'"'"'s bridge has `setBlocks` (`sync.ts`) and Rust shares a page'"'"'s document between panes
 - [ ] Pane divider: drag, arrows, remembered — `SplitDivider.vue` — smoke: "The divider moves with the keyboard"
 - [ ] Layout, pages and divider survive a reload — `useSplitLayout.ts` — smoke: "the layout survives a reload"
 - [ ] Narrow window shows one pane (header switches) — `PageView.vue` — smoke: "narrow screens show one pane at a time"
 
 Document rail and files:
-- [ ] Rail Contents tab: headings numbered as Typst prints, indented, current one marked while scrolling — `DocumentRail.vue`, `ContentsList.vue`, `useHeadingSpy.ts` — smoke: "document rail works"
-- [ ] Click an entry: scroll, caret, mark — `ContentsList.vue` — smoke: "Clicking an entry scrolls to the heading"
-- [ ] Rail Files tab: main document, chapters in include order, other .typ, text sources, assets, package rows, "Not used" tags — `FilesList.vue` — smoke: "files rail works"
-- [ ] Unused badge "N unused" on the tab; Remove unused (N); Add files… — `DocumentRail.vue`, `FilesList.vue` — smoke: "page files in the rail work"
+- [~] Rail Contents tab: headings numbered as Typst prints, indented, current one marked while scrolling — `DocumentRail.vue`, `ContentsList.vue`, `useHeadingSpy.ts` — smoke: "document rail works" — headings from the editor'"'"'s blocks, indented, current one marked (`outline.test.ts`, `rail.test.ts`, `preview.test.tsx`: fake editor); Typst numbers and the real editor are not there yet
+- [~] Click an entry: scroll, caret, mark — `ContentsList.vue` — smoke: "Clicking an entry scrolls to the heading" — an entry reveals its block through the bridge'"'"'s `revealBlock` (fake editor)
+- [~] Rail Files tab: main document, chapters in include order, other .typ, text sources, assets, package rows, "Not used" tags — `FilesList.vue` — smoke: "files rail works" — rows and "Not used" tags from the entries it is given (`outline.test.ts`, `preview.test.tsx`); the page'"'"'s file list (`listPageFiles`) is not wired by the pages lane yet
+- [~] Unused badge "N unused" on the tab; Remove unused (N); Add files… — `DocumentRail.vue`, `FilesList.vue` — smoke: "page files in the rail work" — the badge works; Remove unused and Add files… are not built
 - [ ] Delete a file (button or Delete key) with confirm "Deleted files can't be brought back with undo." — `FilesList.vue` — Keep or Delete
 - [ ] Keyboard: arrows, Home/End walk rows — `FilesList.vue` — focus follows
 - [ ] Page command "Files…" focuses the rail on the shown file — `commands.ts: files` — smoke: "'Files…' in the page menu focuses the rail"
-- [ ] Rail folds to a 36px strip, remembered; tab remembered; width dragged; folded beside a narrow side; absent with nothing to show — `useRailFolded.ts`, `useRailTab.ts`, `DocumentRail.vue` — smoke: "Folding the rail is remembered"
+- [~] Rail folds to a 36px strip, remembered; tab remembered; width dragged; folded beside a narrow side; absent with nothing to show — `useRailFolded.ts`, `useRailTab.ts`, `DocumentRail.vue` — smoke: "Folding the rail is remembered" — fold, strip, remembered fold and tab, folded beside a narrow side, absent with nothing to show (`preview.test.tsx`); dragging its width is not built
 - [ ] Chapter opens in the block editor with "Chapter · <path>" bar and "Back to main.typ" — `PageView.vue: chapter-bar` — smoke: "A chapter opens in the block editor"
 - [ ] "Whole document" toggle stacks chapters below main.typ, "main.typ only" back — `PageView.vue: whole-bar`, `ChapterEditor.vue` — smoke: "whole document works"
 - [ ] Asset view: image preview, size, download, "No preview for this kind of file." — `AssetFileView.vue` — smoke: "An image opens as a preview with a download button"
