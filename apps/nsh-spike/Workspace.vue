@@ -28,6 +28,7 @@ import { useUnsavedGuard } from "./src/dialogs/unsaved"
 import UpdateNotice from "./src/dialogs/UpdateNotice.vue"
 import BlockedHostPrompt from "./src/library/BlockedHostPrompt.vue"
 import MissingFontsNotice from "./src/library/MissingFontsNotice.vue"
+import { templateFiles, templateTitle, useTemplateSink } from "./src/library/newFromTemplate"
 import { COMMANDS, isEnabled, register, run, shortcutOf } from "./src/shell/commands"
 import Button from "./src/ui/Button.vue"
 import Chip from "./src/ui/Chip.vue"
@@ -226,6 +227,11 @@ useExportTarget({
   source: () => (page.value ? pages.source.value : doc.source.value),
   from: () => (page.value ? null : doc.path.value),
   flush: () => pages.flush(),
+})
+// "New from template…" makes a page of the template's starter and shows it; a failure is told by the dialog that asked.
+useTemplateSink(async (starter, spec) => {
+  const id = await store.addFromTemplate(templateTitle(starter, spec), starter.source, templateFiles(starter))
+  if (id === undefined) throw new Error(store.message.value || "the page couldn't be made")
 })
 
 // A file opened (or reloaded) as the standalone document is what shows.

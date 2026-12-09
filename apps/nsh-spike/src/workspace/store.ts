@@ -309,6 +309,20 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     return id
   }
 
+  /**
+   * Makes a workspace page titled `title` from Typst `source` and its `files` (a template's starter), shown;
+   * `undefined` when it couldn't be made (`message` says why).
+   */
+  async function addFromTemplate(title: string, source: string, files: readonly { path: string; data: Uint8Array }[]): Promise<string | undefined> {
+    const id = await attempt("make the page", () => backend.importPage(title, source, files))
+    if (id === undefined) return undefined
+    await refresh()
+    reveal(id)
+    say(`New page from ${title}`)
+    hooks.open?.(id)
+    return id
+  }
+
   // ---- Where the sidebar looks --------------------------------------------
 
   /** Where the sidebar is looking: "Open files" is gone once the last one is closed. */
@@ -493,6 +507,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     copyIntoWorkspace,
     renameFile,
     importDocument,
+    addFromTemplate,
     show,
     addFolder,
     removeFolder,
