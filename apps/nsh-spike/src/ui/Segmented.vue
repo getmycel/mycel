@@ -11,7 +11,15 @@ import Tooltip from "./Tooltip.vue"
 import type { SegmentedOption } from "./types"
 
 const props = withDefaults(
-  defineProps<{ options: readonly SegmentedOption[]; modelValue: string; accessibilityLabel: string; size?: Size; testID?: string }>(),
+  defineProps<{
+    options: readonly SegmentedOption[]
+    modelValue: string
+    accessibilityLabel: string
+    size?: Size
+    testID?: string
+    /** Shown dimmed and not pressable: the choice can't be made now. */
+    disabled?: boolean
+  }>(),
   { size: "md" },
 )
 const emit = defineEmits<{ "update:modelValue": [value: string] }>()
@@ -27,10 +35,11 @@ const indicatorStyle = computed(() => {
     : { width: 0, opacity: 0 }
 })
 
-const group = computed(() =>
-  props.size === "sm"
-    ? "relative flex-row rounded-(--radius-sm) border border-border p-px"
-    : "relative flex-row rounded-(--radius) border border-border p-0.5",
+const group = computed(
+  () =>
+    (props.size === "sm"
+      ? "relative flex-row rounded-(--radius-sm) border border-border p-px"
+      : "relative flex-row rounded-(--radius) border border-border p-0.5") + (props.disabled ? " opacity-50" : ""),
 )
 const option = computed(
   () =>
@@ -56,13 +65,20 @@ function measure(value: string, bounds: { origin: { x: number }; size: { width: 
 </script>
 
 <template>
-  <ToggleGroup :testID="props.testID" axis="horizontal" :class="group" :accessibilityLabel="props.accessibilityLabel">
+  <ToggleGroup
+    :testID="props.testID"
+    axis="horizontal"
+    :class="group"
+    :accessibilityLabel="props.accessibilityLabel"
+    :disabled="props.disabled"
+  >
     <View :class="indicator" :style="indicatorStyle" accessibilityElementsHidden />
     <Toggle
       v-for="o in props.options"
       :key="o.value"
       :class="option"
       :pressed="props.modelValue === o.value"
+      :disabled="props.disabled"
       :testID="`${props.testID ?? 'segment'}:${o.value}`"
       @change="emit('update:modelValue', o.value)"
       @layout="(e) => measure(o.value, e.bounds)"

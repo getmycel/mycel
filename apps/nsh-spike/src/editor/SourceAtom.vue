@@ -9,6 +9,7 @@ import { Text, View } from "nsh"
 import { Input, type RichNodeViewProps } from "nsh/base"
 import { Typst } from "mycel-native"
 import { computed, ref, watch } from "vue"
+import SourceField from "../source/SourceField.vue"
 
 const props = defineProps<RichNodeViewProps>()
 
@@ -17,6 +18,7 @@ type Attrs = { src?: string; source?: string; name?: string; args?: Arg[] }
 
 const inline = computed(() => props.node.type === "mathInline" || props.node.type === "rawInline")
 const multiline = computed(() => props.node.type === "mathBlock" || props.node.type === "rawTypst")
+const math = computed(() => props.node.type === "mathBlock" || props.node.type === "mathInline")
 
 /** The source the input edits: math without its `$`, a call as written. */
 const source = computed(() => {
@@ -94,8 +96,18 @@ function done() {
     inline ? 'px-1' : 'my-1 px-3 py-2',
     props.selected ? (invalid ? 'border-destructive' : 'border-primary') : 'border-transparent',
   ]">
+    <!-- A block's source: a code field with Typst's highlighting (src/source/SourceField.vue). -->
+    <SourceField
+      v-if="props.selected && !inline"
+      :initial="source"
+      :label="math ? 'Math source' : 'Typst source'"
+      :math="math"
+      :singleLine="!multiline"
+      @change="(text) => (draft = text)"
+      @done="done"
+    />
     <Input
-      v-if="props.selected"
+      v-else-if="props.selected"
       v-model="draft"
       :multiline="multiline"
       autoFocus

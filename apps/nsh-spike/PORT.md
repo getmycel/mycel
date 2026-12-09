@@ -10,12 +10,12 @@ The NSH app keeps Mycel's Rust and rewrites its UI:
   (`src/editor/schema.ts`), mirroring `packages/editor`. Mycel's document JSON goes in and out unchanged.
 
 Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue dev App.tsx`, `nsh-vue check`,
-`nsh-vue test`. It needs nsh-vue from `main` (newer than 0.1.2): `cargo install --git https://github.com/Snoozyman/nsh-vue nsh-vue`.
+`nsh-vue test`. It needs nsh-vue 0.1.3 or later: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.3 nsh-vue`.
 
 ## Done
 
 - [x] Engine in Rust: `Typst.compile(engine, source, width)` on a blocking thread, an engine per id, system fonts; pages as
-  PNG `data:` URIs for `<Image>` (`Preview.vue`, compiled 150 ms after the last change; errors listed under it).
+  PNG `data:` URIs for `<Image>` (`src/preview/PreviewPane.vue`, compiled 150 ms after the last change; errors listed under it).
 - [x] Pages drawn in Rust (`pages.rs`, `typst-render`) exactly as many pixels wide as they show (`onLayout` width ×
       `pixelRatio()`), so `Image` never scales them: sharper than the SVG pages were, and SVG images in a page draw.
       Each page is drawn once per page key and width; typing redraws the changed page only (`set_reuse_pages` skips

@@ -149,7 +149,7 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [x] Raw Typst block and inline (`rawTypst`, `rawInline`) — `editor/schema.ts: RawTypst`, `RawInline` — same
 - [x] Call without a body as `functionCall` atom — `editor/schema.ts: FunctionBlock` (no body) — `#repo-card("typst/typst")` shown as its source
 - [ ] Function block with a body: header with name and arguments, editable body, form for name and arguments — `editor/function-view.ts` — deferred (waiting on nsh content node views); smoke: "function block editing works"
-- [ ] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — not in the spike schema; smoke: "tables work"
+- [x] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — `spike/src/editor/schema.test.ts` round-trips a table with colspan/rowspan
 - [x] Marks that round-trip: bold, italic, underline, strike, code, link — StarterKit marks — schema test
 - [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — in the schema and round-trip; no colouring or styling in the editor (only smallcaps has a class)
 - [x] Block attributes `id`, `tight`, `label`; document `template` attribute — `editor/schema.ts: BlockAttributes`, `doc-attrs.ts` — schema test fails without them
@@ -157,9 +157,9 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
 
 Typing and shortcuts (`ShortcutsDialog.vue` is the list):
-- [ ] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work"
-- [ ] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them)
-- [ ] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
+- [~] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work" — spike: `=`, `+`, `*x*`, `_x_`, `$x$`, `$$ `, `---` tested (`editor.test.tsx`); `- `, `[ ] `, fenced code are StarterKit's, untested
+- [~] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them) — spike: Ctrl+Shift+X bound; Ctrl+B tested
+- [x] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
 - [ ] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block
 - [ ] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list
 - [x] Undo and redo, atom edits one step each — `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` — PORT.md: atom edits are undoable; menu Undo/Redo items are not wired (see E)
@@ -168,16 +168,16 @@ Typing and shortcuts (`ShortcutsDialog.vue` is the list):
 - [ ] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple
 - [ ] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works"
 - [ ] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block"
-- [ ] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
+- [x] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
 - [ ] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)"
 
 Block menu, reference menu, page links:
-- [ ] `/` or `#` in an empty paragraph opens a filterable block menu; arrows, Enter or Tab choose, Escape keeps the text — `editor/slash.ts`, `SlashMenu.vue` — smoke: "slash menu works"
-- [ ] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block
-- [ ] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
+- [x] `/` or `#` in an empty paragraph opens a filterable block menu; arrows, Enter or Tab choose, Escape keeps the text — `editor/slash.ts`, `SlashMenu.vue` — smoke: "slash menu works"
+- [~] Items: Heading 1, 2, 3, Bulleted, Numbered, Task, Quote, Code block, Math, Typst code, Divider — `editor/slash.ts: SLASH_ITEMS` — each inserts its block — spike: all in `slash.ts`; Heading 2 and Table tested
+- [x] Item: Table (3x3, header) — `editor/slash.ts: SLASH_ITEMS` — see Table above
 - [ ] Item: Function call (opens the call form) — `editor/slash.ts: functionItem` — deferred with function blocks
 - [ ] Item: Image — offers the page's images, "Upload new…", or goes straight to a file chooser — `PageView.vue: ImagePicker` — smoke: "slash menu's Image item"
-- [ ] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]`
+- [~] Items: functions already used in the page and the template's functions (adds the import) — `editor/slash.ts: usedFunctionItems`, `templateFunctionItem` — insert a template's `#theorem[]` — spike: used functions only, no template functions
 - [ ] Items: plugin commands (import and call as raw Typst) — `editor/slash.ts: pluginCommandItem` — the GitHub card command inserts import and call (smoke: "plugins work")
 - [ ] `@` opens a reference menu: bibliography entries, labels, "Add a source…" — `editor/reference-menu.ts`, `ReferenceMenu` — smoke: "references work"
 - [ ] "Add a source…" dialog: form (Journal article, Book, Conference paper, Book chapter, Web page, Thesis, Report, Other) or paste BibTeX / DOI lookup; key check — `SourceDialog.vue` — smoke: "adding a source works"
@@ -186,14 +186,14 @@ Block menu, reference menu, page links:
 - [ ] "Linked from N pages" under the document — `PageBacklinks.vue` — listed, clicking opens
 
 Bubbles and menus:
-- [ ] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
-- [ ] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection
-- [ ] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
-- [ ] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts
-- [ ] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked
-- [ ] "Format…": Bold, Italic, Underline, Strikethrough, Highlight, Code, Colour…, Link…/Edit link…, Clear formatting — `EditorContextMenu.vue` — marks toggle
-- [ ] "Table…": Insert row above/below, Insert column left/right, Header row, Delete row, Delete column, Delete table — `EditorContextMenu.vue` — smoke: "Table… → Insert column right"
-- [ ] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
+- [x] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
+- [~] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection — spike: built, untested
+- [x] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
+- [~] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts — spike: right-click and the block handle; no Cut/Copy/Paste, no Shift+F10 or Menu key
+- [x] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked
+- [~] "Format…": Bold, Italic, Underline, Strikethrough, Highlight, Code, Colour…, Link…/Edit link…, Clear formatting — `EditorContextMenu.vue` — marks toggle — spike: built, untested
+- [x] "Table…": Insert row above/below, Insert column left/right, Header row, Delete row, Delete column, Delete table — `EditorContextMenu.vue` — smoke: "Table… → Insert column right" — spike: all built; Insert column right tested
+- [x] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
 
 Rendered blocks and look:
 - [ ] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render"
@@ -217,14 +217,14 @@ Front matter:
 Preview:
 - [x] Live preview beside the editor, compile 150 ms after typing; errors and warnings listed, last good pages kept — `PreviewPane.vue`, `usePreviewJump.ts` — `spike/Preview.vue` (smoke: "Type into the first paragraph and expect a recompile")
 - [x] Pages drawn at the pixel width they show, only changed pages redrawn — `PreviewPane.vue` — `pages.rs` (PORT.md)
-- [ ] "Showing the last version that compiled" banner and errors pinned on top — `PreviewPane.vue` — break the source; message and last pages stay
-- [ ] Empty state "Rendering…" — `PreviewPane.vue` — shown before the first compile
-- [ ] Click a page to select its block in the editor — `usePreviewJump.ts: jump`, `engine_jump_from_click` — smoke: "Click-to-block"
-- [ ] Show the caret in the preview (Ctrl+Alt+P; View menu; palette `show-caret`) — `usePreviewJump.ts: showCaret` — centres and marks the point (smoke: "Ctrl+Alt+P marks the caret's place")
-- [ ] Preview follows the caret when it leaves view — `usePreviewJump.ts` — move the caret down; the preview scrolls
-- [ ] Follow toggle (preview scroll follows the editor's, remembered, on by default) — `usePreviewFollow.ts`, preview strip — smoke: "strips work (… Follow on)"
-- [ ] Preview zoom: Fit or levels, buttons, Ctrl +, -, 0, Ctrl+wheel, pinch, remembered — `usePreviewZoom.ts`, `useZoom.ts`, `ZoomBar.vue` — smoke: "Zoom: the buttons step through levels"
-- [ ] Preview strip (above the pages) — `PageView.vue` — Follow left, zoom right
+- [x] "Showing the last version that compiled" banner and errors pinned on top — `PreviewPane.vue` — break the source; message and last pages stay — `PreviewPane.vue` pins the errors and "Showing the last version that compiled" over the last pages (`preview.test.tsx`, fake engine; the real engine takes the same path)
+- [~] Empty state "Rendering…" — `PreviewPane.vue` — shown before the first compile — shown until the first compile settles; seen in the second pane in `preview.test.tsx`, not asserted on its own
+- [~] Click a page to select its block in the editor — `usePreviewJump.ts: jump`, `engine_jump_from_click` — smoke: "Click-to-block" — `jump.ts: click` with the real `jumpFromClick` and `serialize`, tested against a fake editor (`jump.test.ts`); the real editor's `registerEditorBridge` (lane B: `revealBlock`) is not there yet
+- [~] Show the caret in the preview (Ctrl+Alt+P; View menu; palette `show-caret`) — `usePreviewJump.ts: showCaret` — centres and marks the point (smoke: "Ctrl+Alt+P marks the caret's place") — `show-caret` is registered (`paneCommands.ts`) and centres and marks the point (`jump.test.ts`, `preview.test.tsx`: fake editor); needs lane B's `caret()`
+- [~] Preview follows the caret when it leaves view — `usePreviewJump.ts` — move the caret down; the preview scrolls — `jump.ts` (`jump.test.ts`, fake editor); needs lane B's `onCaretMove`
+- [~] Follow toggle (preview scroll follows the editor's, remembered, on by default) — `usePreviewFollow.ts`, preview strip — smoke: "strips work (… Follow on)" — the toggle shows with both sides and is remembered (`preview.test.tsx`, real app too); the scroll following is tested against a fake editor, it needs lane B's `places`, `scroll`, `onScroll`
+- [~] Preview zoom: Fit or levels, buttons, Ctrl +, -, 0, Ctrl+wheel, pinch, remembered — `usePreviewZoom.ts`, `useZoom.ts`, `ZoomBar.vue` — smoke: "Zoom: the buttons step through levels" — Fit, levels, buttons and the remembered zoom are tested (`preview.test.tsx`, `real.test.tsx`, `zoom.test.ts`); the keys, Ctrl+wheel and pinch are built, not driven
+- [x] Preview strip (above the pages) — `PageView.vue` — Follow left, zoom right — Follow left, zoom right (`preview.test.tsx`); the Blocks | Typst slot is lane D'"'"'s
 - [ ] View modes Edit, Split, Preview as a toolbar (arrow keys, Enter) — `ViewToolbar.vue`, `commands.ts: view-edit, view-split, view-preview` — smoke: "keyboard toolbar navigation works"
 - [ ] Mode kept per pane and across reload — `useSplitLayout.ts` — smoke: "layout survives a reload"
 - [ ] Editor and preview divider (drag, arrow keys, Home/End, Enter or double-click resets, value text) — `PageView.vue: ResizeHandle` — smoke: "the divider between editor and preview moves"
@@ -232,23 +232,23 @@ Preview:
 
 Panes:
 - [ ] Two pages side by side: Ctrl+\ splits, again focuses the other pane (View menu "Two Pages Side by Side", `toggle-split`) — `useSplitLayout.ts`, `App.vue: toggleSplit` — smoke: "Ctrl+\ splits the view"
-- [ ] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side")
-- [ ] Pane header with title (click focuses editor) and Close — `PageView.vue` — closing one keeps the other
+- [~] Open to the side (header button, row menu, Ctrl-click, palette `open-to-side`, Page menu) — `App.vue: openToSide` — new pane shows the page (smoke: "Open to the side") — `open-to-side` (palette, sidebar, the shell's button) shows the page in a second pane on an engine of its own (`preview.test.tsx`); only the open page can show there (Rust opens one document per page, see the report)
+- [x] Pane header with title (click focuses editor) and Close — `PageView.vue` — closing one keeps the other — `PaneBar.vue` while two panes show; closing the second keeps the first, closing the first moves the second'"'"'s page in (`preview.test.tsx`)
 - [ ] Focused pane marked; header and dialogs act on it — `App.vue: focusedPane` — border on top
-- [ ] Both panes edit one Y.Doc — `useOpenPages.ts` — smoke: "both panes edit one document"
+- [~] Both panes edit one Y.Doc — `useOpenPages.ts` — smoke: "both panes edit one document" — the second pane is a read-only mirror until lane B'"'"'s bridge has `setBlocks` (`sync.ts`) and Rust shares a page'"'"'s document between panes
 - [ ] Pane divider: drag, arrows, remembered — `SplitDivider.vue` — smoke: "The divider moves with the keyboard"
 - [ ] Layout, pages and divider survive a reload — `useSplitLayout.ts` — smoke: "the layout survives a reload"
 - [ ] Narrow window shows one pane (header switches) — `PageView.vue` — smoke: "narrow screens show one pane at a time"
 
 Document rail and files:
-- [ ] Rail Contents tab: headings numbered as Typst prints, indented, current one marked while scrolling — `DocumentRail.vue`, `ContentsList.vue`, `useHeadingSpy.ts` — smoke: "document rail works"
-- [ ] Click an entry: scroll, caret, mark — `ContentsList.vue` — smoke: "Clicking an entry scrolls to the heading"
-- [ ] Rail Files tab: main document, chapters in include order, other .typ, text sources, assets, package rows, "Not used" tags — `FilesList.vue` — smoke: "files rail works"
-- [ ] Unused badge "N unused" on the tab; Remove unused (N); Add files… — `DocumentRail.vue`, `FilesList.vue` — smoke: "page files in the rail work"
+- [~] Rail Contents tab: headings numbered as Typst prints, indented, current one marked while scrolling — `DocumentRail.vue`, `ContentsList.vue`, `useHeadingSpy.ts` — smoke: "document rail works" — headings from the editor'"'"'s blocks, indented, current one marked (`outline.test.ts`, `rail.test.ts`, `preview.test.tsx`: fake editor); Typst numbers and the real editor are not there yet
+- [~] Click an entry: scroll, caret, mark — `ContentsList.vue` — smoke: "Clicking an entry scrolls to the heading" — an entry reveals its block through the bridge'"'"'s `revealBlock` (fake editor)
+- [~] Rail Files tab: main document, chapters in include order, other .typ, text sources, assets, package rows, "Not used" tags — `FilesList.vue` — smoke: "files rail works" — rows and "Not used" tags from the entries it is given (`outline.test.ts`, `preview.test.tsx`); the page'"'"'s file list (`listPageFiles`) is not wired by the pages lane yet
+- [~] Unused badge "N unused" on the tab; Remove unused (N); Add files… — `DocumentRail.vue`, `FilesList.vue` — smoke: "page files in the rail work" — the badge works; Remove unused and Add files… are not built
 - [ ] Delete a file (button or Delete key) with confirm "Deleted files can't be brought back with undo." — `FilesList.vue` — Keep or Delete
 - [ ] Keyboard: arrows, Home/End walk rows — `FilesList.vue` — focus follows
 - [ ] Page command "Files…" focuses the rail on the shown file — `commands.ts: files` — smoke: "'Files…' in the page menu focuses the rail"
-- [ ] Rail folds to a 36px strip, remembered; tab remembered; width dragged; folded beside a narrow side; absent with nothing to show — `useRailFolded.ts`, `useRailTab.ts`, `DocumentRail.vue` — smoke: "Folding the rail is remembered"
+- [~] Rail folds to a 36px strip, remembered; tab remembered; width dragged; folded beside a narrow side; absent with nothing to show — `useRailFolded.ts`, `useRailTab.ts`, `DocumentRail.vue` — smoke: "Folding the rail is remembered" — fold, strip, remembered fold and tab, folded beside a narrow side, absent with nothing to show (`preview.test.tsx`); dragging its width is not built
 - [ ] Chapter opens in the block editor with "Chapter · <path>" bar and "Back to main.typ" — `PageView.vue: chapter-bar` — smoke: "A chapter opens in the block editor"
 - [ ] "Whole document" toggle stacks chapters below main.typ, "main.typ only" back — `PageView.vue: whole-bar`, `ChapterEditor.vue` — smoke: "whole document works"
 - [ ] Asset view: image preview, size, download, "No preview for this kind of file." — `AssetFileView.vue` — smoke: "An image opens as a preview with a download button"
@@ -258,18 +258,18 @@ Document rail and files:
 
 ## D: source mode
 
-- [ ] Blocks | Typst switch in the editor strip; Ctrl+Alt+S; palette `toggle-source` — `SourceSwitch.vue`, `useSourceMode.ts`, `commands.ts: toggle-source` — smoke: "Blocks | Typst switch shows the source and goes back"
-- [ ] Source editor with line numbers, Typst highlighting, search, bracket matching, own undo, Tab indents — `SourceEditor.vue`, `source/codemirror.ts` — smoke: "the field is CodeMirror"
-- [ ] Compile as typed; after a pause the changed blocks are replaced; caret stays — `useSourceMode.ts`, `source/sync.ts` — type in source, preview and blocks follow (smoke: "The live update leaves the caret where it was")
-- [ ] Errors underlined with a lint gutter — `SourceEditor.vue: lintGutter` — error shows at the right place
-- [ ] Edits from another pane reach the open source editor — `SourceEditor.vue: applyEdit` — second pane typing shows in source
-- [~] Math and raw Typst atoms edited as source — `editor/source-view.ts` — spike has an `Input` per atom, no highlighting, no CodeMirror fields
-- [ ] Source fields: highlight, inline field flows in the line, long source scrolls (~20 lines), Tab indents two spaces, visible caret — `source/field.ts: codeMirrorFields` — smoke: "long source scrolls inside its field"
+- [x] Blocks | Typst switch in the editor strip; Ctrl+Alt+S; palette `toggle-source` — `SourceSwitch.vue`, `useSourceMode.ts`, `commands.ts: toggle-source` — smoke: "Blocks | Typst switch shows the source and goes back" — `spike/src/source/SourceSwitch.vue`, `command.ts`; `source.test.tsx` presses the switch and the shortcut
+- [~] Source editor with line numbers, Typst highlighting, search, bracket matching, own undo, Tab indents — `SourceEditor.vue`, `source/codemirror.ts` — smoke: "the field is CodeMirror" — `spike/src/source/SourceEditor.vue` on NSH's `Editor` (`ui/CodeEditor.vue`): line numbers, Typst's own highlighting (`engine.highlight` as decorations; `text.test.ts`), brackets, own undo, Tab indents two spaces; a preview click puts its caret at the clicked place (`jump.ts: source`; `jump.test.ts`). Missing: there is no find bar (the `Editor`'s `search` prop is the app's to drive); colours not checked by eye
+- [x] Compile as typed; after a pause the changed blocks are replaced; caret stays — `useSourceMode.ts`, `source/sync.ts` — type in source, preview and blocks follow (smoke: "The live update leaves the caret where it was") — `spike/src/source/sync.ts`, `sourceMode.ts` (the preview compiles the typed text; 500 ms after typing the changed top-level blocks are replaced in one transaction; the text is never rewritten); `sync.test.ts`, `sourceMode.test.ts`, `source.test.tsx`
+- [x] Errors underlined with a lint gutter — `SourceEditor.vue: lintGutter` — error shows at the right place — the preview's problems in `/doc.typ` as the `Editor`'s `diagnostics`, plus a gutter mark per line (`SourceEditor.vue`); `text.test.ts`, `sourceMode.test.ts` compile a broken page
+- [~] Edits from another pane reach the open source editor — `SourceEditor.vue: applyEdit` — second pane typing shows in source — `sourceMode.ts: changedElsewhere` (any transaction without source mode's meta: block-editor undo, another pane) applies the one changed stretch through `EditorRef.edit`; `sourceMode.test.ts`. Both panes have source mode (pane b once the page is opened to the side). Such an edit enters the source editor's undo (the web app kept it out; `Editor` has no such option)
+- [~] Math and raw Typst atoms edited as source — `editor/source-view.ts` — block atoms (math, raw Typst, call, image) edit in `spike/src/source/SourceField.vue` (a code field); inline math and inline Typst keep their `Input`
+- [~] Source fields: highlight, inline field flows in the line, long source scrolls (~20 lines), Tab indents two spaces, visible caret — `source/field.ts: codeMirrorFields` — smoke: "long source scrolls inside its field" — `SourceField.vue`: highlighted as the page (math as math) by `engine.highlight`, grows to 20 rows then scrolls, Tab indents two spaces, Escape and Ctrl+Enter (Enter in a one-line call) return to the editor. Inline fields aren't code fields (an `Editor` doesn't flow in a line of text); not checked by eye
 - [ ] A rendered call edits as source: becomes a raw block, render stays above, live updates, Escape restores — `editor/function-view.ts`, `source-view.ts` — smoke: "rendered calls edit as source"
 - [ ] Clicking a rendered `#table(..)` opens it as a table block, or as source when it can't be held — `editor/table.ts` — see B Table
 - [ ] Text files of the page (.bib, data, .typ not included) as plain text bound to a Y.Text; edits merge — `SourceFileView.vue` — smoke: "source files work"
 - [ ] Bibliography entries list beside a .bib ("N entries", key, text, "No entries yet.") — `SourceFileView.vue`, `editor/bibtex.ts` — typing adds one; rail count follows
-- [ ] Source mode applies to block documents only (main or a chapter), not text or asset files — `PageView.vue: sourceShown` — switch disabled on a .bib
+- [~] Source mode applies to block documents only (main or a chapter), not text or asset files — `PageView.vue: sourceShown` — switch disabled on a .bib — the switch is dimmed without an editable block document (a page still being checked, or read-only); text and asset files don't open in the spike yet
 
 ## E: library, settings and chrome
 
@@ -334,15 +334,15 @@ Notices and feedback:
 
 ## P: platform (packaging, updater, CI)
 
-- [ ] Installers per OS: Linux deb, rpm, AppImage; Windows installer; macOS app and dmg; name Mycel, id `dev.getmycel.mycel`, version from one source, icons, category Productivity — `src-tauri/tauri.conf.json: bundle` — install and launch on each OS
-- [ ] Window defaults: 1280x800, title "Mycel", resizable — `tauri.conf.json: app.windows` — first launch size
-- [ ] File associations: `.typ` (Typst document, `text/vnd.typst`) and `.mycel` (`application/vnd.mycel+zip`); `Exec ... %F`, `StartupWMClass=Mycel` — `tauri.conf.json: fileAssociations`, `linux/mycel.desktop`, `linux/mycel-mime.xml` — double-click a .typ in the file manager opens Mycel
-- [ ] Linux Wayland app id and X11 class `Mycel` match the desktop entry — `lib.rs: glib::set_prgname` — window shows Mycel's icon
-- [ ] Thumbnailer for `.mycel` in KDE and GNOME file managers — `linux/mycel.thumbnailer`, `thumbnail.rs` — Dolphin shows page 1 (needs the `--thumbnail` mode, see R)
-- [ ] Updater: signed check against `releases/latest/download/latest.json`, quiet check shortly after start, manual check, download, unsaved prompt, install, restart; refused outside an installed build ("updates only work in an installed build") — `update.rs`, `tauri.conf.json: plugins.updater`, `useAppUpdate.ts` — publish a newer draft release, installed app offers it
-- [ ] Updater key and secrets (`~/.tauri/mycel.key`, `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`) — `desktop-release.yml` — decide if NSH reuses them (see ambiguities)
-- [ ] Release workflow for NSH: `v*` tag builds Linux, macOS arm64, macOS x64, Windows into a draft release; tag must match the version — `.github/workflows/desktop-release.yml` — tag a test version, draft has every bundle and `latest.json`
-- [ ] CI: required checks "Rust (clippy + tests)" and "Web (types, tests, e2e)" have an NSH counterpart (`nsh-vue check`, `nsh-vue test`) — `.github/workflows/ci.yml` — a PR touching the spike runs it
+- [~] Installers per OS: Linux deb, rpm, AppImage; Windows installer; macOS app and dmg; name Mycel, id `dev.getmycel.mycel`, version from one source, icons, category Productivity — `src-tauri/tauri.conf.json: bundle` — install and launch on each OS (Linux: AppImage, deb, rpm and the update archive build with `nsh-vue package`, and the runner starts; id is `dev.getmycel.mycelnsh` by decision, version from `nsh.json`, category Office; flatpak manifest only, no `flatpak-builder` here; Windows and macOS steps are in README, not run)
+- [x] Window defaults: 1280x800, title "Mycel", resizable — `tauri.conf.json: app.windows` — first launch size (`nsh.json` `window` and `App.tsx`: 1280x800, minimum 720x480; the packaged window opened, its pixel size not measured)
+- [~] File associations: `.typ` (Typst document, `text/vnd.typst`) and `.mycel` (`application/vnd.mycel+zip`); `Exec ... %F`, `StartupWMClass=Mycel` — `tauri.conf.json: fileAssociations`, `linux/mycel.desktop`, `linux/mycel-mime.xml` — double-click a .typ in the file manager opens Mycel (`nsh.json` `fileTypes` and `singleInstance`: the desktop entry has `MimeType` for both types, `Exec=Mycel %U`, `StartupWMClass` the app id, and a second launch exits at once and reaches the running app; `src/files/outside.ts` hands `openFiles` and `secondInstance` files to `files.openPath` then a linked page, but `openPath` is lane R's stub; `.mycel` has no MIME definition, nsh ships no extra files, see README)
+- [~] Linux Wayland app id and X11 class `Mycel` match the desktop entry — `lib.rs: glib::set_prgname` — window shows Mycel's icon (the app id `dev.getmycel.mycelnsh` is the GApplication id, seen on the session bus, and the desktop entry's name and `StartupWMClass`; the icon was not checked from an installed package)
+- [ ] Thumbnailer for `.mycel` in KDE and GNOME file managers — `linux/mycel.thumbnailer`, `thumbnail.rs` — Dolphin shows page 1 (needs the `--thumbnail` mode, see R) (nsh packages ship no extra files such as `mycel.thumbnailer`, so this also needs nsh support or a post-install step)
+- [~] Updater: signed check against `releases/latest/download/latest.json`, quiet check shortly after start, manual check, download, unsaved prompt, install, restart; refused outside an installed build ("updates only work in an installed build") — `update.rs`, `tauri.conf.json: plugins.updater`, `useAppUpdate.ts` — publish a newer draft release, installed app offers it (`nsh.json` `updater`: the `nsh-channel` feed and the public key; a packaged 0.1.0 with a local feed fetched and verified a signed 0.1.1 manifest and showed the notice and "Update and restart"; download, install and restart not exercised, and `nsh/updater` has no "installed build only" message of its own, it returns null in development)
+- [x] Updater key and secrets (`~/.tauri/mycel.key`, `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`) — `desktop-release.yml` — decided: NSH has its own, `~/.nsh/mycel-nsh.secret` (no password, `nsh keygen`), public half in `nsh.json`; the repo secret `NSH_UPDATE_KEY` is for the maintainer to set
+- [~] Release workflow for NSH: `v*` tag builds Linux, macOS arm64, macOS x64, Windows into a draft release; tag must match the version — `.github/workflows/desktop-release.yml` — tag a test version, draft has every bundle and `latest.json` (`.github/workflows/nsh-release.yml`: tag `nsh-v*`, Linux AppImage, deb, rpm and update archive, signed manifest, draft prerelease; macOS and Windows jobs are TODO; `promote` by hand copies the feed to `nsh-channel`; not run on GitHub)
+- [~] CI: required checks "Rust (clippy + tests)" and "Web (types, tests, e2e)" have an NSH counterpart (`nsh-vue check`, `nsh-vue test`) — `.github/workflows/ci.yml` — a PR touching the spike runs it (job "NSH app (check + tests)" in `ci.yml`, nsh v0.8.1 and nsh-vue v0.1.3 pinned, not a required check, runs on every PR rather than only spike changes; not run on GitHub)
 - [~] Tests: a headless app test, schema round trip, Yjs parity against yjs — `spike/App.test.tsx`, `src/editor/schema.test.ts`, `parity/parity.ts` — no NSH counterpart of the smoke steps above
 - [ ] Runtime fonts the web app ships (Inter for the default template, TeX Gyre Termes and the font store) — `bun run fonts`, `web/document-fonts.ts` — a page with the default template renders in Inter, charged-ieee in TeX Gyre Termes (smoke: "charged-ieee names TeX Gyre Termes")
 - [ ] App data folder compatible with the Tauri app, old identifier folders moved — `tauri/migrate.rs`, `workspace.rs` — decide shared or copied (see ambiguities)

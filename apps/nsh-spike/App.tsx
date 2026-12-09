@@ -8,7 +8,7 @@ import Workspace from "./Workspace"; // compiled from Workspace.vue by nsh-vue
 void startTheme();
 
 mount(() => (
-  <Window id="main" title="Mycel" defaultSize={{ width: 1280, height: 820 }} minSize={{ width: 720, height: 480 }} restoreBounds>
+  <Window id="main" title="Mycel" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 720, height: 480 }} restoreBounds>
     <Workspace />
   </Window>
 ));

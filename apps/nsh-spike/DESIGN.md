@@ -78,7 +78,8 @@ colours or radii.
 | `IconButton` | `Button` | ghost; its label is its tooltip and accessible name |
 | `Chip` | `View` | neutral, accent, warn, danger |
 | `Strip` | `View` | a pane side's 32pt bar: default slot at the start, `end` slot |
-| `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model` |
+| `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model`; `disabled` dims it |
+| `CodeEditor` | `Editor` | `variant` page (line numbers, active line) or field (grows to `maxRows`); the app's highlighting as `decorations`, the built-in grammar off; hands out its `EditorRef` on `ready` |
 | `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
 | `ContextMenu` | `ContextMenu` | `popupMenu()` (`menu.ts`) for the platform's own menu |
 | `Dialog` | `Dialog` | `v-model:open`, default and `footer` slots |
@@ -148,6 +149,27 @@ headless test drives the change and checks the result, not that the motion was w
 | Rename in place | instant swap of the label for the field, focused with its text selected | — | tested |
 | The status line (the live region) changes text | instant | — | tested |
 
+## Preview and panes: motion inventory
+
+The preview, its strips and the document rail (`src/preview/`, `src/pane/`). "Tested" means a
+headless test drives the change and checks the result; no motion was watched in a running window
+(headless has no frames), so each motion line says "motion not watched".
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Zoom (buttons, `mod+-`, `mod+=`, `mod+0`, Ctrl+wheel, pinch) | instant: the pages are redrawn by Rust at the new width, so an eased scale would show a blurred stretch of the old PNG; the scroll offset keeps the content under the pointer where it was | — | tested (buttons, remembered); keys, wheel and pinch not driven |
+| A page's PNG is replaced by a new compile | the old image stays as the placeholder until the new one has loaded (no white flash) | — | tested (page stays through an error); not watched |
+| Preview follows the editor's scroll, the caret leaving view, a click's block | `scrollTo` animated (the platform's own scroll animation) | instant | tested against a fake editor; not watched |
+| `show-caret` marker | fades in and out, opacity `base` (240ms, ease-in-out), held 1.2 s | instant | tested (it appears and goes); not watched |
+| Errors panel appears over the pages, "Showing the last version that compiled" | instant: it is an alert about what the user just typed, and the pages under it must not move | — | tested |
+| "Compiling…" and the errors chip in the header | instant, and only after 300 ms, so a quick compile flashes nothing | — | tested |
+| "Rendering…" before the first compile | instant | — | tested |
+| Follow toggle, zoom buttons, rail buttons | wash `instant`, press scale (the `ui` buttons) | no scale | screenshots not taken |
+| Rail folds to its strip or opens | `LayoutAnimation` via `glideNextLayout()`, `base` | instant | tested (state, storage); motion not watched |
+| Rail tab changes (Contents, Files) | the segmented selection slides (`ui` `Segmented`, `SLIDE`) | instant | tested |
+| Current heading mark moves while scrolling | row wash `instant` | instant | tested (the mark follows the scroll) |
+| Second pane opens, closes (open to the side, Close) | the shell's `LayoutAnimation` (`setSplit`) | instant | tested |
+
 ## Lanes: where features plug in
 
 `src/shell/AppShell.vue` is the frame. Slots: `title`, `status`, `actions` (header), `notices`
@@ -163,3 +185,14 @@ Commands (`src/shell/commands.ts`): ids, labels and shortcuts from main's `comma
 A registered command gets its shortcut and its place in the application menu; an unregistered one
 is left out. `run(id)` runs one from a button or the palette; `PALETTE` and `paletteCommands` are
 the palette's.
+
+## Source mode: motion inventory
+
+`src/source/`: the Blocks | Typst switch, the page's source editor and the atoms' source fields.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Blocks / Typst chosen (switch, `mod+alt+s`, View menu) | the switch's selection slides (`Segmented`, `SLIDE`, `base`); the editors swap at once, since the source editor takes the keyboard and a fade would hold back typing | instant | tested (switch, shortcut); motion not watched |
+| Highlighting arrives, errors are underlined | instant: they follow the text as it is typed, a fade would flicker at every pause | — | tested (decorations, diagnostics as data) |
+| A source notice appears (text kept open, edits lost on a switch) | instant, as the file notices | — | tested (notice text) |
+| An atom's source field opens or closes (select, Escape, Ctrl+Enter) | instant swap of the chip and the field, the selection border's colour as before | — | not tested headless (node views) |
