@@ -374,6 +374,127 @@ fn touch(opened: &Opened, id: &str, title: Option<String>) -> Result<(), String>
     save_index(&opened.store, &opened.index, &before).map(drop)
 }
 
+/// What a link to a page starts with (the store's `PAGE_LINK_PREFIX`).
+const PAGE_LINK_PREFIX: &str = "mycel://page/";
+
+/// The pages ProseMirror JSON `blocks` links to (`mycel://page/<id>` link
+/// marks), sorted, each once: the store's `pageLinksIn`.
+fn page_links_in(blocks: &Value) -> Vec<String> {
+    fn walk(node: &Value, found: &mut std::collections::BTreeSet<String>) {
+        for mark in node["marks"].as_array().into_iter().flatten() {
+            let target = mark["attrs"]["href"]
+                .as_str()
+                .and_then(|href| href.strip_prefix(PAGE_LINK_PREFIX))
+                .and_then(|rest| rest.split(['?', '#']).next())
+                .filter(|id| !id.is_empty());
+            if mark["type"] == "link"
+                && let Some(id) = target
+            {
+                found.insert(id.to_owned());
+            }
+        }
+        for child in node["content"].as_array().into_iter().flatten() {
+            walk(child, found);
+        }
+    }
+    let mut found = std::collections::BTreeSet::new();
+    walk(blocks, &mut found);
+    found.into_iter().collect()
+}
+
+/// The pages page document `doc` links to ([`page_links_in`]).
+fn page_links_of(doc: &Doc) -> Vec<String> {
+    let txn = doc.transact();
+    txn.get_xml_fragment("default")
+        .map(|fragment| page_links_in(&ydoc::fragment_to_json(&fragment, &txn)))
+        .unwrap_or_default()
+}
+
+/// Notes in the index's `pageLinks` that page `id` links to `targets`,
+/// when that changed (the store's `recordLinks`); folders have no entry.
+fn record_links(store: &Store, index: &Doc, id: &str, targets: Vec<String>) -> Result<(), String> {
+    let before = index.transact().snapshot();
+    {
+        let links = index.get_or_insert_map("pageLinks");
+        let pages = index.get_or_insert_map("pages");
+        let mut txn = index.transact_mut();
+        let is_page = pages
+            .get(&txn, id)
+            .as_ref()
+            .and_then(meta_json)
+            .is_some_and(|meta| info(&meta).kind == "page");
+        let known = links.get(&txn, id).and_then(|known| match known {
+            Out::Any(any) => serde_json::from_value::<Vec<String>>(ydoc::any_to_json(&any)).ok(),
+            _ => None,
+        });
+        if !is_page || known.as_ref() == Some(&targets) {
+            return Ok(());
+        }
+        links.insert(&mut txn, id, ydoc::json_to_any(&Value::from(targets)));
+    }
+    save_index(store, index, &before).map(drop)
+}
+
+/// Every page's links, by page: pages with no entry yet (not opened since
+/// links were indexed) are read once to make one (the store's `indexLinks`).
+fn page_links(store: &Store, index: &Doc) -> Result<HashMap<String, Vec<String>>, String> {
+    let (pages, mut known) = {
+        let txn = index.transact();
+        let pages: Vec<PageInfo> = txn
+            .get_map("pages")
+            .map(|pages| pages.iter(&txn).filter_map(|(_, meta)| meta_json(&meta)).map(|meta| info(&meta)).collect())
+            .unwrap_or_default();
+        let known: HashMap<String, Vec<String>> = txn
+            .get_map("pageLinks")
+            .map(|links| {
+                links
+                    .iter(&txn)
+                    .filter_map(|(id, targets)| match targets {
+                        Out::Any(any) => serde_json::from_value(ydoc::any_to_json(&any))
+                            .ok()
+                            .map(|targets| (id.to_owned(), targets)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        (pages, known)
+    };
+    let unindexed: Vec<&PageInfo> = pages
+        .iter()
+        .filter(|p| p.kind == "page" && !known.contains_key(&p.id))
+        .collect();
+    for page in unindexed {
+        let targets = page_links_of(&store.load(&page_doc_name(&page.id))?);
+        record_links(store, index, &page.id, targets.clone())?;
+        known.insert(page.id.clone(), targets);
+    }
+    let pages: HashMap<String, PageInfo> = pages.into_iter().map(|p| (p.id.clone(), p)).collect();
+    known.retain(|id, _| pages.get(id).is_some_and(|p| p.kind == "page"));
+    Ok(known)
+}
+
+/// The pages `id` links to (`from` true), or the pages that link to `id`
+/// (not `id` itself, by title), as last indexed.
+fn linked_pages(store: &Store, index: &Doc, id: &str, from: bool) -> Result<Vec<PageInfo>, String> {
+    let links = page_links(store, index)?;
+    let txn = index.transact();
+    let Some(pages) = txn.get_map("pages") else {
+        return Ok(Vec::new());
+    };
+    let meta = |id: &str| pages.get(&txn, id).as_ref().and_then(meta_json).map(|meta| info(&meta));
+    if from {
+        return Ok(links.get(id).into_iter().flatten().filter_map(|target| meta(target)).collect());
+    }
+    let mut found: Vec<PageInfo> = links
+        .iter()
+        .filter(|(source, targets)| source.as_str() != id && targets.iter().any(|t| t == id))
+        .filter_map(|(source, _)| meta(source))
+        .collect();
+    found.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.id.cmp(&b.id)));
+    Ok(found)
+}
+
 /// Milliseconds since the epoch.
 fn now_millis() -> i64 {
     std::time::SystemTime::now()
@@ -738,6 +859,7 @@ impl Pages {
                 let opened = lock(&workspace);
                 let doc = opened.store.load(&page_doc_name(&id))?;
                 let (blocks, source, files) = open_doc(&opened.store, &doc)?;
+                record_links(&opened.store, &opened.index, &id, page_links_of(&doc))?;
                 let txn = opened.index.transact();
                 let title = txn
                     .get_map("pages")
@@ -811,6 +933,7 @@ impl Pages {
         ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json);
         if save(&opened.store, &page_doc_name(&id), doc, &before)? {
             touch(&opened, &id, auto_title(&json))?;
+            record_links(&opened.store, &opened.index, &id, page_links_in(&json))?;
         }
         typst_of(&page_node(doc)?)
     }
@@ -1170,6 +1293,30 @@ impl Pages {
             // deletes could refer to an asset just counted as unused.
             let opened = lock(&workspace);
             collect_assets(&opened.store)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// The existing pages page `id` links to (`mycel://page/` links in its
+    /// content), as last indexed.
+    pub async fn links_from(id: String, sys: System) -> Result<Vec<PageInfo>, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let opened = lock(&workspace);
+            linked_pages(&opened.store, &opened.index, &id, true)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// The pages whose content links to page `id` (not `id` itself), by
+    /// title. Pages not opened since links were indexed are read once.
+    pub async fn linked_from(id: String, sys: System) -> Result<Vec<PageInfo>, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let opened = lock(&workspace);
+            linked_pages(&opened.store, &opened.index, &id, false)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -2045,6 +2192,56 @@ mod tests {
     }
 
     /// A workspace with page `p` stored, its document reloaded each call.
+    /// Stores page `id` with a paragraph linking to each of `targets`.
+    fn store_page_linking(opened: &Opened, id: &str, title: &str, targets: &[&str]) {
+        tree::create(&opened.index, id, title, None, "page", 1).unwrap();
+        let content: Vec<Value> = targets
+            .iter()
+            .map(|t| {
+                json!({ "type": "paragraph", "content": [{ "type": "text", "text": "see",
+                    "marks": [{ "type": "link", "attrs": { "href": format!("mycel://page/{t}#top") } }] }] })
+            })
+            .collect();
+        let doc = ydoc::new_doc();
+        let before = doc.transact().snapshot();
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json!({ "type": "doc", "content": content }));
+        save(&opened.store, &page_doc_name(id), &doc, &before).unwrap();
+    }
+
+    fn ids(pages: &[PageInfo]) -> Vec<&str> {
+        pages.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    #[test]
+    fn pages_linking_to_a_page_should_be_found_by_title_even_unopened() {
+        let opened = empty_workspace();
+        store_page_linking(&opened, "a", "A", &[]);
+        store_page_linking(&opened, "c", "Zeta", &["a", "b"]);
+        store_page_linking(&opened, "b", "Beta", &["a", "a"]);
+        let from = linked_pages(&opened.store, &opened.index, "a", false).unwrap();
+        assert_eq!(ids(&from), ["b", "c"]);
+    }
+
+    #[test]
+    fn a_page_s_links_should_be_the_existing_pages_it_names_once() {
+        let opened = empty_workspace();
+        store_page_linking(&opened, "a", "A", &[]);
+        store_page_linking(&opened, "c", "C", &["a", "gone", "a"]);
+        let to = linked_pages(&opened.store, &opened.index, "c", true).unwrap();
+        assert_eq!(ids(&to), ["a"]);
+    }
+
+    #[test]
+    fn an_edit_that_drops_a_link_should_drop_the_backlink() {
+        let opened = empty_workspace();
+        store_page_linking(&opened, "a", "A", &[]);
+        store_page_linking(&opened, "b", "B", &["a"]);
+        assert_eq!(linked_pages(&opened.store, &opened.index, "a", false).unwrap().len(), 1);
+        record_links(&opened.store, &opened.index, "b", page_links_in(&json!({ "type": "doc" }))).unwrap();
+        assert!(linked_pages(&opened.store, &opened.index, "a", false).unwrap().is_empty());
+    }
+
     fn with_page_p() -> Opened {
         let opened = empty_workspace();
         tree::create(&opened.index, "p", "P", None, "page", 1).unwrap();

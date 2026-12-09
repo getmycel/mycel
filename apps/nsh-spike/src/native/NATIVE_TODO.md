@@ -98,8 +98,6 @@ Family aliases: a font request for a family Mycel can't ship is answered with `a
 | `workspace.deleteWorkspace` | `Workspaces::delete(id: String, sys) -> Result<(), String>` (async; its docs and unshared assets) | `web/composables/useWorkspace.ts` `deleteWorkspace` (245) |
 | `workspace.workspaceSettings` | `Workspaces::settings(sys) -> Result<WorkspaceSettings, String>` | `store/index.ts` `Workspace.settings` (318) |
 | `workspace.setWorkspaceSettings` | `Workspaces::set_settings(settings: WorkspaceSettings, sys) -> Result<(), String>` | `web/composables/useWorkspace.ts` `update` |
-| `workspace.linksFrom` | `Pages::links_from(id: String, sys) -> Result<Vec<PageInfo>, String>` (`mycel://page/` links in the fragment) | `store/index.ts` `linksFrom` (400), `pageLinksIn` |
-| `workspace.linkedFrom` | `Pages::linked_from(id: String, sys) -> Result<Vec<PageInfo>, String>` | `store/index.ts` `linkedFrom` (408) |
 | `engine.exportHtml` | `Typst::html(engine_id: u32) -> Result<HtmlOutput, String>` (async) | `tauri/engine.rs` `engine_html` (419) |
 
 ## Parity: main's 73 desktop commands (`tauri/lib.rs` `handlers()`)

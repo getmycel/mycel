@@ -182,12 +182,12 @@ export function deletePage(id: string): Promise<void> {
 
 /** The pages page `id` links to (`mycel://page/…` links). */
 export function linksFrom(id: string): Promise<PageMeta[]> {
-  return notNative("workspace.linksFrom")
+  return Pages.linksFrom(id).then((pages) => pages.map(toPageMeta))
 }
 
-/** The pages that link to page `id`. */
+/** The pages that link to page `id` (not `id` itself), by title; pages not opened since are read once. */
 export function linkedFrom(id: string): Promise<PageMeta[]> {
-  return notNative("workspace.linkedFrom")
+  return Pages.linkedFrom(id).then((pages) => pages.map(toPageMeta))
 }
 
 /**
