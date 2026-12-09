@@ -13,11 +13,12 @@ import AppMenuBar from "../ui/AppMenuBar.vue"
 import IconButton from "../ui/IconButton.vue"
 import Segmented from "../ui/Segmented.vue"
 import type { SegmentedOption } from "../ui/types"
+import { menuBarHidden } from "../dialogs/menuBar"
 import { COMMANDS, run, shortcutOf } from "./commands"
 import { focusedMode, layout, type ViewMode } from "./layout"
 
-/** macOS draws the application menu in its own bar. */
-const menuBar = platform.os !== "macos"
+/** macOS draws the application menu in its own bar; elsewhere it is hidden when the user chose so (Hide Menu Bar). */
+const menuBar = computed(() => platform.os !== "macos" && !menuBarHidden())
 
 const VIEW_OPTIONS: readonly SegmentedOption[] = [
   { value: "edit", label: "Editor", tooltip: COMMANDS["view-edit"].label },

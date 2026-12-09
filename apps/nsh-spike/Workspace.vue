@@ -16,6 +16,13 @@ import FileTitle from "./src/files/FileTitle.vue"
 import PageTree from "./src/pages/PageTree.vue"
 import { PAGE_ENGINE, usePages } from "./src/pages/pages"
 import AppShell from "./src/shell/AppShell.vue"
+import DialogHost from "./src/dialogs/DialogHost.vue"
+import { useExportTarget } from "./src/dialogs/exports"
+import { palettePagesOf, usePaletteSource } from "./src/dialogs/palette"
+import { useUnsavedGuard } from "./src/dialogs/unsaved"
+import UpdateNotice from "./src/dialogs/UpdateNotice.vue"
+import BlockedHostPrompt from "./src/library/BlockedHostPrompt.vue"
+import MissingFontsNotice from "./src/library/MissingFontsNotice.vue"
 import { COMMANDS, run, shortcutOf } from "./src/shell/commands"
 import Button from "./src/ui/Button.vue"
 import Chip from "./src/ui/Chip.vue"
@@ -31,6 +38,18 @@ const blocks = computed(() => page.value?.blocks ?? "")
 const hasWorkspace = computed(() => !pages.error.value || pages.list.value.length > 0)
 
 useFileCommands(doc)
+
+// The dialogs lane's hooks: the palette lists the workspace's pages, closing asks about an
+// unsaved file, and Export acts on what is shown (a page or the opened file).
+usePaletteSource(() => palettePagesOf(pages.list.value), (id) => pages.open(id))
+useUnsavedGuard(() => (doc.dirty.value ? [doc.title.value] : []))
+useExportTarget({
+  engineId: () => (page.value ? PAGE_ENGINE : ENGINE),
+  title: () => (page.value ? pages.list.value.find((p) => p.id === page.value?.id)?.title || "Untitled" : doc.title.value),
+  source: () => (page.value ? pages.source.value : doc.source.value),
+  from: () => (page.value ? null : doc.path.value),
+  flush: () => pages.flush(),
+})
 
 // A file opened (or reloaded) is what shows.
 watch(doc.generation, () => pages.close())
@@ -59,7 +78,12 @@ const notice = computed(() => {
           @press="() => run('save')"
         />
       </template>
-      <template #notices><FileNotice :doc="doc" /></template>
+      <template #notices>
+        <UpdateNotice />
+        <MissingFontsNotice />
+        <BlockedHostPrompt />
+        <FileNotice :doc="doc" />
+      </template>
       <template #sidebar>
         <PageTree v-if="hasWorkspace" :pages="pages" :selected="page?.id ?? null" @open="(id) => pages.open(id)" />
       </template>
@@ -112,5 +136,6 @@ const notice = computed(() => {
         </View>
       </template>
     </AppShell>
+    <DialogHost />
   </View>
 </template>
