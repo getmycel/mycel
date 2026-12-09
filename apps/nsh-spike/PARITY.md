@@ -20,16 +20,16 @@ Engine (`tauri/engine.rs`, 31 commands):
 - [x] One engine per open pane, freed on close — `engine_close` — Rust makes an engine per id on first use and `Typst.close` (`engine.closeEngine`) frees it with its drawn pages, files and details (`native.test.ts`); the panes calling it is lane A's
 - [x] Blocks to Typst and Typst to blocks — `engine_blocks_to_typst`, `engine_typst_to_blocks` — `Typst.toBlocks` / `toTypst`; `schema.test.ts` round-trips Mycel's sample documents
 - [x] Requests settle loop (packages, `request()` hosts, refused hosts reported) — `engine_resolve_resource`, `engine_resolve_resource_error`, `engine_set_context` — a page importing `@preview/oxifmt:0.2.1` compiles; a request to an unallowed host is listed under the preview (smoke: "plugins work")
-- [~] Package archives kept across restarts, used-package list — `engine_add_package_archive`, `engine_used_packages`, `engine_package_paths`, `engine_package_file` — spike keeps packages for the run only and packs the last compile's packages into `.mycel`; reload compiles without asking Universe again (smoke: "Packages are cached")
-- [~] Built-in plugin catalog and manifest — `engine_plugin_manifest` — `plugins.rs` resolves `@mycel/<name>:<ver>` from `core/plugins`; manifest (commands, permissions, hosts) is not exposed to the UI
+- [~] Package archives kept across restarts, used-package list — `engine_add_package_archive`, `engine_used_packages`, `engine_package_paths`, `engine_package_file` — `engine.usedPackages` lists them; packages are kept for the run only, and the last compile's are packed into `.mycel`; reload compiles without asking Universe again (smoke: "Packages are cached")
+- [x] Built-in plugin catalog and manifest — `engine_plugin_manifest` — `plugins.rs` resolves `@mycel/<name>:<ver>` from `core/plugins`; `engine.pluginManifest` / `builtinPlugins` give the manifest (commands, permissions, hosts) to the UI
 - [x] System fonts — `engine::system_fonts` (thread started in `lib.rs` setup) — a page naming an installed font shows it
 - [ ] Workspace fonts and family aliases — `engine_add_font`, `engine_alias_family` — add a .ttf in the Library, a page naming it compiles with it (smoke: "fonts work")
-- [ ] Remove a project file from the engine — `engine_remove_file` — delete an image from a page; the preview shows the error, "Remove unused" clears it
+- [x] Remove a project file from the engine — `engine_remove_file` — delete an image from a page; the preview shows the error, "Remove unused" clears it
 - [x] Today's date for the document — `engine_set_today` — `#datetime.today()` shows today (`Typst.compile` sets it before each compile: local date on Unix, UTC elsewhere; `details.rs`)
 - [x] Preview click and caret to source/preview position — `engine_jump_from_click`, `engine_jump_from_cursor` — click text in the preview, its block is selected (smoke: "Click-to-block") (`engine.jumpFromClick` / `jumpFromCursor`, `serialize` for block spans, `compileDetails.pageSizes` for the PNG's scale; `native.test.ts`)
-- [ ] Block spans for editor and preview — `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts` — diagnostics land on blocks; heading numbers and looks reach the editor
-- [ ] One block rendered on its own — `engine_render_snippet` — math/raw block shows its rendering in the editor
-- [ ] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions
+- [x] Block spans for editor and preview — `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts` — diagnostics land on blocks; heading numbers and looks reach the editor
+- [x] One block rendered on its own — `engine_render_snippet` — math/raw block shows its rendering in the editor
+- [x] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions
 - [x] PDF export — `engine_pdf` — Export PDF writes a valid PDF named after the page (smoke: "PDF export downloads the last compile") (`engine.exportPdf` + `files.saveBytesDialog`; the menu item is lane E's)
 - [ ] HTML export — `engine_html` — Export HTML writes Typst's HTML with a stylesheet (smoke: "HTML export")
 - [x] Highlight Typst for source fields — `engine_highlight` — source editor and atom fields are coloured by Typst's own parser (smoke: "Typst's own highlighter") (`engine.highlight`: tokens with UTF-16 offsets, not HTML)
@@ -51,7 +51,7 @@ Files on disk (`tauri/files.rs`, 18 commands):
 - [ ] Which referenced files are missing — `file_missing` — open a page whose image is gone, the notice names it
 - [ ] Write a new file next to the linked file, never replacing one — `file_write_new` — save a page with an added image; the image appears beside the .typ
 - [ ] Show in the file manager — `file_reveal` — "Show in folder" opens the folder with the file selected
-- [~] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — spike checks, keeps and reloads by path for the one open file; no link to a workspace page, no `link_find` to reopen an already open file
+- [~] Link between a page and its file (get, find, opened, check, keep, reload) — `link_get`, `link_find`, `link_opened`, `link_check`, `link_keep`, `link_reload` — Rust links a page to its file (`files.linkOpened` / `linkOf` / `pageOfPath` / `openedPages`, the SQLite `links` table as on main) and checks, keeps and reloads by path; the UI doesn't open files as linked pages yet
 - [ ] Rename the linked file — `link_rename` — click the file name in the header, type a name, the file is renamed on disk (keeps extension)
 - [ ] Remove the link — `link_remove` — Close file leaves the file on disk
 

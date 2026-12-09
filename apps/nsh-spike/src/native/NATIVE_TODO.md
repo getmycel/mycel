@@ -27,7 +27,13 @@ elsewhere) before each compile, and each engine's `page.json` context as main's 
 
 ## Changed signatures
 
-None of the facade's. Two doc changes the UI lanes should know:
+None of the facade's existing signatures. Added (P1, lane R):
+
+- `files.linkOpened(pageId, path, saved)`, `files.linkOf(pageId)`, `files.pageOfPath(path)`, `files.openedPages()`
+  and the types `FileLink`, `LinkedPage`: opened files as workspace pages linked to their path (main's `link_*`).
+  `workspace.toPageMeta` is exported for them.
+
+Doc changes the UI lanes should know:
 
 - `engine.highlight`: a span's `tag` is Typst's CSS class without `typ-` (`key`, `str`, `func`, `num`, `math-delim`,
   `math-op`, …), as this file always said; the facade's doc used to say `keyword`, `string`, `math-delimiter`. Spans
@@ -35,21 +41,18 @@ None of the facade's. Two doc changes the UI lanes should know:
 - `engine.compileDetails`: `pageSizes` and `pageKeys` are the shown pages', the last successful compile's (a failed
   compile keeps showing them); it rejects before an engine's first compile.
 
+- `engine.editorRegions`: `pages` holds only the pages the preview's won't do for (a block inside a call's box);
+  for a plain block it is empty and the preview's page is cropped, as on main.
+
 ## P1: rendered blocks, templates, plugins, the library, page files
+
+Done (lane R, 2026-12-09): every `engine` P1 stub but `fontFaces` (regions, crops, snippets, texts, project files,
+package functions, used packages, template starters and files, plugin manifests, built-in plugins), and the file links.
+`templateStarter`, `packageFunctions` and `pluginManifest` fetch the packages they need from Typst Universe first.
+Left:
 
 | Facade stub | Rust to add | Ports |
 | --- | --- | --- |
-| `engine.regions` | `Typst::regions(engine_id: u32, path: String, ranges: Vec<Vec<u32>>, pad: f64) -> Result<Vec<Vec<PageRect>>, String>` (each range `[start, end]`) | `tauri/engine.rs` `engine_regions` (280) |
-| `engine.editorRegions` | `Typst::editor_regions(engine_id, path, ranges, pad, width: u32) -> Result<EditorRegions, String>`; `pages` as `{ page, image }` PNGs `width` px wide | `tauri/engine.rs` `engine_editor_regions` (291) |
-| `engine.layoutRegions` | `Typst::layout_regions(engine_id, main: String, path: String, source: String, ranges, pad, width) -> Result<EditorRegions, String>` | `tauri/engine.rs` `engine_layout_regions` (406) |
-| `engine.renderSnippet` | `Typst::render_snippet(engine_id, main, path, source, start: u32, end: u32, pad: f64, width: u32) -> Result<Vec<SnippetPage>, String>` (`{ image, size, rects }`) | `tauri/engine.rs` `engine_render_snippet` (391) |
-| `engine.texts` | `Typst::texts(engine_id, path: String, ranges) -> Result<Vec<RangeText>, String>` | `tauri/engine.rs` `engine_texts` (302) |
-| `engine.packageFunctions` | `Typst::package_functions(engine_id: u32, spec: String) -> Result<Vec<FunctionInfo>, String>`; settles the package's fetch first (`settle.rs`) | `tauri/engine.rs` `engine_package_functions` (312); `engine/index.ts` `MycelEngine.packageFunctions` |
-| `engine.usedPackages` | `Typst::used_packages(engine_id: u32) -> Result<Vec<String>, String>` | `tauri/engine.rs` `engine_used_packages` (361) |
-| `engine.templateStarter` | `Typst::template_starter(spec: String, entrypoint: Option<String>) -> Result<TemplateStarter, String>` (scratch engine; files as `{ path, data: Vec<u8> }`) | `tauri/engine.rs` `engine_template_starter` (324); `engine/index.ts` `templateStarter` |
-| `engine.templateFile` | `Typst::template_file(spec: String, path: String) -> Result<Option<Vec<u8>>, String>` | `tauri/engine.rs` `engine_template_file` (337) |
-| `engine.pluginManifest` | `Typst::plugin_manifest(spec: String) -> Result<PluginManifest, String>`; built-in `@mycel/…` from `plugins.rs`, others fetched | `tauri/engine.rs` `engine_plugin_manifest` (435) |
-| `engine.builtinPlugins` | `Typst::builtin_plugins() -> Result<Vec<PluginManifest>, String>`; the newest version of each in `plugins::specs()` | `web/engine-host.ts` `bundledPlugins` + "builtinPlugins" message |
 | `library.installedPlugins` | new `#[module] Library` in `ext/library.rs`, state in the workspace index (`ext/workspace.rs`): `Library::plugins(sys) -> Result<Vec<InstalledPlugin>, String>` | `store/index.ts` `Workspace.plugins` (471) |
 | `library.installPlugin` | `Library::install_plugin(manifest: PluginManifest, sys) -> Result<InstalledPlugin, String>`; its hosts join `settle.rs`'s allowed set | `store/index.ts` `installPlugin` (476); `web/composables/usePlugins.ts` |
 | `library.removePlugin` | `Library::remove_plugin(spec: String, sys) -> Result<(), String>` | `store/index.ts` `removePlugin` (483) |
@@ -71,8 +74,6 @@ None of the facade's. Two doc changes the UI lanes should know:
 | `workspace.removePageFile` | `Pages::remove_file(id, path: String, sys) -> Result<(), String>` | `web/composables/usePageFiles.ts` |
 | `workspace.putAsset` | `Pages::put_asset(data: Vec<u8>, sys) -> Result<String, String>` (content key as `assetKey`) | `tauri/store.rs` `store_asset_put` (487); `store/assets.ts` `assetKey` |
 | `workspace.getAsset` | `Pages::get_asset(key: String, sys) -> Result<Option<Vec<u8>>, String>` | `tauri/store.rs` `store_asset_get` (497) |
-| `engine.setEngineFile` | `Typst::set_file(engine_id: u32, path: String, data: Vec<u8>) -> Result<(), String>` (async) | `tauri/engine.rs` `engine_set_file` (116) |
-| `engine.removeEngineFile` | `Typst::remove_file(engine_id: u32, path: String) -> Result<bool, String>` (async) | `tauri/engine.rs` `engine_remove_file` (138) |
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
@@ -120,11 +121,12 @@ counterpart on NSH.
 | `engine_typst_to_blocks`, `engine_blocks_to_typst` | ✔ `engine.toBlocks` / `toTypst`; spans: ✔ `engine.serialize` |
 | `engine_set_main`, `engine_resolve_resource`, `engine_resolve_resource_error`, `engine_add_package_archive` | inside (`preview.rs`, `settle.rs`); library packages via `library.addLibraryPackage` |
 | `engine_set_context`, `engine_set_today` | inside `Typst.compile` ✔ |
-| `engine_set_file`, `engine_remove_file` | stubs `engine.setEngineFile` / `removeEngineFile` (pages and files load their own: `Pages.open`, `Files.load`) |
+| `engine_set_file`, `engine_remove_file` | ✔ `engine.setEngineFile` / `removeEngineFile` (pages and files load their own: `Pages.open`, `Files.load`) |
 | `engine_add_font`, `engine_alias_family` | inside, via `library.addLibraryFont` |
 | `engine_close` | ✔ `engine.closeEngine` |
-| `engine_jump_from_click`, `engine_jump_from_cursor`, `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts`, `engine_render_snippet` | stubs, same names in `engine` |
-| `engine_package_functions`, `engine_template_starter`, `engine_template_file`, `engine_plugin_manifest`, `engine_used_packages`, `engine_pdf`, `engine_html`, `engine_highlight` | stubs in `engine` (`exportPdf`, `exportHtml`) |
+| `engine_jump_from_click`, `engine_jump_from_cursor`, `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts`, `engine_render_snippet` | ✔ same names in `engine` (crops and snippets drawn to PNG with resvg) |
+| `engine_package_functions`, `engine_template_starter`, `engine_template_file`, `engine_plugin_manifest`, `engine_used_packages`, `engine_pdf`, `engine_highlight` | ✔ in `engine` (`exportPdf`); built-in plugins: ✔ `engine.builtinPlugins` |
+| `engine_html` | stub `engine.exportHtml` |
 | `engine_package_paths`, `engine_package_file` | inside (`bundle.rs` packs the used packages) |
 | `store_doc_load`, `store_doc_append`, `store_doc_compact` | inside (`store.rs`, `ydoc.rs`; pages via `workspace.openPage`/`editPage` ✔) |
 | `store_doc_remove` | inside ✔ `workspace.deletePage` |
@@ -141,7 +143,7 @@ counterpart on NSH.
 | `file_reveal` | stub `files.revealInFolder` |
 | `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile` / `reloadFile`; keep = `saveFile(…, force: true)` |
 | `link_rename`, `link_remove` | stubs `files.renameFile` / `closeFile` |
-| `link_get`, `link_find`, `link_opened` | **to add (P1, lane R)**: decided 2026-12-09, an opened file is a workspace page linked to its path, as on main (`tauri/files.rs` links, `web/composables/useDesktop.ts`). `files.ts` gains `linkOf(pageId)`, `pageOfPath(path)`, `openedPages()`; the path-keyed calls stay as the layer under it |
+| `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |
 | `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | stubs in `project` |
 | `update_check`, `update_download`, `update_install` | ✔ `app.checkUpdate` / `downloadUpdate` / `installUpdate` (`nsh/updater`) |
