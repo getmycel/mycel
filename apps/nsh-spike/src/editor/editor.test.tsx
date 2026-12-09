@@ -143,3 +143,31 @@ test("typed styling calls become marks, other inline calls Typst atoms", async (
   await app.waitUntil(() => source(app).includes("say #text(purple)[hi] and #emoji.face ok"))
   expect(app.texts().some((t) => t === "#emoji.face")).toBe(true)
 })
+
+test("Enter edits a selected atom, Ctrl+Enter finishes, Escape cancels, Backspace in it empty removes it", async () => {
+  const app = await atEnd()
+  // `$$ ` makes display math, selected: Enter opens its source.
+  await app.type("id:editor", "\n$$ ")
+  await app.waitUntil(() => /\$\s*\$/.test(source(app)))
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "x^2")
+  await app.waitUntil(() => source(app).includes("$ x^2 $"))
+  await app.keyboard.press("mod+enter")
+  await app.waitUntil(() => app.count("label:Math source") === 0)
+  await app.type("id:editor", "after")
+  await app.waitUntil(() => source(app).includes("$ x^2 $\n\nafter"))
+  // A press on it opens it too; Escape puts back what it opened with.
+  await app.press("label:Edit $ x^2 $")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "+1")
+  await app.waitUntil(() => source(app).includes("$ +1x^2 $"))
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => source(app).includes("$ x^2 $") && app.count("label:Math source") === 0)
+  // Emptied, Backspace removes the block.
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Math source")
+  await app.clear("label:Math source")
+  await app.keyboard.press("backspace")
+  await app.waitUntil(() => !source(app).includes("$") && source(app).includes("after"))
+})

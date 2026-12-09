@@ -26,6 +26,7 @@ import { applyLink, formatState, removeLink, setColor, toggleFormat, type Format
 import LinkBubble from "./LinkBubble.vue"
 import { createSlashMenu, editorTick } from "./menus"
 import { createTypstPaste } from "./paste"
+import { createAtomKeys } from "./sourceOpen"
 import { mycelExtensions } from "./schema"
 import { markStyles } from "./styleMarks"
 import { watchTypedCode } from "./typedCode"
@@ -43,6 +44,8 @@ const emit = defineEmits<{
 const slash = createSlashMenu()
 /** Typst source pasted as blocks, Mod-Shift-V as plain text. */
 const paste = createTypstPaste()
+/** Enter on a selected math, Typst or call atom opens its source. */
+const atomKeys = createAtomKeys()
 /** Mod-K opens the link editor for the selection or the link at the caret. */
 const linkKey = new RichEditorPlugin("mycelLinkKey").captureKeys(["Mod-k"], () => startLinkEdit())
 linkKey.capturing = true
@@ -51,7 +54,7 @@ const editor = createRichEditor({
   extensions: [
     ...mycelExtensions(),
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
-    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin] }),
+    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin] }),
   ],
   content: props.content,
   format: "json",
@@ -59,6 +62,7 @@ const editor = createRichEditor({
 })
 slash.attach(editor)
 paste.attach(editor)
+atomKeys.attach(editor)
 
 // What the pane's preview and rail ask of this editor.
 const box = measuredBox()

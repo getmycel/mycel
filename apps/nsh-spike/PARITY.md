@@ -166,8 +166,8 @@ Typing and shortcuts (`ShortcutsDialog.vue` is the list):
 - [x] Paste Typst source becomes blocks; Ctrl+Shift+V pastes plain text — `editor/typst-paste.ts` — smoke: "Pasted Typst source turns into blocks" — spike: `editor/paste.ts`, tested (`editor.test.tsx`, `paste.test.ts`); blocks go in at once (Rust imports synchronously)
 - [x] Typed call (`#image("a.png")`, `#line()`, `#align(center)[hi]`) becomes a block when the caret leaves; one undo restores the text — `editor/typst-code.ts` — smoke: "a typed call closes the menu and becomes a block" — spike: `editor/typedCode.ts`, tested (`editor.test.tsx`, `typedCode.test.ts`); a call in a list item's first paragraph or a table cell stays text, as main's `canReplace` refuses it
 - [x] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple — spike: `editor/styleMarks.ts`, `typing.ts`, tested (`editor.test.tsx`, `typing.test.ts`)
-- [ ] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works"
-- [ ] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block"
+- [x] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works" — spike: `editor/SourceAtom.vue`, `editor/sourceOpen.ts`, tested (`editor.test.tsx`)
+- [x] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block" — spike: `editor/SourceAtom.vue`, `editor/sourceOpen.ts`, tested (`editor.test.tsx`)
 - [x] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
 - [ ] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)"
 
