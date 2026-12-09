@@ -2,13 +2,20 @@
 // types, with the same attributes, as `packages/editor` gives Tiptap and
 // `crates/doc-model` reads and writes, so a document goes from Typst to the
 // editor and back without losing anything.
-import { StarterKit, defineExtension, type RichExtension } from "nsh/base"
+import {
+  RichTableCell,
+  RichTableHeader,
+  StarterKit,
+  TableKit,
+  defineExtension,
+  type RichExtension,
+} from "nsh/base"
 import SourceAtom from "./SourceAtom"
 
 /** The block types every block attribute goes on. */
 const BLOCK_TYPES = [
   "paragraph", "heading", "bulletList", "orderedList", "listItem", "taskList", "taskItem",
-  "blockquote", "codeBlock", "horizontalRule", "image", "mathBlock", "rawTypst", "functionBlock", "functionCall",
+  "blockquote", "codeBlock", "horizontalRule", "image", "mathBlock", "rawTypst", "functionBlock", "functionCall", "table",
 ]
 
 /** `id`, `tight` and `label` on every block, and the document's template. */
@@ -27,8 +34,45 @@ const MycelAttributes = defineExtension({
     { types: ["doc"], attributes: { template: { default: null }, defaultTemplateArgs: { default: null } } },
     // Typst code, as `50%`: not Tiptap's number of pixels.
     { types: ["image"], attributes: { width: { default: null } } },
+    // A table's `columns:` (a count, or track sizes as Typst code) and its
+    // other named arguments (`stroke`, `inset`, ..) as `[{ name, value }]`,
+    // as `crates/doc-model/src/import/table.rs` reads them.
+    { types: ["table"], attributes: { columns: { default: null }, args: { default: null } } },
   ],
 })
+
+/**
+ * Tiptap's tables, as the web app's `MycelTable`: Typst sizes the columns
+ * (`columns:`), so a dragged width has no place in the source.
+ */
+const MycelTables = TableKit.configure({
+  table: { resizable: false, allowTableNodeSelection: false },
+  tableCell: false,
+  tableHeader: false,
+})
+
+/**
+ * A cell holding paragraphs only, what a Typst cell `[..]` holds here (the
+ * web app's `MycelTableCell`). NSH's cells hold `block+`; `extend` replaces
+ * the whole node spec, so this is all of it: the table role the table
+ * commands find cells by, and the spans and width they read.
+ */
+function mycelCell(base: typeof RichTableCell | typeof RichTableHeader, role: "cell" | "header_cell", tag: string): RichExtension {
+  return base.extend({
+    node: {
+      content: "paragraph+",
+      isolating: true,
+      tableRole: role,
+      attrs: {
+        colspan: { default: 1 },
+        rowspan: { default: 1 },
+        colwidth: { default: null },
+        align: { default: null },
+      },
+      parseDOM: [{ tag }],
+    },
+  })
+}
 
 /** A mark Typst writes as a call around text (`#smallcaps[..]`). */
 function callMark(name: string, attrs: Record<string, unknown> = {}): RichExtension {
@@ -84,6 +128,7 @@ const FunctionCall = defineExtension({
   addNodeView: () => SourceAtom,
 })
 
+
 /** The editor's extensions. */
 export function mycelExtensions(): RichExtension[] {
   return [
@@ -112,6 +157,9 @@ export function mycelExtensions(): RichExtension[] {
     FunctionBlock,
     FunctionCall,
     MycelImage,
+    MycelTables,
+    mycelCell(RichTableCell, "cell", "td"),
+    mycelCell(RichTableHeader, "header_cell", "th"),
     MycelAttributes,
   ]
 }
