@@ -8,7 +8,7 @@
 // bubble over selected text, the link bubble at a link, the context menu
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
-import { View, type ContextMenuEvent, type GestureResponderEvent } from "nsh"
+import { View, type ContextMenuEvent, type GestureResponderEvent, type ViewRef } from "nsh"
 import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession } from "nsh/base"
 import { openUrl } from "nsh"
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
@@ -62,6 +62,40 @@ let unregister: (() => void) | undefined
 onMounted(() => {
   if (props.pane) unregister = registerEditorBridge(props.pane, bridge)
 })
+
+// ---- Where the editor is scrolled -----------------------------------------------
+// The view tells the bridge how far it is scrolled (`bridge.scroll()`) and takes its scrolls
+// (`bridge.scrollTo`): see the header of `./bridge.ts`.
+
+const root = ref<ViewRef>()
+const marker = ref<ViewRef>()
+const markerTop = ref(0)
+
+/** Reads the scroll: the first block's place in the content less its place on the page, from the viewport's top. */
+async function measureScroll() {
+  const frame = await root.value?.measure()
+  try {
+    const inContent = editor.nodeRect(0) as { y: number } | null
+    const onPage = editor.pageNodeRect(0) as { y: number } | null
+    if (frame && inContent && onPage) box.setOffset(Math.max(0, Math.round(frame.pagePosition.y + inContent.y - onPage.y)))
+  } catch {
+    // An empty or changing document: the offset stays as it was.
+  }
+}
+
+let measureTimers: ReturnType<typeof setTimeout>[] = []
+/** Measures soon, and again once a smooth scroll has had time to run. The editor reports no scroll, so a wheel, a caret move or a resize is the cue. */
+function measureSoon() {
+  measureTimers.forEach(clearTimeout)
+  measureTimers = [0, 120, 320].map((ms) => setTimeout(() => void measureScroll().catch(() => undefined), ms))
+}
+editor.on("transaction", measureSoon)
+box.onScrollTo((offset, animated) => {
+  markerTop.value = Math.max(0, offset)
+  marker.value?.reveal({ vertical: "start", animated })
+  measureSoon()
+})
+onUnmounted(() => measureTimers.forEach(clearTimeout))
 // Edit > Undo and Redo act on the editor that last had the keyboard.
 let commandStops: (() => void)[] = []
 function claimCommands() {
@@ -240,13 +274,13 @@ const classes = {
 </script>
 
 <template>
-  <View class="flex-1" @contextMenu="openContextMenu" @layout="(e) => box.setViewport(e.bounds.size.height)">
+  <View ref="root" class="flex-1" @contextMenu="openContextMenu" @wheel="measureSoon" @layout="(e) => { box.setViewport(e.bounds.size.height); measureSoon() }">
     <RichEditor
       :editor="editor"
       :classes="classes"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
-      @contentSizeChange="(e) => box.setContent(e.contentSize.height)"
+      @contentSizeChange="(e) => { box.setContent(e.contentSize.height); measureSoon() }"
       testID="editor"
       class="flex-1"
     >
@@ -272,6 +306,7 @@ const classes = {
         <FormatBubble v-else-if="bubble === 'format'" :format="format" @toggle="toggle" @color="color" @link="startLinkEdit" />
       </template>
       <template #contentLayer>
+        <View ref="marker" class="absolute left-0 size-px" :style="{ top: markerTop }" />
         <View
           v-if="handle"
           class="absolute"
