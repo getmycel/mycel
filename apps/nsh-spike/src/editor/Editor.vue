@@ -24,12 +24,17 @@ import { topBlockAt } from "./blocks"
 import FormatBubble from "./FormatBubble.vue"
 import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
 import LinkBubble from "./LinkBubble.vue"
+import { createEditorExtras } from "./extras"
 import { createSlashMenu, editorTick } from "./menus"
 import { mycelExtensions } from "./schema"
 import { watchTypedRules } from "./typing"
 
 /** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
-const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey }>(), { editable: true, pane: undefined })
+const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey; pageId?: string | null }>(), {
+  editable: true,
+  pane: undefined,
+  pageId: null,
+})
 const emit = defineEmits<{
   change: [blocks: string]
   ready: [blocks: string]
@@ -37,7 +42,9 @@ const emit = defineEmits<{
   session: [editor: RichEditorSession]
 }>()
 
-const slash = createSlashMenu()
+// The templates', plugins', references' and page links' share of the editor (`extras.ts`).
+const extras = createEditorExtras({ pageId: () => props.pageId ?? null })
+const slash = createSlashMenu(extras.slash)
 /** Mod-K opens the link editor for the selection or the link at the caret. */
 const linkKey = new RichEditorPlugin("mycelLinkKey").captureKeys(["Mod-k"], () => startLinkEdit())
 linkKey.capturing = true
@@ -53,6 +60,7 @@ const editor = createRichEditor({
   editable: props.editable,
 })
 slash.attach(editor)
+extras.attach(editor)
 
 // What the pane's preview and rail ask of this editor.
 const box = measuredBox()

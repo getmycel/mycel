@@ -3,7 +3,17 @@
 // over the session (`isActive`, the selection) read it fresh.
 import { setNodeAttribute, type RichEditorSession } from "nsh/base"
 import { shallowRef, type Ref } from "nsh-vue"
-import { moveActive, slashCommand, slashMenu, slashPlugin, slashText, type SlashState } from "./slash"
+import {
+  menuOf,
+  moveActive,
+  slashCommand,
+  slashMenu,
+  slashPlugin,
+  slashText,
+  type SlashItem,
+  type SlashState,
+  type SlashTrigger,
+} from "./slash"
 
 /** A number that changes with every transaction, selection change, focus and blur of `editor`. */
 export function editorTick(editor: RichEditorSession): Ref<number> {
@@ -25,12 +35,22 @@ export interface SlashMenu {
   dismiss(): void
 }
 
+/** What else the block menu offers: more items, and more triggers for the same list. */
+export interface SlashOptions {
+  /** Items after the built-in blocks, read each time the menu opens or its query changes. */
+  extra?: () => readonly SlashItem[]
+  /** Other texts that open the menu (`@`, `[[`), tried when the paragraph holds no `/` or `#` query. */
+  triggers?: readonly SlashTrigger[]
+}
+
 /** A block menu, for one editor. */
-export function createSlashMenu(): SlashMenu {
+export function createSlashMenu(options: SlashOptions = {}): SlashMenu {
   const state = shallowRef<SlashState | undefined>(undefined)
   let editor: RichEditorSession | undefined
   /** The text Escape closed the menu at: it stays closed while the query grows from it. */
   let dismissed: string | undefined
+  /** The text the open menu's query is in, for `dismiss`. */
+  let queryText: string | undefined
 
   const plugin = slashPlugin((key) => {
     const open = state.value
@@ -42,9 +62,25 @@ export function createSlashMenu(): SlashMenu {
 
   function refresh() {
     if (!editor) return
-    const found = slashText(editor)
+    let found = slashText(editor)
+    let items: readonly SlashItem[] | undefined
+    if (!found) {
+      for (const trigger of options.triggers ?? []) {
+        const there = trigger.find(editor)
+        if (!there) continue
+        found = there
+        items = trigger.items(there)
+        break
+      }
+    }
+    queryText = found?.text
     if (!found || (dismissed !== undefined && !found.text.startsWith(dismissed))) dismissed = undefined
-    state.value = found && dismissed === undefined ? slashMenu(found, editor.getJSON(), state.value) : undefined
+    state.value =
+      found && dismissed === undefined
+        ? items
+          ? menuOf(found, items, state.value)
+          : slashMenu(found, editor.getJSON(), state.value, options.extra?.())
+        : undefined
     plugin.capturing = state.value !== undefined
   }
 
@@ -60,7 +96,8 @@ export function createSlashMenu(): SlashMenu {
       const open = state.value
       const item = open?.items[index]
       if (!editor || !open || !item) return
-      editor.run(slashCommand(item, open.from, open.to))
+      if (item.run) item.run(editor, { from: open.from, to: open.to })
+      else editor.run(slashCommand(item, open.from, open.to))
       if (item.id === "table") {
         // `columns: 3`, as the table imports from Typst (main sets it too).
         const table = editor.findParentNode("table") as { pos: number } | null
@@ -70,8 +107,7 @@ export function createSlashMenu(): SlashMenu {
       refresh()
     },
     dismiss() {
-      const found = editor && slashText(editor)
-      dismissed = found?.text
+      dismissed = queryText
       state.value = undefined
       plugin.capturing = false
     },
