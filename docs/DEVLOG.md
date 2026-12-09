@@ -1358,3 +1358,14 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   The engines lose what they were given; the next open and compile give it back.
 - **Checked:** `cargo clippy --all-targets -D warnings` clean; `nsh-vue check`; `nsh-vue test` 471 passed, 3 skipped
   (Rust and TSX). Nothing in this pass was tried by hand in the running app.
+
+## 2026-12-09 — NSH port: all lanes merged, paused (port/nsh)
+
+- Merged the window-wiring lane (`port/nsh-library`: New from template, pane titles, rails' `pageId`, `.zip` export)
+  and lane B4 (`port/nsh-editor`: "Mycel's own look", problem messages under ordinary blocks, doc attrs written
+  apart from the blocks like main's DocAttrsSync).
+- B4 found that nothing ever wrote a page's `attrs` map, so template changes made in the editor were never saved.
+  The TS side is done; the Rust half is the stub `workspace.writePageAttrs` (`NATIVE_TODO.md`).
+- Alt+F10 is left: on Linux nsh's pressable buttons can't take keyboard focus, so Toolbar's arrows don't work.
+- nsh decorations can't draw after a block; problem messages are drawn in the content layer with space reserved.
+- `nsh-vue check` clean; `nsh-vue test` 579: 576 passed, 3 skipped. PARITY: 134 done, 78 partial, 62 open.

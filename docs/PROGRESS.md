@@ -6,7 +6,37 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### NSH port, lane R: native Rust (2026-12-09, branch `port/nsh-native`, committed, not pushed)
+### NSH port: desktop app on Native Shell + nsh-vue (2026-12-09, branch `port/nsh`, committed, not pushed)
+
+Paused at the end of 2026-12-09. Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/nsh-spike`. The checklist is
+`apps/nsh-spike/PARITY.md` (its Decisions block records the choices: desktop only, Android stays on Tauri; its own
+database seeded once from Tauri's `mycel.sqlite`; function blocks with a body wait for nsh content node views; own
+updater channel and key; one menu model, the command registry).
+
+- **State:** every lane is merged into `port/nsh` (A sidebar and store, B/B2/B3/B4 editor, C preview and panes,
+  D source, E dialogs and library, R native Rust, P packaging and CI, window wiring). `NATIVE_TODO.md` has one open
+  row, `workspace.writePageAttrs` (B4's stub: until Rust has `Pages::set_attrs`, a template or option changed in
+  the editor is not saved; spec and test in `NATIVE_TODO.md`). PARITY.md: 134 done, 78 partial, 62 open.
+- **Alt+F10 to the format toolbar is not done:** Linux buttons can't take the keyboard focus, so it needs a toolbar
+  mode bound with `keymap.bind` while the editor keeps focus. First attempt saved as
+  `~/dev/git/mycel/nsh-lanes/alt-f10-wip.patch`.
+- **`trail check`** flags a conflict at `.github/workflows/ci.yml:130` (the NSH CI job); look before pushing.
+- **Checked:** `nsh-vue check` clean, `nsh-vue test` 579 (576 passed, 3 skipped). Very little has been tried by
+  hand in the running app.
+- **Rules for the lanes:** every cargo/nsh/nsh-vue command goes through `scripts/build-lock.sh` (one build at a
+  time). Lane worktrees are in `~/dev/git/mycel/nsh-lanes/`; merge, never rebase.
+- **Next (final sweep):** "Files…" on a page with no files must open the file picker directly, as main does (I
+  briefed it wrong; it opens the rail now); the header rename of a linked file (`FileTitle` in `src/files/`, PARITY
+  line 56); folder import, file drops and `.zip` import; the missing-files notice UI; the "current project" mark;
+  the remaining [~] lines.
+- **Then Phase 2:** port `apps/web/e2e/smoke.ts` to `nsh test` in a real Linux window; light and dark screenshots
+  with the design checklist; a by-hand pass (folder projects, Import, Save As, linked files across a restart,
+  Universe templates, the update download); rename `apps/nsh-spike` to `apps/desktop-nsh`.
+- **Waiting on the user:** the repo secret `NSH_UPDATE_KEY` (key at `~/.nsh/mycel-nsh.secret`); the first
+  `nsh-v0.1.0` tag (NSH releases must stay prereleases, or Tauri's `releases/latest` feed breaks); builds on Windows
+  and macOS; macOS signing.
+
+### NSH port, lane R: native Rust (2026-12-09, branch `port/nsh-native`, merged into `port/nsh`)
 
 - **Done:** every facade stub in `apps/nsh-spike/src/native/` calls Rust (`ext/mycel-native`). This pass added
   folder projects (`ext/project.rs`), import through `mycel-convert`, copy into workspace, Save As moving a page out
