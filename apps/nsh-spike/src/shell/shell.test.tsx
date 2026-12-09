@@ -237,3 +237,27 @@ test("a wide window shows both panes and no switch", async () => {
   expect(app.shows("id:pane:a")).toBe(true)
   expect(app.shows("id:pane:b")).toBe(true)
 })
+
+test("the Page actions menu lists the registered page commands in groups and runs the chosen one", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  await app.press("id:page-actions")
+  await app.waitFor("Template options…")
+  await app.waitFor("Files…")
+  await app.waitFor("Export…")
+  await app.waitFor("Delete page…")
+  // File-only commands that can't act (Close file) and ones nobody registered (Show in folder) aren't offered.
+  expect(app.shows("Close file")).toBe(false)
+  expect(app.shows("Show in folder")).toBe(false)
+  await app.press("Files…")
+  await app.waitFor("ran files")
+})
+
+test("the header has Open to the side only while a lane registers it", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("editor-a made 1")
+  // The shell registers it itself (it shows the second pane until the pages lane takes over).
+  await app.press("id:open-to-side")
+  await app.waitFor("b split focused")
+  await app.waitUntil(() => app.accessibility("id:open-to-side")?.disabled === true)
+})

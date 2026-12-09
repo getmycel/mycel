@@ -365,3 +365,37 @@ export function startCommands(): void {
     cleanup(() => Menu.setApplicationMenu(null))
   }
 }
+
+/**
+ * The header's "Page actions" menu: main's page menu and open-file menu in one, made of the
+ * commands that are registered (a page registers Delete, an opened file Save, Show in folder,
+ * Copy into workspace and Close file), in groups with a line between them. Empty when no
+ * document has registered any. Reactive.
+ */
+/** Commands of an opened file only: listed while they can act, so a workspace page's menu has none of them. */
+const FILE_ONLY: ReadonlySet<CommandId> = new Set(["save", "show-in-folder", "copy-into-workspace", "close-file"])
+
+export function pageMenuEntries(): MenuEntry[] {
+  const groups: CommandId[][] = [
+    ["template-options", "files"],
+    ["save", "export", "export-to-folder"],
+    ["show-in-folder", "copy-into-workspace", "close-file"],
+    ["delete"],
+  ]
+  const out: MenuEntry[] = []
+  for (const group of groups) {
+    const rows = group
+      .filter((id) => registered.value.has(id) && (!FILE_ONLY.has(id) || isEnabled(id)))
+      .map((id): MenuEntry => ({
+        id,
+        label: COMMANDS[id].label,
+        shortcut: (COMMANDS[id] as CommandSpec).keys,
+        disabled: !isEnabled(id),
+        danger: id === "delete",
+      }))
+    if (!rows.length) continue
+    if (out.length) out.push({ separator: true })
+    out.push(...rows)
+  }
+  return out
+}
