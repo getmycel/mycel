@@ -178,13 +178,20 @@ function readFiles(key: "a" | "b", id: string | null, into: typeof filesA) {
     if (fileReads[key] === read) into.value = files
   })
 }
-watch([() => page.value?.id ?? null, () => pages.generation.value], ([id]) => readFiles("a", id, filesA), { immediate: true })
-// A mirroring second pane lists the first's files.
-watch(
-  [() => (ownSide.value ? pagesB.page.value?.id : null) ?? null, () => pagesB.generation.value, () => page.value?.id ?? null, () => pageIn("b")],
-  ([own, , shownA, want]) => readFiles("b", own ?? (want !== null && want === shownA ? shownA : null), filesB),
-  { immediate: true },
-)
+/** The page whose files pane `key`'s rail lists: its own, or (the second pane) the first's while it mirrors it. */
+const filesPageOf = (key: "a" | "b"): string | null => {
+  if (key === "a") return page.value?.id ?? null
+  if (ownSide.value) return pagesB.page.value?.id ?? null
+  const want = pageIn("b")
+  return want !== null && want === page.value?.id ? want : null
+}
+watch([() => filesPageOf("a"), () => pages.generation.value], ([id]) => readFiles("a", id, filesA), { immediate: true })
+watch([() => filesPageOf("b"), () => pagesB.generation.value], ([id]) => readFiles("b", id, filesB), { immediate: true })
+/** A rail added or deleted files: both panes list them again (the second may mirror the first's page). */
+const reloadFiles = () => {
+  readFiles("a", filesPageOf("a"), filesA)
+  readFiles("b", filesPageOf("b"), filesB)
+}
 useWorkspaceCommands(store, () => page.value?.id ?? null)
 // Save writes an open file's page to its file; without one, the document.
 onUnmounted(
@@ -297,7 +304,7 @@ const sourceB = sourceModeOf("b")
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editorStripEnd="{ pane }"><SourceSwitch v-if="showsPage(pane.key)" :pane="pane" /></template>
-      <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" /></template>
+      <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" :pageId="filesPageOf(pane.key)" @changed="reloadFiles" /></template>
       <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
       <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
       <template #editor="{ pane }">

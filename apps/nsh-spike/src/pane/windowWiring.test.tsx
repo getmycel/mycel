@@ -28,3 +28,27 @@ test("a narrow window's pane switch names the pages the two panes show", async (
   expect(named("Notes")).toBeGreaterThan(1)
   expect(named("Draft")).toBeGreaterThan(1)
 })
+
+const withFiles = () => [{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text.", files: { "refs.bib": "@book{a, title={A}}" } }]
+
+test("the rail adds files to the page it shows and lists them, and deleting one lists the rest", async () => {
+  const workspace = fakeWorkspace(withFiles())
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.waitFor("id:file:refs.bib")
+
+  app.onPick(() => [{ name: "extra.bib", data: new Uint8Array([1, 2]) }])
+  await app.press("id:add-files")
+  await app.waitFor("Added extra.bib")
+  // Written to the open page, then listed again by the window (the rail's `changed`).
+  expect(workspace.calls).toEqual(["write p1 extra.bib"])
+  await app.waitFor("id:file:extra.bib")
+
+  await app.press("id:delete:refs.bib")
+  await app.press("Delete")
+  await app.waitFor("Deleted refs.bib")
+  expect(workspace.calls).toEqual(["write p1 extra.bib", "remove p1 refs.bib"])
+  await app.waitUntil(() => !app.shows("id:file:refs.bib"))
+  expect(app.shows("id:file:extra.bib")).toBe(true)
+})
