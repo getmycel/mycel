@@ -6,6 +6,7 @@
 import { RichEditor, createRichEditor } from "nsh/base"
 import { watch } from "vue"
 import { mycelExtensions } from "./schema"
+import { watchTypedRules } from "./typing"
 
 const props = withDefaults(defineProps<{ content: string; editable?: boolean }>(), { editable: true })
 const emit = defineEmits<{ change: [blocks: string]; ready: [blocks: string] }>()
@@ -17,8 +18,16 @@ const editor = createRichEditor({
   editable: props.editable,
 })
 
+/**
+ * What the empty paragraph with the caret suggests (main's `empty-line.ts`):
+ * only that one, at the top level, so never in a table cell. By type, as
+ * `placeholder` alone shows in an empty document only.
+ */
+const EMPTY_LINE_HINT = "Type / for blocks, # for Typst functions"
+
 const blocks = () => JSON.stringify(editor.getJSON())
 editor.on("revision", () => emit("change", blocks()))
+watchTypedRules(editor)
 // After setup, once whoever made this listens.
 queueMicrotask(() => emit("ready", blocks()))
 watch(
@@ -57,5 +66,11 @@ const classes = {
 </script>
 
 <template>
-  <RichEditor :editor="editor" :classes="classes" testID="editor" class="flex-1" />
+  <RichEditor
+    :editor="editor"
+    :classes="classes"
+    :placeholders="{ paragraph: EMPTY_LINE_HINT }"
+    testID="editor"
+    class="flex-1"
+  />
 </template>

@@ -3,13 +3,19 @@
 // `crates/doc-model` reads and writes, so a document goes from Typst to the
 // editor and back without losing anything.
 import {
+  Bold,
+  HorizontalRule,
+  Italic,
   RichTableCell,
   RichTableHeader,
   StarterKit,
+  Strike,
   TableKit,
   defineExtension,
+  toggleMark,
   type RichExtension,
 } from "nsh/base"
+import { BOLD_RULES, ITALIC_RULES, typstInputRules } from "./typing"
 import SourceAtom from "./SourceAtom"
 
 /** The block types every block attribute goes on. */
@@ -128,6 +134,23 @@ const FunctionCall = defineExtension({
   addNodeView: () => SourceAtom,
 })
 
+/** Typst's typing shortcuts that run natively (`typing.ts` has the rest). */
+const TypstTyping = defineExtension({
+  name: "mycelTyping",
+  addInputRules: () => typstInputRules(),
+})
+
+/** `*bold*` as in Typst, `Mod-b` as before. */
+const TypstBold = Bold.extend({ addInputRules: () => [...BOLD_RULES] })
+
+/** `_emphasis_` as in Typst: a single `*` is bold. */
+const TypstItalic = Italic.extend({ addInputRules: () => [...ITALIC_RULES] })
+
+/** Strikethrough on `Mod-Shift-x`: `Mod-Shift-s` is Save As (main's `MycelStrike`). */
+const MycelStrike = Strike.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-x": toggleMark("strike") }) })
+
+/** The divider, whose `---` is `typing.ts`'s: NSH's rule would split a table around it. */
+const MycelHorizontalRule = HorizontalRule.extend({ addInputRules: () => [] })
 
 /** The editor's extensions. */
 export function mycelExtensions(): RichExtension[] {
@@ -141,10 +164,20 @@ export function mycelExtensions(): RichExtension[] {
       textAlign: false,
       typography: false,
       trailingNode: false,
+      // Typst's typing shortcuts below.
+      bold: false,
+      italic: false,
+      strike: false,
+      horizontalRule: false,
       // Inline only: Mycel's images are blocks.
       image: false,
       link: { openOnClick: false, autolink: false },
     }),
+    TypstBold,
+    TypstItalic,
+    MycelStrike,
+    MycelHorizontalRule,
+    TypstTyping,
     callMark("color", { color: { default: null } }),
     callMark("highlight", { fill: { default: null } }),
     callMark("smallcaps"),
