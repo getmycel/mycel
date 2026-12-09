@@ -12,8 +12,8 @@ publish = false
 
 [dependencies]
 nsh-core = "0.8.1"
-mycel-world = { path = "../../../../crates/typst-world", features = ["system-fonts"] }
-mycel-doc-model = { path = "../../../../crates/doc-model" }
+mycel-world = { path = "../../../../core/crates/typst-world", features = ["system-fonts"] }
+mycel-doc-model = { path = "../../../../core/crates/doc-model" }
 serde_json = "1"
 log = "0.4"
 base64 = "0.22"
@@ -27,4 +27,5 @@ yrs = "0.28"
 sha2 = "0.10"
 rusqlite = { version = "0.43", features = ["bundled"] }
 notify-debouncer-mini = "0.8"
+include_dir = "0.7"
 tokio = { version = "1", features = ["sync"] }

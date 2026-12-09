@@ -1,5 +1,9 @@
 {
   "extends": "./.nsh/tsconfig.json",
-  "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["ext/mycel-native/parity"]
+  "include": ["**/*.ts", "**/*.tsx", "**/*.vue", ".nsh-vue/volar.d.ts"],
+  "exclude": ["ext/mycel-native/parity"],
+  "vueCompilerOptions": {
+    "lib": "nsh-vue/volar",
+    "skipTemplateCodegen": true
+  }
 }

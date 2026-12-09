@@ -94,6 +94,13 @@ async fn resolve(
         Request::Package { spec } => {
             // A package that can't be had leaves the document asking for it:
             // say why.
+            if let Some(files) = crate::plugins::files(&spec) {
+                let added = with(engine, move |e| add_plugin(e, &spec, files)).await?;
+                if let Err(error) = added {
+                    failures.push(error);
+                }
+                return Ok(());
+            }
             let added = match package(&spec).await {
                 Ok(archive) => {
                     with(engine, move |e| {
@@ -224,12 +231,28 @@ fn host_of(url: &str) -> Option<String> {
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
 }
 
-/// The hosts the built-in plugins' manifests allow.
+/// Give the engine built-in plugin `spec` from its files.
+fn add_plugin(e: &mut Engine, spec: &str, files: Vec<(String, Vec<u8>)>) -> Result<(), String> {
+    for (path, data) in files {
+        e.world
+            .add_package_file(spec, &path, data)
+            .map_err(|error| format!("package {spec}: {error}"))?;
+    }
+    Ok(())
+}
+
+/// The hosts the built-in plugins' manifests allow (every version's, as the
+/// web app's catalog lists them).
 async fn allowed_hosts(engine: &Shared) -> Result<HashSet<String>, String> {
     with(engine, |e| {
-        mycel_world::builtin_plugins()
+        crate::plugins::specs()
             .iter()
-            .filter_map(|spec| e.plugin_manifest(spec).ok())
+            .filter_map(|spec| {
+                if !e.world.has_package(spec) {
+                    add_plugin(e, spec, crate::plugins::files(spec)?).ok()?;
+                }
+                e.plugin_manifest(spec).ok()
+            })
             .flat_map(|m| m.permissions.http)
             .map(|h| h.to_ascii_lowercase())
             .collect()

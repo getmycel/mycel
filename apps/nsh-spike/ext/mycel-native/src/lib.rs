@@ -13,6 +13,7 @@ mod bundle;
 mod editor_doc;
 mod files;
 mod pages;
+mod plugins;
 #[cfg(test)]
 mod parity;
 mod preview;
