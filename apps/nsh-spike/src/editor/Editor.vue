@@ -29,6 +29,7 @@ import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
 import { loadEditorLook } from "./editorLook"
 import { useHeadingNumbers } from "./headingNumbers"
+import { problemLine, useBlockProblems } from "./blockProblems"
 import { COLUMN_GUTTER, clampEditorZoom, columnGutter, editorZoom, sizedText, zoomKeysPlugin } from "./zoom"
 import { COLUMN_SETTLE_MS, columnPoints } from "./oneColumn"
 import { wheelFactor } from "../preview/zoom"
@@ -239,6 +240,12 @@ const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, 
   // The heading's typography without its margin: the number sits on its first line.
   ["font-bold text-foreground", headingSize(level)].join(" "),
 )
+
+/** The last compile's problems on ordinary blocks: a rule beside each and its messages under it (`blockProblems.ts`). */
+const blockProblems = useBlockProblems(editor, shared.context, tick, laidOut)
+/** A problem message's classes at the zoom. */
+const problemClass = (severity: "error" | "warning"): string =>
+  `${sizedText(12, 16, zoom.value)} ${severity === "error" ? "text-destructive" : "text-muted-foreground"}`
 
 // ---- Links ----------------------------------------------------------------
 
@@ -504,6 +511,18 @@ const classes = computed(() => ({
           @layout="(e) => headingNumbers.measured(shown.from, e.bounds.size.width)"
         >
           <Text testID="heading-number" :class="shown.className" :style="shown.style">{{ shown.number }}</Text>
+        </View>
+        <!-- Each ordinary block's problems, under it in the room its decoration leaves (`blockProblems.ts`). -->
+        <View
+          v-for="shown in blockProblems.shown.value"
+          :key="shown.from"
+          class="absolute gap-0.5 pb-2 pl-2 pt-0.5"
+          role="group"
+          accessibilityLabel="Problems in this block"
+          :style="{ left: shown.left, top: shown.top, width: shown.width }"
+          @layout="(e) => blockProblems.measured(shown.from, e.bounds.size.height)"
+        >
+          <Text v-for="problem in shown.list" :key="problemLine(problem)" testID="block-problem" :class="problemClass(problem.severity)">{{ problemLine(problem) }}</Text>
         </View>
         <!-- The front matter and the linked-from list scroll with the document: in the layer over it, in the room its padding leaves. -->
         <View class="absolute top-0" :style="besideColumn" @layout="(e) => (headerHeight = e.bounds.size.height)">

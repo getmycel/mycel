@@ -1,8 +1,9 @@
 // Keeps an editor's looks (`looks.ts`) on its pane's last compile: after each
 // compile that made a document, the crops and problems are worked out again
-// and put in the editor's context, where the atoms' node views read them,
-// and the problems of the other blocks go on them as decorations. A compile
-// that failed, or of text the editor no longer holds, leaves the last ones.
+// and put in the editor's context, where the atoms' node views and the
+// problem messages (`blockProblems.ts`) read them. A compile that failed
+// brings its problems (its errors reach the editor) and leaves the last
+// crops; a compile of text the editor no longer holds leaves everything.
 // A new column width (`EditorContext.column`) lays the last compile's
 // rendered blocks out again at it (`oneColumn.ts`).
 //
@@ -11,10 +12,7 @@ import type { RichEditorSession } from "nsh/base"
 import { watch } from "nsh-vue"
 import type { PageSize } from "../native/engine"
 import type { EditorContext } from "./editorContext"
-import { computeLooks, cropPixels, engineLooksPort, layoutCache, problemDecorations, type CompileIssue, type LooksPort } from "./looks"
-
-/** The decorations' plugin (`schema.ts: DECORATION_KEYS`). */
-export const DIAGNOSTICS_KEY = "mycelDiagnostics"
+import { computeLooks, computeProblems, cropPixels, engineLooksPort, layoutCache, type CompileIssue, type LooksPort } from "./looks"
 
 /** What a pane's last compile was. */
 export interface CompiledState {
@@ -47,14 +45,19 @@ export function followLooks(
   port: (engine: number, width: number) => LooksPort = engineLooksPort,
 ): () => void {
   let runs = 0
-  // Set only when they change: a new set draws the blocks again (and moved the view's scroll).
-  let shownKey = "[]"
   const cache = layoutCache()
   return watch(
     () => [compiled(), context.column.value] as const,
     async ([state, column]) => {
-      if (!state?.ok || !state.pageSizes?.length) return
+      if (!state) return
       const run = ++runs
+      if (!state.ok || !state.pageSizes?.length) {
+        // No pages to cut from (or none of this text): only where its problems are.
+        const problems = await computeProblems(port(state.engine, 0), editor.getJSON(), state.source, state.issues)
+        if (run !== runs || !problems) return
+        context.looks.value = { ...context.looks.value, problems }
+        return
+      }
       const looks = await computeLooks(
         port(state.engine, cropPageWidth(state.pageSizes)),
         editor.getJSON(),
@@ -66,11 +69,6 @@ export function followLooks(
       )
       if (run !== runs || !looks) return
       context.looks.value = looks
-      const decorations = problemDecorations(looks)
-      const key = JSON.stringify(decorations)
-      if (key === shownKey) return
-      shownKey = key
-      editor.setDecorations(DIAGNOSTICS_KEY, decorations)
     },
     { immediate: true },
   )

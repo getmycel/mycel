@@ -1,6 +1,6 @@
 import type { RichNodeJSON } from "nsh/base"
 import { expect, test } from "nsh/test"
-import { computeLooks, layoutCache, problemDecorations, rawDisplay, type LooksPort } from "./looks"
+import { computeLooks, computeProblems, layoutCache, problemBlocks, problemDecorations, rawDisplay, type LooksPort } from "./looks"
 
 // "Hi", then a math block and a raw Typst comment: positions 0, 4 and 5.
 const doc: RichNodeJSON = {
@@ -54,12 +54,15 @@ test("a problem lands on the block its offset is in, hints dropped, and decorate
     { message: "elsewhere", error: true, file: "/other.typ", start: 0, end: 1 },
   ]
   const looks = (await computeLooks(port(), doc, SOURCE, issues, [PAGE], []))!
-  expect(looks.problems.get(0)).toEqual({ to: 4, list: [{ severity: "error", message: "unknown variable: y" }] })
-  expect(looks.problems.get(4)).toEqual({ to: 5, list: [{ severity: "warning", message: "unused" }] })
+  expect(looks.problems.get(0)).toEqual({ to: 4, path: [0], list: [{ severity: "error", message: "unknown variable: y" }] })
+  expect(looks.problems.get(4)).toEqual({ to: 5, path: [1], list: [{ severity: "warning", message: "unused" }] })
   expect(looks.problems.size).toBe(2)
-  const decorations = problemDecorations(looks)
-  expect(decorations).toHaveLength(1)
-  expect(decorations[0]).toMatchObject({ from: 0, to: 4, kind: "node" })
+  const blocks = problemBlocks(looks)
+  expect(blocks.map((b) => [b.from, b.to, b.error])).toEqual([[0, 4, true]])
+  const [ruled] = problemDecorations(blocks)
+  expect(ruled).toMatchObject({ from: 0, to: 4, kind: "node", attrs: { class: "border-l-2 pl-2 border-destructive" } })
+  // Measured messages get room below the block.
+  expect(problemDecorations(blocks, new Map([[0, 18]]))[0]?.attrs?.class).toBe("border-l-2 pl-2 border-destructive mb-[18px]")
 })
 
 test("a raw block that draws nothing reads as its comment or the packages it uses", () => {
@@ -172,4 +175,13 @@ test("without the preview's main file, or when the layout still finds a column, 
   expect(noMain?.blocks.get(4)?.crops).toEqual([PREVIEW_CROP])
   const still = await computeLooks(headedPort(layouts, [], { inColumn: true, stillInColumn: true }), doc, HEADED, [], [PAGE], [PREVIEW_CROP.image], { column: 0, cache: layoutCache() })
   expect(still?.blocks.get(4)?.crops).toEqual([{ ...PREVIEW_CROP }])
+})
+
+test("a failed compile's problems land on their blocks without its pages", async () => {
+  let regions = 0
+  const issues = [{ message: "unknown variable: nope", error: true, file: "/doc.typ", start: 0, end: 1 }]
+  const problems = await computeProblems(port([], { editorRegions: async () => (regions++, null) }), doc, SOURCE, issues)
+  expect(problems?.get(0)?.list).toEqual([{ severity: "error", message: "unknown variable: nope" }])
+  expect(regions).toBe(0)
+  expect(await computeProblems(port(), doc, "Hi\n", issues)).toBeNull()
 })

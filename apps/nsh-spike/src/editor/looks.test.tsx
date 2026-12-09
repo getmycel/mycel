@@ -30,3 +30,23 @@ test("with Mycel's own look, headings keep their numbers in the editor's own fon
   expect(app.texts()).toContain("1.1")
   expect(app.spanStyle("id:heading-number >> text:1.1").fontFamily).not.toBe("DejaVu Sans Mono")
 })
+
+test("a failed compile's error shows under the ordinary block it is in, with room left for it", async () => {
+  const app = await open("./fixture/LooksApp.tsx", DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.waitUntil(() => app.texts().includes("1.1"))
+  await app.press("id:editor >> text:More text.")
+  await app.keyboard.press("mod+end")
+  await app.type("id:editor", "\n")
+  // As main's smoke test: Typst source pasted, its call kept as code in the paragraph.
+  await app.paste("id:editor", { text: "Call #nope(1) here\n\nAfter" })
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("#set heading") && t.includes("Call #nope(1) here")))
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("Error: ") && t.includes("nope")), { timeout: 10_000 })
+  // The message sits under its paragraph, and once measured the next paragraph moves below it.
+  const below = () => {
+    const message = app.layout("id:block-problem")
+    const after = app.layout("id:editor >> text:After")
+    return message !== null && after !== null && message.x > after.x && after.y >= message.y + message.height
+  }
+  await app.waitUntil(below)
+})

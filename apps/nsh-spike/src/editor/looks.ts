@@ -38,6 +38,16 @@ export interface BlockProblem {
   message: string
 }
 
+/** The problems of one block: where it ends and its path in the document they were found for. */
+export interface ProblemsOfBlock {
+  to: number
+  path: readonly number[]
+  list: BlockProblem[]
+}
+
+/** Blocks' problems, by where each block starts. */
+export type BlockProblems = Map<number, ProblemsOfBlock>
+
 /** What the compile made of one rendered block. */
 export interface BlockLook {
   /** The atom's source as the compile saw it: the look belongs to the node only while it still holds it. */
@@ -51,7 +61,7 @@ export interface Looks {
   /** Rendered blocks, by position. */
   blocks: Map<number, BlockLook>
   /** Each block's problems, by its position, with where it ends. */
-  problems: Map<number, { to: number; list: BlockProblem[] }>
+  problems: BlockProblems
   /** How the template set the headings (`headingLook.ts`). */
   headings: HeadingLooks
 }
@@ -274,25 +284,67 @@ export async function computeLooks(
       if (at) blocks.set(at.from, { source: atomSource(node), crops })
     })
   }
-  const problems = new Map<number, { to: number; list: BlockProblem[] }>()
+  return { blocks, problems: problemsIn(doc, serialized.spans, issues), headings: await headingLooksOf(port, doc, serialized.spans) }
+}
+
+/** `issues` on the blocks of `doc` whose spans (in its serialized source) they point into, hints dropped. */
+function problemsIn(doc: RichNodeJSON, spans: readonly BlockSpan[], issues: readonly CompileIssue[]): BlockProblems {
+  const problems: BlockProblems = new Map()
   for (const issue of issues) {
     if (issue.file !== "/doc.typ" || issue.start === null) continue
-    const span = spanAt(serialized.spans, issue.start)
+    const span = spanAt(spans, issue.start)
     const at = span && rangeAt(doc, span.path)
     if (!at) continue
-    const entry = problems.get(at.from) ?? { to: at.to, list: [] }
+    const entry = problems.get(at.from) ?? { to: at.to, path: at.path, list: [] }
     entry.list.push({ severity: issue.error ? "error" : "warning", message: issue.message.split("\nhint: ")[0] ?? issue.message })
     problems.set(at.from, entry)
   }
-  return { blocks, problems, headings: await headingLooksOf(port, doc, serialized.spans) }
+  return problems
 }
 
-/** The problems of blocks other than rendered ones, as node decorations (those show theirs themselves). */
-export function problemDecorations(looks: Looks): RichDecoration[] {
-  return [...looks.problems].flatMap(([from, { to, list }]) => {
-    if (looks.blocks.has(from)) return []
-    const error = list.some((p) => p.severity === "error")
-    return [{ from, to, kind: "node" as const, attrs: { class: `border-l-2 pl-2 ${error ? "border-destructive" : "border-muted-foreground"}` } }]
+/**
+ * The problems of `doc` after a compile of `compiled` that found `issues`,
+ * whether or not it made a document, or `null` when `compiled` isn't `doc`
+ * serialized. Needs nothing of the pages, so a failed compile's errors reach
+ * the editor while the last pages stay on show.
+ */
+export async function computeProblems(
+  port: Pick<LooksPort, "serialize">,
+  doc: RichNodeJSON,
+  compiled: string,
+  issues: readonly CompileIssue[],
+): Promise<BlockProblems | null> {
+  const serialized = await port.serialize(JSON.stringify(doc))
+  if (!serialized || serialized.source !== compiled) return null
+  return problemsIn(doc, serialized.spans, issues)
+}
+
+/** A block with problems, other than a rendered one (those show theirs themselves). */
+export interface ProblemBlock {
+  from: number
+  to: number
+  path: readonly number[]
+  error: boolean
+  list: readonly BlockProblem[]
+}
+
+/** The blocks of `looks` whose problems the editor shows beside them. */
+export function problemBlocks(looks: Looks): ProblemBlock[] {
+  return [...looks.problems].flatMap(([from, { to, path, list }]) =>
+    looks.blocks.has(from) ? [] : [{ from, to, path, list, error: list.some((p) => p.severity === "error") }],
+  )
+}
+
+/**
+ * The node decorations of `blocks`: a rule in the margin (the colour of the
+ * worst problem) and, below the block, `room` points for its messages (by
+ * the block's position; none until they were measured).
+ */
+export function problemDecorations(blocks: readonly ProblemBlock[], room: ReadonlyMap<number, number> = new Map()): RichDecoration[] {
+  return blocks.map(({ from, to, error }) => {
+    const below = room.get(from)
+    const rule = `border-l-2 pl-2 ${error ? "border-destructive" : "border-muted-foreground"}`
+    return { from, to, kind: "node" as const, attrs: { class: below ? `${rule} mb-[${below}px]` : rule } }
   })
 }
 
