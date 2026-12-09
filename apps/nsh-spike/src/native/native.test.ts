@@ -31,6 +31,7 @@ import {
   usedPackages,
   builtinPlugins,
   fontFaces,
+  pageOfPath,
   serialize,
   locateDiagnostics,
   NotNative,
@@ -243,4 +244,8 @@ test("the built-in plugins carry their manifests", async () => {
   const plugins = await builtinPlugins()
   expect(plugins.length).toBeGreaterThan(0)
   expect(plugins.every((p) => p.spec.startsWith("@mycel/"))).toBe(true)
+})
+
+test("a path no file was opened from is refused a page", async () => {
+  expect(await pageOfPath("/never/opened.typ").catch((e: unknown) => String(e))).toContain("wasn't opened")
 })

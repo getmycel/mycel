@@ -101,7 +101,7 @@ impl Store {
         Ok(Self(Mutex::new(conn)))
     }
 
-    fn conn(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> MutexGuard<'_, Connection> {
         // SQLite statements are atomic: the connection is fine after a panic.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

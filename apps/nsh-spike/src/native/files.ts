@@ -3,12 +3,14 @@
 // other formats, and opening files the system hands the app.
 //
 // Files are keyed by their absolute path, which Rust only accepts for files it
-// opened (the UI never names a path of its own). This replaces main's
-// page-linked model (`link_*`, keyed by page id): an open file isn't a page of
-// the workspace here; `copyIntoWorkspace` makes one from it.
+// opened (the UI never names a path of its own). As in main (`link_*`), an
+// opened file can also be a workspace page linked to its path (`linkOpened`,
+// `linkOf`, `pageOfPath`, `openedPages`); `copyIntoWorkspace` makes an
+// unlinked page from it.
 import { Application } from "nsh/desktop"
-import { Files, type Opened, type Recent } from "mycel-native"
+import { Files, Pages, type Opened, type Recent } from "mycel-native"
 import type { EngineId } from "./engine"
+import { toPageMeta, type PageMeta } from "./workspace"
 import { notNative } from "./not-native"
 
 export type { Opened, Recent }
@@ -168,6 +170,52 @@ export function closeFile(path: string): Promise<void> {
 /** Makes a workspace page from opened file `path` (its text and files copied); resolves the page's id. */
 export function copyIntoWorkspace(path: string): Promise<string> {
   return notNative("files.copyIntoWorkspace")
+}
+
+// ---------------------------------------------------------------------------
+// Opened files as workspace pages
+// ---------------------------------------------------------------------------
+// As in main (`link_*`), an opened file can be a workspace page linked to its
+// path: the page holds the document, the link remembers the file and the
+// source last read or written, and the page leaves the tree for "Open files".
+
+/** A page's link to the file it was opened from. */
+export interface FileLink {
+  /** The file's absolute path. */
+  path: string
+  /** The page's Typst source when Mycel last read or wrote the file: the page has unsaved changes while its source differs. */
+  saved: string
+}
+
+/** The page an opened file is linked to. */
+export interface LinkedPage {
+  pageId: string
+  /** The file changed on disk since Mycel last read or wrote it. */
+  changed: boolean
+}
+
+/**
+ * Links page `pageId` to opened file `path`, with `saved` its source as read
+ * or written. A page linked elsewhere leaves its old path; a path linked to
+ * another page moves to this one.
+ */
+export async function linkOpened(pageId: string, path: string, saved: string): Promise<void> {
+  Pages.linkOpened(pageId, path, saved)
+}
+
+/** The file page `pageId` is linked to, or `null`. */
+export async function linkOf(pageId: string): Promise<FileLink | null> {
+  return Pages.linkOf(pageId) ?? null
+}
+
+/** The page opened file `path` is linked to, or `null`. */
+export async function pageOfPath(path: string): Promise<LinkedPage | null> {
+  return Pages.pageOfPath(path) ?? null
+}
+
+/** The pages linked to files: the "Open files" list, outside the page tree. */
+export async function openedPages(): Promise<PageMeta[]> {
+  return Pages.openedPages().map(toPageMeta)
 }
 
 // ---------------------------------------------------------------------------

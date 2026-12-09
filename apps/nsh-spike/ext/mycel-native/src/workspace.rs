@@ -23,6 +23,7 @@ use yrs::{
     Update,
 };
 
+use crate::links;
 use crate::store::{self, Store};
 use crate::ydoc;
 
@@ -564,6 +565,33 @@ mod tree {
         Ok(())
     }
 
+    /// Makes page `id` the working copy of the file at `path` (it leaves the
+    /// tree), or a page of the tree again (`None`): the store's `setFile`.
+    pub(super) fn set_file(index: &Doc, id: &str, path: Option<&str>) -> Result<(), String> {
+        let mut meta = entry(&entries(index), id)?;
+        let path = path.map_or(Value::Null, Value::from);
+        if meta.get("file") != Some(&path) {
+            meta.insert("file".into(), path);
+            write(index, id, meta);
+        }
+        Ok(())
+    }
+
+    /// The pages that are working copies of files, by file name.
+    pub(super) fn opened_files(index: &Doc) -> Vec<PageInfo> {
+        let mut pages: Vec<PageInfo> = entries(index)
+            .values()
+            .map(info)
+            .filter(|page| page.file.is_some())
+            .collect();
+        let name = |page: &PageInfo| {
+            let file = page.file.as_deref().unwrap_or_default();
+            file.rsplit(['/', '\\']).next().unwrap_or(file).to_owned()
+        };
+        pages.sort_by(|a, b| name(a).cmp(&name(b)).then_with(|| a.id.cmp(&b.id)));
+        pages
+    }
+
     /// Stars or unstars page `id`.
     pub(super) fn set_starred(index: &Doc, id: &str, starred: bool) -> Result<(), String> {
         let mut meta = entry(&entries(index), id)?;
@@ -818,6 +846,7 @@ impl Pages {
             for page in &gone {
                 opened.pages.remove(page);
                 opened.store.remove(&page_doc_name(page))?;
+                links::remove_link(&opened.store, page)?;
             }
             Ok(())
         })
@@ -850,6 +879,71 @@ impl Pages {
         });
         Ok(Stop::new(move || drop(held.take())))
     }
+
+    /// Links page `id` to opened file `path`, as it was read, and makes the
+    /// page that file's working copy (it leaves the tree for "Open files");
+    /// `saved` is the page's Typst source right after the file went into
+    /// it. A page or file linked before loses that link.
+    pub fn link_opened(id: String, path: String, saved: String, sys: System) -> Result<(), String> {
+        let disk = crate::files::known(&path)?;
+        let workspace = workspace(&sys)?;
+        let opened = lock(&workspace);
+        let before = opened.index.transact().state_vector();
+        tree::set_file(&opened.index, &id, Some(&path))?;
+        links::set_link(&opened.store, &id, &links::Link { path, disk, saved })?;
+        save_index(&opened.store, &opened.index, &before).map(drop)
+    }
+
+    /// The file page `id` is linked to, when it is.
+    pub fn link_of(id: String, sys: System) -> Result<Option<FileLink>, String> {
+        let workspace = workspace(&sys)?;
+        let opened = lock(&workspace);
+        Ok(links::link(&opened.store, &id)?.map(|link| FileLink {
+            path: link.path,
+            saved: link.saved,
+        }))
+    }
+
+    /// The page linked to opened file `path`, when one is, and whether the
+    /// file changed on disk since that page last read or wrote it.
+    pub fn page_of_path(path: String, sys: System) -> Result<Option<LinkedPage>, String> {
+        let now = crate::files::known(&path)?;
+        let workspace = workspace(&sys)?;
+        let opened = lock(&workspace);
+        let Some(page_id) = links::page_for_path(&opened.store, &path)? else {
+            return Ok(None);
+        };
+        let changed = links::link(&opened.store, &page_id)?
+            .and_then(|link| link.disk)
+            .is_some_and(|disk| Some(disk) != now);
+        Ok(Some(LinkedPage { page_id, changed }))
+    }
+
+    /// The pages that are working copies of files on disk ("Open files"),
+    /// by file name.
+    pub fn opened_pages(sys: System) -> Result<Vec<PageInfo>, String> {
+        let workspace = workspace(&sys)?;
+        let opened = lock(&workspace);
+        Ok(tree::opened_files(&opened.index))
+    }
+}
+
+/// A page's link to a file on disk.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct FileLink {
+    /// The file's absolute path.
+    pub path: String,
+    /// The page's Typst source when Mycel last read or wrote the file: the
+    /// page has unsaved changes while its source differs.
+    pub saved: String,
+}
+
+/// The page linked to a file.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct LinkedPage {
+    pub page_id: String,
+    /// The file changed on disk since Mycel last read or wrote it.
+    pub changed: bool,
 }
 
 /// Runs `change` on the open workspace's index and saves what it changed,
@@ -972,6 +1066,23 @@ mod tests {
         assert!(!tree::move_to(&index, "gone", None, None));
         assert!(tree::move_to(&index, "g", None, None));
         assert_eq!(titles_under(&index, None), ["F", "G"]);
+    }
+
+    #[test]
+    fn a_page_linked_to_a_file_should_leave_the_tree_for_the_open_files() {
+        let index = ydoc::new_doc();
+        tree::create(&index, "a", "A", None, "page", 1).unwrap();
+        tree::create(&index, "b", "B", None, "page", 1).unwrap();
+        tree::create(&index, "c", "C", None, "page", 1).unwrap();
+        tree::set_file(&index, "b", Some("/home/u/zeta.typ")).unwrap();
+        tree::set_file(&index, "c", Some("/home/u/alpha.typ")).unwrap();
+        let open: Vec<String> = tree::opened_files(&index).into_iter().map(|p| p.id).collect();
+        assert_eq!(open, ["c", "b"], "by file name");
+        assert!(tree::move_to(&index, "a", None, None));
+        assert_eq!(titles_under(&index, None).len(), 3, "entries stay in the index");
+        tree::set_file(&index, "b", None).unwrap();
+        assert_eq!(tree::opened_files(&index).len(), 1);
+        assert!(tree::set_file(&index, "gone", None).is_err());
     }
 
     #[test]

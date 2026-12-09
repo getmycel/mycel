@@ -543,7 +543,7 @@ fn unpack_beside(path: &Path, files: &[File]) {
 }
 
 /// What Mycel last read or wrote at opened file `path`.
-fn known(path: &str) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn known(path: &str) -> Result<Option<Vec<u8>>, String> {
     lock(opened())
         .get(path)
         .cloned()

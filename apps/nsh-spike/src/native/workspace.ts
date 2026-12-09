@@ -119,7 +119,8 @@ export function setWorkspaceSettings(settings: WorkspaceSettings): Promise<void>
 // The page index
 // ---------------------------------------------------------------------------
 
-function toMeta(info: PageInfo): PageMeta {
+/** Rust's `PageInfo` as a `PageMeta` (its `kind` checked). */
+export function toPageMeta(info: PageInfo): PageMeta {
   if (info.kind !== "page" && info.kind !== "folder") {
     throw new TypeError(`page ${info.id} has an unknown kind ${JSON.stringify(info.kind)}`)
   }
@@ -139,7 +140,7 @@ function toMeta(info: PageInfo): PageMeta {
 
 /** Every page and folder of the tree (not open-file pages), ordered among their siblings. */
 export async function listPages(): Promise<PageMeta[]> {
-  return Pages.list().map(toMeta)
+  return Pages.list().map(toPageMeta)
 }
 
 /** Makes a page (or folder) titled `title` at the end of `parentId`'s children; resolves its id. */

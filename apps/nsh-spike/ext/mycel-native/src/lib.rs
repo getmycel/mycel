@@ -17,6 +17,7 @@ mod editor_doc;
 mod files;
 mod highlight;
 mod inspect;
+mod links;
 mod pages;
 mod plugins;
 #[cfg(test)]
