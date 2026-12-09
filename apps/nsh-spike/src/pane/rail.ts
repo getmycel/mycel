@@ -128,3 +128,37 @@ export const openedWhileNarrow = (key: string): boolean => openedNarrow.value[ke
 export function setOpenedWhileNarrow(key: string, open: boolean): void {
   if (openedWhileNarrow(key) !== open) openedNarrow.value = { ...openedNarrow.value, [key]: open }
 }
+
+// ---- "Files…" ---------------------------------------------------------------
+
+/** What the Files… command asked of a pane: the page whose Files tab to show, and a count that tells new asks apart. */
+export interface FilesAsk {
+  page: string
+  seq: number
+}
+
+const asked = shallowRef<Readonly<Partial<Record<string, FilesAsk>>>>({})
+const taken: Record<string, number> = {}
+
+/**
+ * Asks pane `key`'s rail to open on Files for page `page`: the tab shows even
+ * when the page has no files (a rail hides a tab with nothing in it, but
+ * Add files… must be reachable), for as long as that page is shown there.
+ */
+export function askForFiles(key: string, page: string): void {
+  asked.value = { ...asked.value, [key]: { page, seq: (asked.value[key]?.seq ?? 0) + 1 } }
+}
+
+/** The ask pane `key` has now (reactive). */
+export const filesAskOf = (key: string): FilesAsk | undefined => asked.value[key]
+
+/**
+ * The ask the rail has not acted on yet, once: a rail made again (the
+ * pane's parts are, when the focus moves) must not open itself again.
+ */
+export function takeFilesAsk(key: string): FilesAsk | null {
+  const ask = asked.value[key]
+  if (!ask || (taken[key] ?? 0) >= ask.seq) return null
+  taken[key] = ask.seq
+  return ask
+}
