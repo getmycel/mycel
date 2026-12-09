@@ -7,6 +7,7 @@ target/
 /src/editor/SourceAtom.tsx
 /src/files/FileNotice.tsx
 /src/files/FileTitle.tsx
+/src/pages/PageRow.tsx
 /src/pages/PageTree.tsx
 /src/shell/AppHeader.tsx
 /src/shell/AppShell.tsx
@@ -20,6 +21,8 @@ target/
 /src/ui/Dialog.tsx
 /src/ui/EmptyState.tsx
 /src/ui/IconButton.tsx
+/src/ui/InlineInput.tsx
+/src/ui/NavRow.tsx
 /src/ui/Icon.tsx
 /src/ui/Segmented.tsx
 /src/ui/Strip.tsx
@@ -40,3 +43,9 @@ target/
 /src/pane/PaneBar.tsx
 /src/ui/ListRow.tsx
 /src/preview/fixture/PreviewFixture.tsx
+/src/workspace/FolderProjects.tsx
+/src/workspace/OpenFiles.tsx
+/src/workspace/SpaceSwitcher.tsx
+/src/workspace/WorkspaceDialog.tsx
+/src/workspace/WorkspaceSidebar.tsx
+/src/workspace/fixture/SidebarFixture.tsx

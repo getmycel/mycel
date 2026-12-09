@@ -3,13 +3,13 @@
 // reads the same in every menu.
 import { keymap } from "nsh"
 import { Menu as DesktopMenu, isAvailable as desktop, type MenuItem as DesktopMenuItem } from "nsh/desktop"
-import { isSeparator, type MenuEntry } from "./types"
+import { isHeading, isSeparator, type MenuEntry } from "./types"
 
 /** A menu row as the templates draw it: one shape, no narrowing needed. */
 export interface MenuRow {
   /** Unique in its menu (separators get one too). */
   key: string
-  kind: "item" | "submenu" | "separator"
+  kind: "item" | "submenu" | "separator" | "heading"
   id: string
   label: string
   /** The shortcut as the platform writes it, or "". */
@@ -26,6 +26,9 @@ export function menuRows(entries: readonly MenuEntry[], prefix = ""): MenuRow[] 
   return entries.map((entry, index): MenuRow => {
     if (isSeparator(entry)) {
       return { key: `${prefix}---${index}`, kind: "separator", id: "", label: "", keys: "", disabled: true, danger: false, checked: null, children: [] }
+    }
+    if (isHeading(entry)) {
+      return { key: `${prefix}#${entry.heading}`, kind: "heading", id: "", label: entry.heading, keys: "", disabled: true, danger: false, checked: null, children: [] }
     }
     const children = entry.submenu && !prefix ? menuRows(entry.submenu, `${entry.id}/`) : []
     return {
@@ -46,6 +49,7 @@ export function menuRows(entries: readonly MenuEntry[], prefix = ""): MenuRow[] 
 export function desktopMenuItems(entries: readonly MenuEntry[], select: (id: string) => void): DesktopMenuItem[] {
   return entries.map((entry): DesktopMenuItem => {
     if (isSeparator(entry)) return { type: "separator" }
+    if (isHeading(entry)) return { label: entry.heading, disabled: true }
     if (entry.submenu) return { label: entry.label, disabled: entry.disabled, submenu: desktopMenuItems(entry.submenu, select) }
     return {
       label: entry.label,

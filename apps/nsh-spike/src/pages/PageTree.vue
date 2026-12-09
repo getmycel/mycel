@@ -1,84 +1,124 @@
 <script setup lang="ts">
-// The workspace's pages and folders as a tree, in the sidebar: a row per
-// item, indented by its depth. A folder (or a page with pages inside)
-// opens and closes; pressing a page opens it.
-import { Text, View } from "nsh"
-import { Button } from "nsh/base"
-import type { PageInfo } from "mycel-native"
-import { computed, ref } from "vue"
-import type { PagesState } from "./pages"
+// The workspace's pages and folders as a tree: a row each (`PageRow`),
+// indented by depth, folders opening and closing. A mouse or pen drag moves a
+// row: a marker shows the spot (a line before or after a row, an outline
+// around the row it would go into), nothing changes until release, Escape
+// cancels, and the sidebar scrolls near its edges (`dragMove`). Touch doesn't
+// drag: it has the row menu's Move commands.
+//
+// Rows are `ROW_HEIGHT` tall, so a pointer position is a row by arithmetic
+// (`spotAt`), measured from the tree's own top as laid out (scrolling counted).
+import { Text, View, PanResponder, keymap, type ViewRef } from "nsh"
+import { computed, onUnmounted, ref } from "vue"
+import { ROW_HEIGHT, spotAt, type Spot } from "../workspace/tree"
+import type { WorkspaceStore } from "../workspace/store"
+import PageRow from "./PageRow.vue"
 
-const props = defineProps<{ pages: PagesState; selected: string | null }>()
-const emit = defineEmits<{ open: [id: string] }>()
+const props = defineProps<{ store: WorkspaceStore; selected: string | null }>()
+const emit = defineEmits<{
+  open: [id: string, side: boolean]
+  /** The pointer's position on screen while dragging (for the sidebar to scroll). */
+  dragMove: [pageY: number]
+  dragEnd: []
+}>()
 
-const { list, error } = props.pages
-/** Items closed by the user; everything starts open. */
-const closed = ref(new Set<string>())
+const rows = computed(() => props.store.rows.value)
+const tree = ref<ViewRef>()
+/** The page being dragged, while a drag is on. */
+const dragging = ref<string | null>(null)
+const spot = ref<Spot | undefined>(undefined)
+/** Where the tree's first row starts on screen (measured again as the pointer moves). */
+let origin = 0
+let lastY = 0
+let stopEscape: (() => void) | undefined
 
-/** Indents by depth (a class each: Tailwind classes are static). */
-const INDENT = ["pl-2", "pl-6", "pl-10", "pl-14", "pl-18", "pl-22", "pl-26"]
+const rowAt = (pageY: number): string | null => rows.value[Math.floor((pageY - origin) / ROW_HEIGHT)]?.page.id ?? null
 
-interface Row {
-  item: PageInfo
-  depth: number
-  hasChildren: boolean
+function update(pageY: number) {
+  const moving = dragging.value
+  if (moving === null) return
+  spot.value = spotAt(props.store.pages.value, rows.value, moving, pageY - origin, ROW_HEIGHT)
 }
 
-const rows = computed(() => {
-  const children = new Map<string | null, PageInfo[]>()
-  const ids = new Set(list.value.map((p) => p.id))
-  for (const item of list.value) {
-    // An item whose container is gone shows at the top.
-    const parent = item.parentId && ids.has(item.parentId) ? item.parentId : null
-    children.set(parent, [...(children.get(parent) ?? []), item])
-  }
-  const out: Row[] = []
-  const walk = (parent: string | null, depth: number) => {
-    for (const item of children.get(parent) ?? []) {
-      const hasChildren = (children.get(item.id)?.length ?? 0) > 0
-      out.push({ item, depth, hasChildren })
-      if (hasChildren && !closed.value.has(item.id)) walk(item.id, depth + 1)
-    }
-  }
-  walk(null, 0)
-  return out
+function track(pageY: number) {
+  lastY = pageY
+  update(pageY)
+  emit("dragMove", pageY)
+  // The tree may have scrolled since: measure again.
+  void tree.value?.measure().then((m) => {
+    if (!m || dragging.value === null) return
+    origin = m.pagePosition.y
+    update(lastY)
+  })
+}
+
+function end(drop: boolean) {
+  const moving = dragging.value
+  const at = spot.value
+  stopEscape?.()
+  stopEscape = undefined
+  dragging.value = null
+  spot.value = undefined
+  emit("dragEnd")
+  if (drop && moving !== null && at) void props.store.drop(moving, at)
+}
+
+const responder = PanResponder.create({
+  onStartShouldSetPanResponder: () => {
+    void tree.value?.measure().then((m) => {
+      if (m) origin = m.pagePosition.y
+    })
+    return false
+  },
+  // A few points of movement turn a press into a drag; touch scrolls instead.
+  onMoveShouldSetPanResponderCapture: (e, g) =>
+    e.pointerType !== "touch" && dragging.value === null && Math.hypot(g.dx, g.dy) > 5 && rowAt(g.y0) !== null,
+  onPanResponderGrant: (_e, g) => {
+    dragging.value = rowAt(g.y0)
+    stopEscape = keymap.bind("escape", () => end(false))
+    track(g.moveY)
+  },
+  onPanResponderMove: (_e, g) => track(g.moveY),
+  onPanResponderRelease: () => end(true),
+  onPanResponderTerminate: () => end(false),
+  onPanResponderTerminationRequest: () => false,
 })
+onUnmounted(() => stopEscape?.())
 
-function toggle(id: string) {
-  const next = new Set(closed.value)
-  if (!next.delete(id)) next.add(id)
-  closed.value = next
-}
-
-function press(row: Row) {
-  if (row.item.kind === "folder") toggle(row.item.id)
-  else emit("open", row.item.id)
-}
+const insideId = computed(() => {
+  const at = spot.value
+  return at && at.where === "inside" ? at.target : null
+})
+/** The marker line's distance from the tree's top; `null` when the spot is no line. */
+const lineTop = computed<number | null>(() => {
+  const at = spot.value
+  if (!at || at.where === "inside") return null
+  if (at.target === null) return 0
+  const index = rows.value.findIndex((r) => r.page.id === at.target)
+  return index < 0 ? null : (index + (at.where === "after" ? 1 : 0)) * ROW_HEIGHT
+})
 </script>
 
 <template>
-  <View class="flex-1">
-    <Text v-if="error" class="px-4 py-2 text-xs text-destructive">{{ error }}</Text>
-    <Text v-else-if="!rows.length" class="px-4 py-2 text-sm text-muted-foreground">No pages yet.</Text>
-    <View class="gap-px px-2">
-      <View
+  <View>
+    <Text v-if="!rows.length" class="px-3 py-1 text-sm text-muted-foreground">No pages yet.</Text>
+    <View ref="tree" testID="page-tree" class="relative" v-bind="responder.panHandlers">
+      <PageRow
         v-for="row in rows"
-        :class="[
-          'min-h-7 flex-row items-center rounded-md py-1 pr-2',
-          INDENT[Math.min(row.depth, INDENT.length - 1)],
-          row.item.id === selected ? 'bg-sidebar-accent' : 'hover:bg-foreground/6',
-        ]"
-      >
-        <Button class="w-5 items-center" :disabled="!row.hasChildren" @press="() => toggle(row.item.id)">
-          <Text class="text-[11px] text-muted-foreground">{{ row.hasChildren ? (closed.has(row.item.id) ? "▸" : "▾") : "" }}</Text>
-        </Button>
-        <Button :testID="`page:${row.item.title}`" class="flex-1 flex-row items-center gap-1.5" @press="() => press(row)">
-          <Text class="text-[13px] text-muted-foreground">{{ row.item.kind === "folder" ? "▤" : "▢" }}</Text>
-          <Text
-            :class="['flex-1 text-[13px]', row.item.id === selected ? 'text-sidebar-accent-foreground font-medium' : 'text-sidebar-foreground']"
-          >{{ row.item.title || "Untitled" }}</Text>
-        </Button>
-      </View>
+        :key="row.page.id"
+        :store="props.store"
+        :row="row"
+        :selected="row.page.id === props.selected"
+        :dropInside="row.page.id === insideId"
+        :dragging="row.page.id === dragging"
+        @open="(id, side) => emit('open', id, side)"
+      />
+      <View
+        v-if="lineTop !== null"
+        testID="drop-line"
+        :class="'absolute left-2 right-2 h-0.5 rounded-full bg-primary'"
+        :style="{ top: (lineTop ?? 0) - 1 }"
+      />
     </View>
   </View>
 </template>

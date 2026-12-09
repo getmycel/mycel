@@ -87,6 +87,8 @@ colours or radii.
 | `Tooltip` | `Tooltip` | for an element's `tooltip` slot |
 | `EmptyState` | `View` | icon, title, description, `actions` slot |
 | `AppMenuBar` | `MenuBar` | the application menu drawn in the header (not on macOS) |
+| `NavRow` | `Button` | a sidebar row: optional disclosure, icon, label, `end` slot; current, drop-inside and dragging states; reports a side-click |
+| `InlineInput` | `Input` | a rename field in place of a label: selects its text, Enter commits, Escape cancels |
 
 `src/ui/gallery/` shows them all; `gallery.test.tsx` presses each.
 
@@ -109,6 +111,42 @@ the change and checks the result; the motion itself was not watched (see the las
 | Switch | thumb slides at `fast`, track colour at `fast` | instant | tested; screenshots |
 | A file notice or the read-only notice appears | instant: neither is something the user just did | — | tested (existing) |
 | Theme changes (Settings, the system's appearance) | instant swap of every token, as the system's own switch | — | tested |
+
+## Dialogs and library: motion inventory
+
+The dialogs, toasts and the library (`src/dialogs/`, `src/library/`). "Tested" means a headless
+test drives the change; the motion itself was not watched.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Any dialog opens or closes (palette, Settings, Library, gallery, Export, About, update, prompts) | `Dialog`'s `fade` | `none` | tested (open, close) |
+| Palette rows, theme and format rows, gallery cards, Select options | wash `instant` on hover and focus | no wash | not checked (no screenshots taken) |
+| A radio row is chosen (Settings themes, Export formats, starters) | colour of border and wash at `instant`; no slide, the rows are a grid | instant | tested (Settings theme, Export format) |
+| The Library tab changes | the underline slides to the tab (`base`, ease-in-out); the panel swaps at once | instant underline | not tested |
+| The preview-dim slider is dragged | none: the thumb follows the pointer; its wash `instant` | no wash | not tested (drag) |
+| A Select opens | grows from its trigger (`slow`, ease-out) as the other menus do | instant | not tested |
+| A toast comes and goes | the stack's own enter and leave at `base` (`transition-all`, ease-out) | none | tested (appears, Escape dismisses); motion not watched |
+| The update notice appears under the header | instant: it is news, not something the user just did | — | not tested |
+| The template gallery fills (search, catalog arrives) | instant swap of the list, a status line says "Loading…" | — | not tested (network) |
+| Theme changes in Settings | instant swap of every token, as the system's own switch | — | tested |
+
+## Sidebar: motion inventory
+
+The workspace sidebar (`src/workspace/`, `src/pages/`). Written before the code; "tested" means a
+headless test drives the change and checks the result, not that the motion was watched.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| A row's hover and current wash (`NavRow`) | background wash, `instant` (`WASH`) | instant | screenshots |
+| The ⋯ button appears on hover or focus of its row | opacity, `instant` | instant | tested (pressed while shown); motion not watched |
+| A folder opens or closes (disclosure chevron) | instant swap of the glyph and the rows beneath: a tree row is not something the user waits for | — | tested |
+| A page or folder is added, moved, deleted | instant: the list is data, the live region says what happened | — | tested |
+| The drag marker (line before or after a row, outline on a folder) | instant: it follows the pointer, so easing would trail it; the dragged row drops to 50% opacity | — | tested (hold, escape, drop); screenshots |
+| Dropping on a row inside a closed folder | the folder opens (instant) | — | tested |
+| The space switcher, row menus, the footer menu | grow from the trigger, `slow` (`POPUP_MOTION`), leave at `base` | instant | tested (open, choose) |
+| Workspace dialog | `fade` (the `Dialog` control) | `none` | tested |
+| Rename in place | instant swap of the label for the field, focused with its text selected | — | tested |
+| The status line (the live region) changes text | instant | — | tested |
 
 ## Lanes: where features plug in
 

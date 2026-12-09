@@ -82,6 +82,8 @@ export const MENU_ITEM = `h-7 flex-row items-center gap-2 rounded-(--radius-sm) 
 export const MENU_LABEL = "flex-1 text-sm text-popover-foreground group-data-destructive:text-destructive"
 export const MENU_SHORTCUT = "text-xs text-muted-foreground"
 export const MENU_SEPARATOR = "mx-1 my-1 h-px bg-border"
+/** A group's heading in a menu. */
+export const MENU_HEADING = "px-2 pb-0.5 pt-1.5 text-xs font-medium text-muted-foreground"
 
 /** The tooltip bubble. */
 export const TOOLTIP = "flex-row items-center gap-2 rounded-(--radius-sm) bg-foreground px-2 py-1 shadow-md"
