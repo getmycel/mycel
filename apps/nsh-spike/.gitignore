@@ -30,3 +30,6 @@ target/
 /src/shell/fixture/ShellFixture.tsx
 /src/ui/gallery/Gallery.tsx
 /src/editor/fixture/EditorFixture.tsx
+/src/editor/FormatBubble.tsx
+/src/editor/LinkBubble.tsx
+/src/ui/OptionList.tsx
