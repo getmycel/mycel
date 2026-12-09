@@ -130,6 +130,15 @@ fn each_engine(f: impl Fn(&mut Engine)) {
 
 /// Runs `f` with engine `engine_id` locked, on a blocking thread: a compile
 /// may hold the lock, and the UI's thread must not wait for it.
+/// [`Typst::preview_main`] on `engine`: its main file's text, or an error
+/// while it has none (no compile yet).
+fn last_main(engine: &Engine) -> Result<String, String> {
+    match engine.world.main_text() {
+        "" => Err("the page hasn't been compiled yet".to_owned()),
+        text => Ok(text.to_owned()),
+    }
+}
+
 async fn with_engine<T: Send + 'static>(
     engine_id: u32,
     f: impl FnOnce(&mut Engine) -> T + Send + 'static,
@@ -702,6 +711,18 @@ impl Typst {
         .await
     }
 
+    /// The main file engine `engine_id`'s last compile ran: the preview's,
+    /// around the page `/doc.typ` (web `engine-host.ts` `previewMain`).
+    /// The editor swaps its `#include` to lay the page out again in one
+    /// column ([`Typst::layout_regions`]).
+    ///
+    /// # Errors
+    ///
+    /// Before the engine's first compile, when it has no main file.
+    pub async fn preview_main(engine_id: u32) -> Result<String, String> {
+        with_engine(engine_id, |e| last_main(e)).await?
+    }
+
     /// The packages engine `engine_id`'s last successful compile used
     /// (`@preview/x:1.0.0`), `@mycel/sdk` left out.
     pub async fn used_packages(engine_id: u32) -> Result<Vec<String>, String> {
@@ -881,6 +902,18 @@ mod font_tests {
         assert_eq!(faces(&engine), before, "the old library's font is gone");
         assert!(Arc::ptr_eq(&engine, &self::engine(ID)), "the same engine, for whoever holds it");
         Typst::close(ID);
+    }
+
+    #[test]
+    fn preview_main_should_fail_before_a_compile_and_then_give_the_main_it_ran() {
+        let mut engine = Engine::new();
+        assert!(last_main(&engine).is_err(), "no compile yet");
+        // What `compile` sets: the preview's main around `/doc.typ`.
+        let main = preview::main(&mycel_doc_model::from_typst("= Hi"));
+        engine.world.set_main(&main);
+        let given = last_main(&engine).unwrap();
+        assert_eq!(given, main);
+        assert!(given.contains("#include \"/doc.typ\""));
     }
 
     #[test]

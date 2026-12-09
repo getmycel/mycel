@@ -24,6 +24,7 @@ import {
   closeEngine,
   compile,
   compileDetails,
+  previewMain,
   exportPdf,
   highlight,
   jumpFromClick,
@@ -302,4 +303,13 @@ test("a family no engine has gives no font files", async () => {
 
 test("only a .typ or .mycel path the system hands over opens", async () => {
   expect(await openPath("/etc/passwd").catch((e: unknown) => String(e))).toContain("isn't a .typ or .mycel file")
+})
+
+test("previewMain gives the main file the last compile ran, around the page", async () => {
+  await closeEngine(93)
+  expect(await previewMain(93).catch((e: unknown) => String(e))).toContain("hasn't been compiled yet")
+  const out = await compile(93, "= Laid out", 300)
+  expect(out.ok).toBe(true)
+  expect(await previewMain(93)).toContain('#include "/doc.typ"')
+  await closeEngine(93)
 })

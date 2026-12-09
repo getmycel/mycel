@@ -11,8 +11,11 @@ changed, what's next, and gotchas found.
 - **Done:** every facade stub in `apps/nsh-spike/src/native/` calls Rust (`ext/mycel-native`). This pass added
   folder projects (`ext/project.rs`), import through `mycel-convert`, copy into workspace, Save As moving a page out
   to a file, export to folder, Rename in the Open files menu, and engines dropping the old workspace's library fonts
-  on a switch. Details in `src/native/NATIVE_TODO.md` (signature changes, what is done) and the DEVLOG entry.
-- **Checked:** clippy clean, `nsh-vue check`, `nsh-vue test` (471 passed). Nothing was tried by hand in the running app.
+  on a switch, and lane B3's `engine.previewMain` (after merging `port/nsh`). A file beside a page is known (saved
+  over without asking) only once the page took it from disk or wrote it. Details in `src/native/NATIVE_TODO.md`
+  (signature changes, what is done) and the DEVLOG entry.
+- **Checked:** clippy clean, `nsh-vue check`, `nsh-vue test` (550 passed after the merge). Nothing was tried by hand
+  in the running app.
 - **Next:** try folder projects, import and Save As by hand; folder import and file drops (lane A's `planImport` /
   `dropEntries` over `workspace.importPage`); the missing-files notice (`project.missingProjectFiles` is native);
   the header's rename; `.zip` import.
