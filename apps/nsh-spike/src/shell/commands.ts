@@ -33,6 +33,11 @@ export const COMMANDS = {
   open: { label: "Open…", keys: "mod+o" },
   "open-recent": { label: "Open recent", menuLabel: "Open Recent" },
   import: { label: "Import…" },
+  // `menu.rs`'s File and Edit items the UI runs itself (no accelerator for undo and redo: the editor takes those keys).
+  "close-window": { label: "Close window", menuLabel: "Close Window", keys: "mod+w" },
+  quit: { label: "Quit", menuLabel: "Quit", keys: "mod+q" },
+  undo: { label: "Undo", menuLabel: "Undo" },
+  redo: { label: "Redo", menuLabel: "Redo" },
   "view-edit": { label: "Editor only", menuLabel: "Editor Only" },
   "view-split": { label: "Editor and preview", menuLabel: "Editor and Preview" },
   "view-preview": { label: "Preview only", menuLabel: "Preview Only" },
@@ -228,18 +233,22 @@ export const paletteCommands = computed(() =>
 
 const separator = { type: "separator" } as const
 
-/** The menu's item for `id`: left out while nobody registered it. */
-function menuItem(id: CommandId): DesktopMenuItem | null {
+/**
+ * The menu's item for `id`. Every command of `menu.rs` has its place from the
+ * start: one nobody registered yet shows dimmed, and gets its shortcut once a
+ * feature registers it (so a key shared by two commands, Ctrl+M, has one owner).
+ */
+function menuItem(id: CommandId): DesktopMenuItem {
   const spec: CommandSpec = COMMANDS[id]
   const label = spec.menuLabel ?? spec.label
   const submenu = submenus.value.get(id)
   if (submenu) {
     return { label, submenu: desktopMenuItems(submenu.items(), submenu.select) }
   }
-  if (!registered.value.has(id)) return null
+  const known = registered.value.has(id)
   return {
     label,
-    shortcut: spec.keys,
+    shortcut: known ? spec.keys : undefined,
     disabled: !isEnabled(id),
     checked: isChecked(id),
     onSelect: () => void run(id),
@@ -258,7 +267,7 @@ function grouped(groups: readonly (readonly (DesktopMenuItem | null)[])[]): Desk
   return out
 }
 
-const ids = (...list: CommandId[]) => list.map(menuItem)
+const ids = (...list: CommandId[]): DesktopMenuItem[] => list.map(menuItem)
 
 /**
  * The application menu, laid out as the Tauri app's (`menu.rs`): File, Edit,
@@ -269,12 +278,14 @@ export function applicationMenu(): DesktopMenuItem[] {
   const mac = platform.os === "macos"
   const top = (label: string, items: DesktopMenuItem[]): DesktopMenuItem | null =>
     items.length ? { label, submenu: items } : null
+  // File, Edit, View, Page and Help hold `menu.rs`'s items in its order and groups; macOS's
+  // app menu comes first and takes Settings (`menu.rs` has none, and keeps it in Edit).
   const menus: (DesktopMenuItem | null)[] = [
     mac
       ? top(
           "Mycel",
           grouped([
-            [{ role: "about", label: "About Mycel" }],
+            ids("about"),
             ids("settings"),
             [{ role: "hide" }, { role: "hideOthers" }, { role: "showAll" }],
             [{ role: "quit" }],
@@ -288,15 +299,15 @@ export function applicationMenu(): DesktopMenuItem[] {
         ids("open", "open-recent", "import"),
         ids("library"),
         ids("save", "save-as", "export"),
-        ids("close-file"),
-        mac ? [{ role: "close" }] : [{ role: "close", label: "Close Window" }, { role: "quit", label: "Quit" }],
+        // The system's own on macOS (⌘W, ⌘Q); elsewhere the UI's, through the unsaved-changes guard.
+        mac ? [{ role: "close" }] : ids("close-window", "quit"),
       ]),
     ),
     top(
       "Edit",
       grouped([
-        [{ role: "undo" }, { role: "redo" }],
-        [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+        ids("undo", "redo"),
+        mac ? [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] : [],
         mac ? [] : ids("settings"),
       ]),
     ),
@@ -304,14 +315,14 @@ export function applicationMenu(): DesktopMenuItem[] {
       "View",
       grouped([
         ids("view-edit", "view-split", "view-preview"),
-        ids("toggle-sidebar", "toggle-source", "show-caret"),
+        ids("toggle-sidebar", "show-caret"),
         ids("toggle-split"),
-        ids("command-palette"),
+        // Only reachable while the bar shows, so it can always say "Hide"; macOS's bar is the system's.
         mac ? [] : ids("hide-menu-bar"),
       ]),
     ),
     top("Page", grouped([ids("template-options", "files", "open-to-side", "star"), ids("delete")])),
-    top("Help", grouped([ids("shortcuts"), ids("check-updates"), mac ? [] : ids("about")])),
+    top("Help", grouped([ids("shortcuts"), ids("check-updates"), ids("about")])),
   ]
   return menus.filter((menu): menu is DesktopMenuItem => menu !== null)
 }

@@ -1,0 +1,88 @@
+// What the sidebar asks of the workspace and of the files and folders on this
+// device, as one object of the facade's own functions (`src/native/`), so the
+// UI and its tests can swap it: the headless tests give it an in-memory
+// workspace (`memory.ts`), and the app uses the facade, whose stubs reject
+// with `NotNative` until Rust has them (the store turns those into a quiet
+// message).
+//
+// Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
+import * as files from "../native/files"
+import * as project from "../native/project"
+import * as workspace from "../native/workspace"
+import { isNotNative } from "../native/not-native"
+
+/** The calls the workspace's sidebar, switcher and dialogs make. */
+export interface WorkspaceBackend {
+  // Workspaces
+  listWorkspaces: typeof workspace.listWorkspaces
+  currentWorkspace: typeof workspace.currentWorkspace
+  createWorkspace: typeof workspace.createWorkspace
+  renameWorkspace: typeof workspace.renameWorkspace
+  switchWorkspace: typeof workspace.switchWorkspace
+  deleteWorkspace: typeof workspace.deleteWorkspace
+  workspaceSettings: typeof workspace.workspaceSettings
+  setWorkspaceSettings: typeof workspace.setWorkspaceSettings
+  // The page index
+  listPages: typeof workspace.listPages
+  createPage: typeof workspace.createPage
+  renamePage: typeof workspace.renamePage
+  followContent: typeof workspace.followContent
+  movePage: typeof workspace.movePage
+  setStarred: typeof workspace.setStarred
+  deletePage: typeof workspace.deletePage
+  /** Never throws: without change notifications the store reads the index after its own writes. */
+  onPagesChanged(listener: () => void): () => void
+  // Files on disk
+  linkPage: typeof files.linkPage
+  closeFile: typeof files.closeFile
+  revealInFolder: typeof files.revealInFolder
+  copyIntoWorkspace: typeof files.copyIntoWorkspace
+  openRecent: typeof files.openRecent
+  checkFile: typeof files.checkFile
+  // Local folders
+  localFolders: typeof project.localFolders
+  addLocalFolder: typeof project.addLocalFolder
+  removeLocalFolder: typeof project.removeLocalFolder
+  pickFolder: typeof project.pickFolder
+  scanFolder: typeof project.scanFolder
+  openFolderProject: typeof project.openFolderProject
+}
+
+/** The facade, with its listener stub that throws made quiet. */
+export const nativeBackend: WorkspaceBackend = {
+  listWorkspaces: workspace.listWorkspaces,
+  currentWorkspace: workspace.currentWorkspace,
+  createWorkspace: workspace.createWorkspace,
+  renameWorkspace: workspace.renameWorkspace,
+  switchWorkspace: workspace.switchWorkspace,
+  deleteWorkspace: workspace.deleteWorkspace,
+  workspaceSettings: workspace.workspaceSettings,
+  setWorkspaceSettings: workspace.setWorkspaceSettings,
+  listPages: workspace.listPages,
+  createPage: workspace.createPage,
+  renamePage: workspace.renamePage,
+  followContent: workspace.followContent,
+  movePage: workspace.movePage,
+  setStarred: workspace.setStarred,
+  deletePage: workspace.deletePage,
+  onPagesChanged(listener) {
+    try {
+      return workspace.onPagesChanged(listener)
+    } catch (error) {
+      if (!isNotNative(error)) console.warn("couldn't watch the page index:", error)
+      return () => {}
+    }
+  },
+  linkPage: files.linkPage,
+  closeFile: files.closeFile,
+  revealInFolder: files.revealInFolder,
+  copyIntoWorkspace: files.copyIntoWorkspace,
+  openRecent: files.openRecent,
+  checkFile: files.checkFile,
+  localFolders: project.localFolders,
+  addLocalFolder: project.addLocalFolder,
+  removeLocalFolder: project.removeLocalFolder,
+  pickFolder: project.pickFolder,
+  scanFolder: project.scanFolder,
+  openFolderProject: project.openFolderProject,
+}

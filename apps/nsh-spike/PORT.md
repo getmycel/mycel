@@ -15,7 +15,7 @@ Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue de
 ## Done
 
 - [x] Engine in Rust: `Typst.compile(engine, source, width)` on a blocking thread, an engine per id, system fonts; pages as
-  PNG `data:` URIs for `<Image>` (`Preview.vue`, compiled 150 ms after the last change; errors listed under it).
+  PNG `data:` URIs for `<Image>` (`src/preview/PreviewPane.vue`, compiled 150 ms after the last change; errors listed under it).
 - [x] Pages drawn in Rust (`pages.rs`, `typst-render`) exactly as many pixels wide as they show (`onLayout` width ×
       `pixelRatio()`), so `Image` never scales them: sharper than the SVG pages were, and SVG images in a page draw.
       Each page is drawn once per page key and width; typing redraws the changed page only (`set_reuse_pages` skips

@@ -3,6 +3,7 @@
 import { expect, test } from "nsh/test"
 import { Typst } from "mycel-native"
 import { editorDiagnostics, sourceDiagnostics, DOC_FILE } from "./diagnostics"
+import { highlight } from "../native/engine"
 import { highlightDecorations, tagClass } from "./highlight"
 import { lineStarts, PositionMap, utf16Offset } from "./text"
 
@@ -93,4 +94,17 @@ test("a compile's errors in the page point into the page's own file", async () =
   const list = sourceDiagnostics(out.problems, source)
   expect(list.length).toBeGreaterThan(0)
   expect(source.slice(list[0]!.from, list[0]!.to)).toBe("nosuchthing")
+})
+
+test("the engine's own highlighting colours a page's source", async () => {
+  const text = "= Title\n#let x = \"s\" // note\n$x^2$"
+  const decorations = highlightDecorations(text, await highlight(text))
+  const at = (needle: string) => {
+    const map = new PositionMap(text)
+    const from = text.indexOf(needle)
+    return map.range(from, from + needle.length)
+  }
+  expect(decorations).toContainEqual({ range: at("#let"), class: "text-syntax-key" })
+  expect(decorations).toContainEqual({ range: at("\"s\""), class: "text-syntax-str" })
+  expect(decorations.some((d) => (d.class ?? "").startsWith("text-syntax-comment"))).toBe(true)
 })

@@ -8,6 +8,7 @@
 // passes each `Editor`'s session to `sourceModeOf(pane.key).attach`.
 import { Text, View } from "nsh"
 import { computed, onUnmounted, watch } from "vue"
+import { previewIn } from "../preview/registry"
 import type { PaneContext } from "../shell/layout"
 import Button from "../ui/Button.vue"
 import { useSourceCommand } from "./command"
@@ -36,6 +37,19 @@ watch(
   (editable) => {
     if (!editable && mode.open.value) void mode.setOpen(false)
   },
+)
+
+// What the pane's preview last compiled: its errors in the page are underlined
+// in the source (again when source mode opens over a compile that had some).
+watch(
+  () => {
+    const compile = previewIn(props.pane.key)?.session.compile
+    return compile && mode.open.value ? ([compile.compiled.value, compile.issues.value] as const) : null
+  },
+  (latest) => {
+    if (latest) mode.showCompiled(latest[0], latest[1])
+  },
+  { immediate: true },
 )
 
 const open = computed(() => mode.open.value)

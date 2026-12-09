@@ -3,7 +3,7 @@
 // theme tokens the app was built with. `shell.test.tsx` checks the same in
 // the running app.
 import { expect, test } from "nsh/test"
-import { keymap } from "nsh"
+import { keymap, platform } from "nsh"
 import type { MenuItem } from "nsh/desktop"
 import builtTheme from "../../theme.json"
 import {
@@ -89,18 +89,46 @@ test("a later registration replaces the first, and the first's removal leaves it
   expect(isRegistered("star")).toBe(false)
 })
 
-test("the menu shows registered commands only, dimmed when they can't act", () => {
-  expect(labels(menu("File")).includes("Save")).toBe(false)
+test("the menu shows every command of menu.rs from the start, dimmed until a feature registers it", () => {
+  const save = menu("File").find((item) => item.label === "Save")
+  expect(save?.disabled).toBe(true)
+  expect(save?.shortcut).toBe(undefined)
   const removeSave = register("save", () => undefined, () => false)
   const removeOpen = register("open", () => undefined)
   const file = menu("File")
-  expect(labels(file).includes("Save")).toBe(true)
   expect(file.find((item) => item.label === "Save")?.disabled).toBe(true)
   expect(file.find((item) => item.label === "Save")?.shortcut).toBe("mod+s")
   expect(file.find((item) => item.label === "Open…")?.disabled).toBe(false)
   removeSave()
   removeOpen()
-  expect(labels(menu("File")).includes("Save")).toBe(false)
+  expect(menu("File").find((item) => item.label === "Save")?.disabled).toBe(true)
+})
+
+/** A menu's entries as `label` or `-` for a separator, to compare a whole menu's layout at once. */
+function layout(label: string): string[] {
+  const top = applicationMenu().find((item): item is Labelled => "label" in item && item.label === label)
+  return ((top?.submenu ?? []) as MenuItem[]).map((item) => ("type" in item ? "-" : (item.label ?? `(${item.role})`)))
+}
+
+test("the menus are main's: menu.rs's items in its order and groups", () => {
+  if (platform.os === "macos") return
+  expect(applicationMenu().map((item) => ("label" in item ? item.label : ""))).toEqual(["File", "Edit", "View", "Page", "Help"])
+  expect(layout("File")).toEqual([
+    "New Page", "New Folder", "New from Template…", "-",
+    "Open…", "Open Recent", "Import…", "-",
+    "Library…", "-",
+    "Save", "Save As…", "Export…", "-",
+    "Close Window", "Quit",
+  ])
+  expect(layout("Edit")).toEqual(["Undo", "Redo", "-", "Settings…"])
+  expect(layout("View")).toEqual([
+    "Editor Only", "Editor and Preview", "Preview Only", "-",
+    "Toggle Sidebar", "Show Caret in Preview", "-",
+    "Two Pages Side by Side", "-",
+    "Hide Menu Bar",
+  ])
+  expect(layout("Page")).toEqual(["Template Options…", "Files…", "Open to the Side", "Star or Unstar", "-", "Delete Page…"])
+  expect(layout("Help")).toEqual(["Keyboard Shortcuts", "-", "Check for Updates…", "-", "About Mycel"])
 })
 
 test("the view modes are checkable items of the View menu, in menu.rs's order", () => {
@@ -130,7 +158,9 @@ test("a submenu follows what its feature gives and reports the choice", () => {
   items[2]?.onSelect?.()
   expect(chosen).toEqual(["/a.typ", "clear-recent"])
   remove()
-  expect(menu("File").some((item) => item.label === "Open Recent")).toBe(false)
+  const gone = menu("File").find((item) => item.label === "Open Recent")
+  expect(gone?.submenu).toBe(undefined)
+  expect(gone?.disabled).toBe(true)
 })
 
 test("the palette lists what is registered, in its order, with shortcuts", () => {

@@ -251,8 +251,10 @@ export interface HtmlOutput {
 /**
  * A highlighted token of Typst source: `[start, end)` in UTF-16 code units of
  * the string given (so `source.slice(start, end)` is its text), and Typst's
- * highlighter tag (`keyword`, `string`, `math-delimiter`, …; main's `typ-…`
- * class without the prefix).
+ * highlighter tag: main's `typ-…` CSS class without the prefix (`key`, `str`,
+ * `func`, `num`, `math-delim`, `math-op`, `heading`, `strong`, …). Spans are
+ * in order and never overlap; a run inside a tagged node carries the
+ * innermost tag, as main's nested spans show it.
  */
 export interface HighlightSpan {
   start: number
@@ -262,6 +264,67 @@ export interface HighlightSpan {
 
 /** Byte ranges `[start, end)` in a file. */
 export type Ranges = readonly (readonly [number, number])[]
+
+// ---------------------------------------------------------------------------
+// From Rust's shapes to the facade's
+// ---------------------------------------------------------------------------
+
+type NativeRect = { page: number; x: number; y: number; width: number; height: number; whole: boolean; column: boolean }
+type NativeEditorRegions = {
+  rects: NativeRect[][]
+  pages: { page: number; image: string }[]
+  textArea?: { pageWidth: number; left: number; right: number } | null
+}
+type NativeManifest = {
+  spec: string
+  description?: string | null
+  http: string[]
+  commands: {
+    name: string
+    label: string
+    description?: string | null
+    call: string
+    args: { name: string; kind: string; positional: boolean; placeholder?: string | null }[]
+  }[]
+}
+
+/** `ranges` as Rust takes them: each `[start, end]`. */
+function rangeList(ranges: Ranges): number[][] {
+  return ranges.map(([start, end]) => [start, end])
+}
+
+function toRect(rect: NativeRect): PageRect {
+  const { page, x, y, width, height } = rect
+  return { page, x, y, width, height, ...(rect.whole ? { whole: true } : {}), ...(rect.column ? { column: true } : {}) }
+}
+
+function toEditorRegions(found: NativeEditorRegions): EditorRegions {
+  return {
+    rects: found.rects.map((rects) => rects.map(toRect)),
+    pages: found.pages.map(({ page, image }) => ({ page, image })),
+    ...(found.textArea ? { textArea: { ...found.textArea } } : {}),
+  }
+}
+
+function paramKind(kind: string): ParamKind {
+  if (kind === "positional" || kind === "named" || kind === "variadic") return kind
+  throw new TypeError(`unknown parameter kind ${JSON.stringify(kind)}`)
+}
+
+function toManifest(manifest: NativeManifest): PluginManifest {
+  return {
+    spec: manifest.spec,
+    description: manifest.description ?? null,
+    permissions: { http: [...manifest.http] },
+    commands: manifest.commands.map((c) => ({
+      name: c.name,
+      label: c.label,
+      description: c.description ?? null,
+      call: c.call,
+      args: c.args.map((a) => ({ name: a.name, type: a.kind, positional: a.positional, placeholder: a.placeholder ?? null })),
+    })),
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Engines
@@ -277,18 +340,18 @@ export function allocateEngineId(): EngineId {
 }
 
 /** Frees engine `engineId` and what it holds (its pane closed). */
-export function closeEngine(engineId: EngineId): Promise<void> {
-  return notNative("engine.closeEngine")
+export async function closeEngine(engineId: EngineId): Promise<void> {
+  Typst.close(engineId)
 }
 
 /** Gives engine `engineId` a file at `path` (`/assets/photo.png`), replacing one there; later compiles read it. */
 export function setEngineFile(engineId: EngineId, path: string, data: Uint8Array): Promise<void> {
-  return notNative("engine.setEngineFile")
+  return Typst.setFile(engineId, path, data)
 }
 
 /** Takes file `path` from engine `engineId`; resolves whether it was there. */
 export function removeEngineFile(engineId: EngineId, path: string): Promise<boolean> {
-  return notNative("engine.removeEngineFile")
+  return Typst.removeFile(engineId, path)
 }
 
 // ---------------------------------------------------------------------------
@@ -314,8 +377,16 @@ export async function compileBlocks(engineId: EngineId, blocks: BlockJson, width
  * "rendered" message): page sizes, page keys, the files it read and included,
  * what it gave up fetching.
  */
-export function compileDetails(engineId: EngineId): Promise<CompileDetails> {
-  return notNative("engine.compileDetails")
+export async function compileDetails(engineId: EngineId): Promise<CompileDetails> {
+  const details = Typst.details(engineId)
+  return {
+    pageSizes: details.pageSizes.map(({ width, height }) => ({ width, height })),
+    pageKeys: [...details.pageKeys],
+    filesRead: [...details.filesRead],
+    includes: [...details.includes],
+    unresolved: [...details.unresolved],
+    millis: details.millis,
+  }
 }
 
 /** `Compiled.problems` as main's `Diagnostic`s (hints split back out of the message). */
@@ -349,8 +420,17 @@ export async function toTypst(blocks: BlockJson): Promise<string> {
 }
 
 /** The Typst source of `blocks` with each block's span in it, for jumps and located diagnostics. */
-export function serialize(blocks: BlockJson): Promise<Serialized> {
-  return notNative("engine.serialize")
+export async function serialize(blocks: BlockJson): Promise<Serialized> {
+  const serialized = Typst.serialize(blocks)
+  return {
+    source: serialized.source,
+    spans: serialized.spans.map((span) => ({
+      path: [...span.path],
+      id: span.id ?? null,
+      start: span.start,
+      end: span.end,
+    })),
+  }
 }
 
 /** `blocks` parsed; throws a `SyntaxError` for JSON that isn't a document. */
@@ -372,18 +452,33 @@ export function stringifyBlocks(doc: BlockDoc): BlockJson {
 // ---------------------------------------------------------------------------
 
 /** Where a click on page `page` (zero-based) at `x`/`y` points leads, in engine `engineId`'s last compile. */
-export function jumpFromClick(engineId: EngineId, page: number, x: number, y: number): Promise<Jump | null> {
-  return notNative("engine.jumpFromClick")
+export async function jumpFromClick(engineId: EngineId, page: number, x: number, y: number): Promise<Jump | null> {
+  const jump = await Typst.jumpFromClick(engineId, page, x, y)
+  if (jump == null) return null
+  switch (jump.kind) {
+    case "file":
+      if (jump.file != null && jump.offset != null) return { type: "file", file: jump.file, offset: jump.offset }
+      break
+    case "url":
+      if (jump.url != null) return { type: "url", url: jump.url }
+      break
+    case "position":
+      if (jump.page != null && jump.x != null && jump.y != null) {
+        return { type: "position", page: jump.page, x: jump.x, y: jump.y }
+      }
+      break
+  }
+  throw new TypeError(`a jump Rust sent is incomplete: ${JSON.stringify(jump)}`)
 }
 
 /** Where byte `offset` of file `path` (`/doc.typ`) is on the pages; empty when it isn't shown. */
-export function jumpFromCursor(engineId: EngineId, path: string, offset: number): Promise<PagePoint[]> {
-  return notNative("engine.jumpFromCursor")
+export async function jumpFromCursor(engineId: EngineId, path: string, offset: number): Promise<PagePoint[]> {
+  return (await Typst.jumpFromCursor(engineId, path, offset)).map(({ page, x, y }) => ({ page, x, y }))
 }
 
 /** Where each byte range of file `path` is on the pages, padded by `pad` points. */
 export function regions(engineId: EngineId, path: string, ranges: Ranges, pad = 0): Promise<PageRect[][]> {
-  return notNative("engine.regions")
+  return Typst.regions(engineId, path, rangeList(ranges), pad).then((found) => found.map((rects) => rects.map(toRect)))
 }
 
 /** `regions`, plus pages drawn `width` pixels wide without the boxes around cropped blocks, and the text area. */
@@ -394,7 +489,7 @@ export function editorRegions(
   pad: number,
   width: number,
 ): Promise<EditorRegions> {
-  return notNative("engine.editorRegions")
+  return Typst.editorRegions(engineId, path, rangeList(ranges), pad, width).then(toEditorRegions)
 }
 
 /**
@@ -411,7 +506,7 @@ export function layoutRegions(
   pad: number,
   width: number,
 ): Promise<EditorRegions> {
-  return notNative("engine.layoutRegions")
+  return Typst.layoutRegions(engineId, main, path, source, rangeList(ranges), pad, width).then(toEditorRegions)
 }
 
 /**
@@ -429,12 +524,23 @@ export function renderSnippet(
   pad: number,
   width: number,
 ): Promise<SnippetPage[]> {
-  return notNative("engine.renderSnippet")
+  return Typst.renderSnippet(engineId, main, path, source, start, end, pad, width).then((pages) =>
+    pages.map((page) => ({
+      image: page.image,
+      size: { width: page.size.width, height: page.size.height },
+      rects: page.rects.map(toRect),
+    })),
+  )
 }
 
 /** The text each byte range of file `path` produced, and its style (heading looks, body text). */
 export function texts(engineId: EngineId, path: string, ranges: Ranges): Promise<RangeText[]> {
-  return notNative("engine.texts")
+  return Typst.texts(engineId, path, rangeList(ranges)).then((found) =>
+    found.map((t) => ({
+      text: t.text,
+      style: t.style == null ? null : { ...t.style, color: t.style.color ?? null },
+    })),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -443,32 +549,44 @@ export function texts(engineId: EngineId, path: string, ranges: Ranges): Promise
 
 /** The functions package `spec` exports (the template's, for its options), fetched first if needed. */
 export function packageFunctions(engineId: EngineId, spec: string): Promise<FunctionInfo[]> {
-  return notNative("engine.packageFunctions")
+  return Typst.packageFunctions(engineId, spec).then((found) =>
+    found.map((f) => ({
+      name: f.name,
+      docs: f.docs ?? null,
+      params: f.params.map((p) => ({ name: p.name ?? null, kind: paramKind(p.kind), default: p.default ?? null })),
+      ...(f.reexported ? { reexported: true } : {}),
+    })),
+  )
 }
 
 /** The packages engine `engineId`'s last compile used (`@preview/x:1.0.0`). */
 export function usedPackages(engineId: EngineId): Promise<string[]> {
-  return notNative("engine.usedPackages")
+  return Typst.usedPackages(engineId)
 }
 
 /** Package `spec`'s plugin manifest, fetched first if needed; rejects when it isn't a usable plugin, saying why. */
 export function pluginManifest(spec: string): Promise<PluginManifest> {
-  return notNative("engine.pluginManifest")
+  return Typst.pluginManifest(spec).then(toManifest)
 }
 
 /** The manifests of the plugins Mycel ships (`core/plugins`, built into the app). */
 export function builtinPlugins(): Promise<PluginManifest[]> {
-  return notNative("engine.builtinPlugins")
+  return Typst.builtinPlugins().then((found) => found.map(toManifest))
 }
 
 /** Template `spec`'s starter (`entrypoint` picks one of several; else the package's own). */
 export function templateStarter(spec: string, entrypoint?: string): Promise<TemplateStarter> {
-  return notNative("engine.templateStarter")
+  return Typst.templateStarter(spec, entrypoint ?? null).then((starter) => ({
+    entrypoint: starter.entrypoint,
+    source: starter.source,
+    files: starter.files.map(({ path, data }) => ({ path, data })),
+    starters: starter.starters.map((c) => ({ name: c.name, entrypoint: c.entrypoint, thumbnail: c.thumbnail ?? null })),
+  }))
 }
 
 /** File `path` of template `spec`'s template directory; `null` when it has none there. */
 export function templateFile(spec: string, path: string): Promise<Uint8Array | null> {
-  return notNative("engine.templateFile")
+  return Typst.templateFile(spec, path)
 }
 
 /**
@@ -486,7 +604,7 @@ export function fontFaces(family: string): Promise<Uint8Array[]> {
 
 /** Engine `engineId`'s last successful compile as PDF. */
 export function exportPdf(engineId: EngineId): Promise<Uint8Array> {
-  return notNative("engine.exportPdf")
+  return Typst.pdf(engineId)
 }
 
 /** Engine `engineId`'s sources compiled for Typst's HTML target. */
@@ -495,8 +613,8 @@ export function exportHtml(engineId: EngineId): Promise<HtmlOutput> {
 }
 
 /** Typst `source` as highlighted tokens (`math`: the inside of an equation). */
-export function highlight(source: string, math = false): Promise<HighlightSpan[]> {
-  return notNative("engine.highlight")
+export async function highlight(source: string, math = false): Promise<HighlightSpan[]> {
+  return Typst.highlight(source, math).map(({ start, end, tag }) => ({ start, end, tag }))
 }
 
 // ---------------------------------------------------------------------------

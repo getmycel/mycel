@@ -1,0 +1,231 @@
+// The workspace sidebar in the running app, over a workspace in memory
+// (`fixture/SidebarFixture.vue`): the tree and what its rows do, the menus,
+// drag to move, the switcher, open files, local folders and the settings.
+import { expect, open, test } from "nsh/test"
+import { EXPANDED_KEY } from "./store"
+
+const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
+
+async function launch(storage?: Record<string, string>) {
+  const app = await open("./fixture/SidebarApp.tsx", { ...DESKTOP, storage })
+  await app.waitFor("id:page:Second")
+  return app
+}
+
+test("the tree shows the top level, folders open and close, and pressing a page opens it", async () => {
+  const app = await launch()
+  expect(app.shows("id:page:Notes")).toBe(true)
+  expect(app.shows("id:page:Chapter 1")).toBe(false)
+
+  await app.press("id:page:Notes:toggle")
+  await app.waitFor("id:page:Chapter 1")
+  expect(app.shows("id:page:Chapter 2")).toBe(true)
+  // What was opened is remembered for the workspace.
+  expect(JSON.parse(app.storage()[`${EXPANDED_KEY}:`] ?? "[]")).toEqual(["notes"])
+
+  await app.press("id:page:Chapter 1")
+  await app.waitFor("text:opened: c1")
+  await app.press("id:page:Notes")
+  await app.waitUntil(() => !app.shows("id:page:Chapter 1"))
+})
+
+test("Ctrl-click opens a page beside, and Recent lists the latest once the tree is long", async () => {
+  const app = await launch()
+  await app.keyboard.down("mod")
+  await app.press("id:page:Second")
+  await app.keyboard.up("mod")
+  await app.waitFor("text:opened: second beside")
+  // Nine pages: Recent shows the five latest, the newest first.
+  expect(app.shows("id:recent:Seventh")).toBe(true)
+  expect(app.shows("id:recent:Fifth")).toBe(true)
+  expect(app.shows("id:recent:Second")).toBe(false)
+})
+
+test("a new page and a new folder come from the sidebar", async () => {
+  const app = await launch()
+  await app.press("id:new-folder")
+  await app.waitFor("id:page:New folder")
+  await app.press("id:new-page")
+  await app.waitFor("id:page:Untitled")
+  expect(app.texts().some((t) => t.startsWith("opened: p"))).toBe(true)
+})
+
+test("the row menu renames in place, and an empty name lets the title follow the content", async () => {
+  const app = await launch()
+  await app.press("id:page-actions:Second")
+  await app.press("Rename")
+  await app.waitFor("id:rename")
+  await app.type("id:rename", "Renamed")
+  await app.submit("id:rename")
+  await app.waitFor("id:page:Renamed")
+  expect(app.shows("id:page:Second")).toBe(false)
+
+  await app.press("id:page-actions:Renamed")
+  await app.press("Rename")
+  await app.waitFor("id:rename")
+  await app.clear("id:rename")
+  await app.submit("id:rename")
+  // Titles that follow the content show the empty title: "Untitled".
+  await app.waitFor("id:page:Untitled")
+})
+
+test("a page is starred from its menu and shows under Starred", async () => {
+  const app = await launch()
+  expect(app.shows("id:starred:Second")).toBe(false)
+  await app.press("id:page-actions:Second")
+  await app.press("Add to starred")
+  await app.waitFor("id:starred:Second")
+  await app.press("id:page-actions:Second")
+  expect(app.shows("Remove from starred")).toBe(true)
+  await app.press("Remove from starred")
+  await app.waitUntil(() => !app.shows("id:starred:Second"))
+})
+
+test("Move up, Move down and Move out reorder the tree and say where the page went", async () => {
+  const app = await launch()
+  await app.press("id:page-actions:Third")
+  expect(app.shows("Move up")).toBe(true)
+  await app.press("Move up")
+  await app.waitFor("Moved Third to the top level, position 3 of 8")
+  const second = app.layout("id:page:Second")!
+  const third = app.layout("id:page:Third")!
+  expect(third.y).toBeLessThan(second.y)
+
+  await app.press("id:page:Notes:toggle")
+  await app.waitFor("id:page:Chapter 1")
+  await app.press("id:page-actions:Chapter 1")
+  await app.press("Move out of parent")
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("Moved Chapter 1 to the top level")))
+})
+
+test("a right-click opens the row's menu", async () => {
+  const app = await launch()
+  await app.rightClick("id:page:Second")
+  await app.waitFor("Move up")
+  expect(app.shows("Open to the side")).toBe(true)
+  await app.keyboard.press("escape")
+})
+
+test("delete asks first: Keep leaves the page, Delete takes the folder and what is in it", async () => {
+  const app = await launch()
+  let answer = "Keep folder"
+  app.onDialog((dialog) => {
+    expect(dialog.title).toBe("Delete this folder?")
+    expect(dialog.message).toContain("“Notes” and the 2 items inside it")
+    return answer
+  })
+  await app.press("id:page-actions:Notes")
+  await app.press("Delete folder")
+  await app.wait(100)
+  expect(app.shows("id:page:Notes")).toBe(true)
+
+  answer = "Delete folder"
+  await app.press("id:page-actions:Notes")
+  await app.press("Delete folder")
+  await app.waitUntil(() => !app.shows("id:page:Notes"))
+})
+
+test("dragging a row onto a folder moves it inside, Escape cancels a drag", async () => {
+  const app = await launch()
+  const from = app.layout("id:page:Second")!
+  const into = app.layout("id:page:Ideas")!
+
+  // Held over the middle of Ideas: it will go inside, and the row is outlined.
+  await app.dragAndHold("id:page:Second", { x: 0, y: into.y + into.height / 2 - (from.y + from.height / 2) })
+  await app.waitFor("id:page-tree")
+  await app.keyboard.press("escape")
+  await app.drop()
+  await app.wait(100)
+  await app.press("id:page:Ideas:toggle")
+  await app.waitFor("id:page:Sketch")
+  expect(app.layout("id:page:Second")!.x).toBe(from.x)
+
+  const ideas = app.layout("id:page:Ideas")!
+  const second = app.layout("id:page:Second")!
+  await app.drag("id:page:Second", { x: 0, y: ideas.y + ideas.height / 2 - (second.y + second.height / 2) })
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("Moved Second to “Ideas”")))
+})
+
+test("the switcher groups Workspaces and what is on this device; switching, adding and removing a folder", async () => {
+  const app = await launch()
+  await app.press("id:space-switcher")
+  await app.waitFor("Workspaces")
+  expect(app.shows("On this device")).toBe(true)
+  expect(app.shows("Open files")).toBe(true)
+  expect(app.shows("projects")).toBe(true)
+  expect(app.shows("Add folder…")).toBe(true)
+  expect(app.shows("New workspace…")).toBe(true)
+
+  // A folder: its documents list; the folder's name is the switcher's.
+  await app.press("projects")
+  await app.waitFor("id:project:report")
+  expect(app.shows("id:project:letter")).toBe(true)
+  expect(app.shows("id:page:Second")).toBe(false)
+
+  await app.press("id:space-switcher")
+  await app.press("Remove projects from the sidebar")
+  await app.waitFor("id:page:Second")
+})
+
+test("open files are listed apart with a dot for unsaved changes; the menu shows, copies and closes", async () => {
+  const app = await launch()
+  await app.press("id:space-switcher")
+  await app.press("Open files")
+  await app.waitFor("id:file:thesis.typ")
+  expect(app.shows("Each saves to its own file with Ctrl+S.")).toBe(true)
+  expect(app.shows("id:dirty-dot")).toBe(true)
+
+  await app.press("id:file-actions:thesis.typ")
+  await app.press("Copy into workspace")
+  await app.waitFor("Copied into the workspace")
+
+  // Closing asks, as there are unsaved changes; Cancel keeps it open.
+  let answer = "Cancel"
+  app.onDialog((dialog) => {
+    expect(dialog.title).toBe("Close file")
+    return answer
+  })
+  await app.press("id:file-actions:thesis.typ")
+  await app.press("Close file")
+  await app.wait(100)
+  expect(app.shows("id:file:thesis.typ")).toBe(true)
+  answer = "Don't save"
+  await app.press("id:file-actions:thesis.typ")
+  await app.press("Close file")
+  await app.waitUntil(() => !app.shows("id:file:thesis.typ"))
+  // With the last file closed, the sidebar is back on the workspace.
+  await app.waitFor("id:page:Second")
+})
+
+test("the workspace dialog names a workspace and sets the editor's look", async () => {
+  const app = await launch()
+  await app.press("id:workspace-settings")
+  await app.waitFor("id:workspace-dialog")
+  expect(app.value("id:workspace-name")).toBe("Mycel")
+  expect(app.shows("Delete workspace…")).toBe(true)
+  await app.clear("id:workspace-name")
+  await app.type("id:workspace-name", "Home")
+  await app.press("id:editor-look:mycel")
+  await app.press("id:workspace-save")
+  await app.waitUntil(() => !app.shows("id:workspace-dialog"))
+  await app.press("id:space-switcher")
+  await app.waitFor("Home")
+  await app.keyboard.press("escape")
+  // The name stays: the dialog opens on it again.
+  await app.press("id:workspace-settings")
+  await app.waitFor("id:workspace-dialog")
+  expect(app.value("id:workspace-name")).toBe("Home")
+})
+
+test("a new workspace takes a name and is switched to", async () => {
+  const app = await launch()
+  await app.press("id:space-switcher")
+  await app.press("New workspace…")
+  await app.waitFor("New workspace")
+  expect(app.enabled("id:workspace-save")).toBe(false)
+  await app.type("id:workspace-name", "Thesis")
+  await app.press("id:workspace-save")
+  await app.waitUntil(() => app.texts().includes("Thesis"))
+  // Its own pages: none yet.
+  await app.waitFor("No pages yet.")
+})
