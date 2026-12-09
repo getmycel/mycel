@@ -126,3 +126,27 @@ test("the rail marks the heading the reader is at as the editor scrolls", async 
   await app.press("id:fx-scroll-0")
   await app.waitUntil(() => app.accessibility("id:contents-entry:0")?.selected === true, { timeout: 4000 })
 })
+
+/** How many texts on screen are exactly `text` (one per editor showing it). */
+const holding = (app: App, text: string) => app.texts().filter((t) => t === text).length
+
+test("two panes on one page: an edit in either shows in both and is written once", async () => {
+  const app = await open(APP, DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.press("id:fx-side")
+  await app.waitFor("id:pane:b:editor")
+  await app.waitUntil(() => holding(app, "first paragraph") === 2, { timeout: 4000 })
+  const before = Number(said(app, "writes "))
+
+  await app.type("id:pane:a:editor >> id:editor", "QZX")
+  await app.waitUntil(() => holding(app, "QZXAlpha") === 2, { timeout: 4000 })
+  await app.wait(300)
+  // One edit, one write: the other editor's copy was not written back as an edit of its own.
+  expect(Number(said(app, "writes ")) - before).toBe(1)
+
+  // And the other way round.
+  await app.type("id:pane:b:editor >> id:editor", "KLM")
+  await app.waitUntil(() => holding(app, "KLMQZXAlpha") === 2, { timeout: 4000 })
+  await app.wait(300)
+  expect(Number(said(app, "writes ")) - before).toBe(2)
+})

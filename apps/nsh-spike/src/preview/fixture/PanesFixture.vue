@@ -16,7 +16,7 @@ import { editorBridge } from "../../pane/editor-bridge"
 import PaneBar from "../../pane/PaneBar.vue"
 import PaneRail from "../../pane/PaneRail.vue"
 import { usePaneCommands } from "../../pane/paneCommands"
-import { pageIn, secondPaneEngine, startPanes } from "../../pane/panes"
+import { pageIn, secondPaneEngine, showPage, startPanes } from "../../pane/panes"
 import { startPanePrefs } from "../../pane/prefs"
 import { relayEdit } from "../../pane/sync"
 import AppShell from "../../shell/AppShell.vue"
@@ -49,7 +49,8 @@ function write(next: string) {
 }
 
 void startPanePrefs()
-void startPanes()
+// The first pane shows the page, as the window keeps it (`pageIn("a")`); the second opens it to the side.
+void startPanes().then(() => showPage("a", "page-1"))
 usePaneCommands({ pageOf: () => "page-1" })
 
 const showsPage = (key: string) => key === "a" || pageIn("b") !== null

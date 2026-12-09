@@ -19,10 +19,11 @@ const echoes: Partial<Record<PaneKey, string>> = {}
  * was an edit (not an echo of what the other pane sent).
  */
 export function relayEdit(from: PaneKey, blocks: string, write: (blocks: string) => void): boolean {
-  if (echoes[from] === blocks) {
-    echoes[from] = undefined
-    return false
-  }
+  // An echo is the very next change after `setBlocks`: one that doesn't arrive (the blocks
+  // were already there) must not swallow a later edit that happens to be equal.
+  const echo = echoes[from]
+  echoes[from] = undefined
+  if (echo === blocks) return false
   write(blocks)
   const to = otherPane(from)
   const page = pageIn(from)
