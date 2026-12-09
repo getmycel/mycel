@@ -394,7 +394,16 @@ impl Files {
                     None => None,
                 };
                 let (title, files) = match linked {
-                    Some(linked) => linked,
+                    Some((title, mut files)) => {
+                        // The packages the file carried go back with it.
+                        let packages = format!("{}/", mycel_world::BUNDLED_PACKAGES);
+                        if let Some(carried) = carried_of(&path)? {
+                            files.extend(
+                                carried.files.iter().filter(|(rel, _)| rel.starts_with(&packages)).cloned(),
+                            );
+                        }
+                        (title, files)
+                    }
                     None => match carried_of(&path)? {
                         Some(carried) => (carried.title, carried.files.to_vec()),
                         None => (

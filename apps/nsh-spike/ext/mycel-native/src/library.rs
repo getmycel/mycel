@@ -60,9 +60,15 @@ pub(crate) fn load(store: &Store, index: &Doc) -> Result<(), String> {
         loaded.fonts.extend(new.iter().cloned());
         new.into_iter().map(|(_, bytes)| bytes).collect()
     };
-    for bytes in added {
-        crate::each_engine(|engine| {
-            engine.world.add_font(bytes.clone());
+    if !added.is_empty() {
+        // Off the calling thread: an engine may be compiling, and this runs
+        // on the UI's thread when the workspace opens.
+        std::thread::spawn(move || {
+            for bytes in added {
+                crate::each_engine(|engine| {
+                    engine.world.add_font(bytes.clone());
+                });
+            }
         });
     }
     Ok(())
@@ -428,9 +434,14 @@ impl Library {
             new
         };
         if new {
-            crate::each_engine(|engine| {
-                engine.world.add_font(bytes.clone());
-            });
+            // Off the engine thread: an engine may be compiling.
+            blocking(move || {
+                crate::each_engine(|engine| {
+                    engine.world.add_font(bytes.clone());
+                });
+            })
+            .await
+            .map_err(|e| e.to_string())?;
         }
         Ok(font)
     }

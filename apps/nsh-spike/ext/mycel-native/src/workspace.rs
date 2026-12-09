@@ -751,6 +751,8 @@ impl Pages {
             // and the UI thread's calls (`check`, `edit`) take that lock.
             let files = crate::files::give(engine_id, &engine, &files)?;
             let mut opened = lock(&workspace);
+            // An engine shows one page: the page it showed before lets go of it.
+            opened.engines.retain(|_, shown| *shown != engine_id);
             opened.pages.insert(id.clone(), (doc, false));
             opened.engines.insert(id.clone(), engine_id);
             drop(opened);
@@ -2108,5 +2110,23 @@ mod tests {
         assert_eq!(collect_assets(&opened.store).unwrap(), 1);
         let left = opened.store.asset_keys().unwrap();
         assert!(left.contains(&used) && left.contains(&font) && !left.contains(&unused));
+    }
+
+    #[test]
+    fn a_page_made_from_a_file_should_open_editable() {
+        let store = Store::in_memory();
+        for (name, source) in crate::SAMPLES {
+            let doc = ydoc::new_doc();
+            Filling::of(&crate::files::Contents {
+                title: (*name).into(),
+                source: (*source).into(),
+                files: Vec::new(),
+            })
+            .write(&store, &doc)
+            .unwrap();
+            let (blocks, _, _) = open_doc(&store, &doc).unwrap();
+            let back = blocks_from_editor(&blocks).unwrap();
+            assert_eq!(would_change(&doc, &back), None, "{name} opens read-only");
+        }
     }
 }
