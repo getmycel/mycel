@@ -202,22 +202,47 @@ impl Store {
     }
 
     /// The names of the stored documents.
-    #[cfg(test)]
+    pub(crate) fn names(&self) -> Result<Vec<String>, String> {
+        self.strings("SELECT DISTINCT name FROM doc_updates ORDER BY name")
+    }
+
+    /// The keys of the stored assets.
+    pub(crate) fn asset_keys(&self) -> Result<Vec<String>, String> {
+        self.strings("SELECT key FROM assets ORDER BY key")
+    }
+
+    /// The first column of every row `sql` selects, as text.
     #[expect(
         clippy::let_and_return,
         reason = "the statement must go before the connection guard"
     )]
-    pub(crate) fn names(&self) -> Result<Vec<String>, String> {
+    fn strings(&self, sql: &str) -> Result<Vec<String>, String> {
         let conn = self.conn();
-        let mut stmt = conn
-            .prepare("SELECT DISTINCT name FROM doc_updates ORDER BY name")
-            .map_err(|e| e.to_string())?;
-        let names = stmt
+        let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+        let rows = stmt
             .query_map([], |row| row.get(0))
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<String>, _>>()
             .map_err(|e| e.to_string());
-        names
+        rows
+    }
+
+    /// The size in bytes of asset `key`, when there is one.
+    pub(crate) fn asset_size(&self, key: &str) -> Result<Option<i64>, String> {
+        self.conn()
+            .query_row("SELECT length(data) FROM assets WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Deletes asset `key` (the Tauri app's `store_asset_delete`).
+    pub(crate) fn delete_asset(&self, key: &str) -> Result<(), String> {
+        self.conn()
+            .execute("DELETE FROM assets WHERE key = ?1", [key])
+            .map(drop)
+            .map_err(|e| e.to_string())
     }
 
     /// The bytes stored under asset `key`.

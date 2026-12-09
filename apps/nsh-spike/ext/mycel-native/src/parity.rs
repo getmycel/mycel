@@ -48,9 +48,9 @@ fn parity_with_the_web_app() {
         let blocks = ydoc::fragment_to_json(&fragment, &doc.transact());
         std::fs::write(out.join(format!("{name}.rust.json")), blocks.to_string()).unwrap();
 
-        let before = doc.transact().state_vector();
+        let before = doc.transact().snapshot();
         ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &blocks);
-        let unchanged = doc.transact().state_vector() == before;
+        let unchanged = doc.transact().snapshot() == before;
 
         let mut edited = blocks.clone();
         let edit = first_text(&mut edited).map(|text| {
@@ -59,7 +59,7 @@ fn parity_with_the_web_app() {
         });
         if edit.is_some() {
             ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &edited);
-            let update = doc.transact().encode_state_as_update_v1(&before);
+            let update = doc.transact().encode_state_as_update_v1(&before.state_map);
             std::fs::write(out.join(format!("{name}.update.bin")), &update).unwrap();
             std::fs::write(
                 out.join(format!("{name}.expected.json")),

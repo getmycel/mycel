@@ -5,9 +5,10 @@
 //!
 //! - Packages come from Typst Universe, kept for the run and shared by
 //!   every engine.
-//! - `request()`s (`http`) go only to allowed hosts: for now the hosts the
-//!   built-in plugins' manifests name. Any other is answered with an error
-//!   and reported, so the app can ask.
+//! - `request()`s (`http`) go only to allowed hosts: those the built-in
+//!   plugins' manifests name and those the open workspace granted
+//!   (`library.rs`). Any other is answered with an error and reported, so
+//!   the app can ask.
 //! - Fonts a document names are not fetched: the desktop engine has the
 //!   system's.
 
@@ -255,8 +256,9 @@ fn add_plugin(e: &mut Engine, spec: &str, files: Vec<(String, Vec<u8>)>) -> Resu
     Ok(())
 }
 
-/// The hosts the built-in plugins' manifests allow (every version's, as the
-/// web app's catalog lists them).
+/// The hosts documents may fetch from: those the built-in plugins' manifests
+/// allow (every version's, as the web app's catalog lists them), and those
+/// the open workspace granted (its installed plugins' and allowed hosts).
 async fn allowed_hosts(engine: &Shared) -> Result<HashSet<String>, String> {
     with(engine, |e| {
         crate::plugins::specs()
@@ -269,6 +271,7 @@ async fn allowed_hosts(engine: &Shared) -> Result<HashSet<String>, String> {
             })
             .flat_map(|m| m.permissions.http)
             .map(|h| h.to_ascii_lowercase())
+            .chain(crate::library::granted())
             .collect()
     })
     .await

@@ -311,7 +311,7 @@ function paramKind(kind: string): ParamKind {
   throw new TypeError(`unknown parameter kind ${JSON.stringify(kind)}`)
 }
 
-function toManifest(manifest: NativeManifest): PluginManifest {
+export function toManifest(manifest: NativeManifest): PluginManifest {
   return {
     spec: manifest.spec,
     description: manifest.description ?? null,
@@ -595,7 +595,7 @@ export function templateFile(spec: string, path: string): Promise<Uint8Array | n
  * does; empty when the engines have none of that name.
  */
 export function fontFaces(family: string): Promise<Uint8Array[]> {
-  return notNative("engine.fontFaces")
+  return Typst.fontFaces(family)
 }
 
 // ---------------------------------------------------------------------------

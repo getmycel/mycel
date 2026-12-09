@@ -24,6 +24,11 @@ import { topBlockAt } from "./blocks"
 import FormatBubble from "./FormatBubble.vue"
 import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
 import LinkBubble from "./LinkBubble.vue"
+import { createEditorExtras } from "./extras"
+import Backlinks from "./links/Backlinks.vue"
+import FrontMatter from "./frontmatter/FrontMatter.vue"
+import { showDialog } from "../dialogs/dialogs"
+import { useTemplateOptions } from "../library/optionsSource"
 import { createSlashMenu, editorTick } from "./menus"
 import { createTypstPaste } from "./paste"
 import { createAtomKeys } from "./sourceOpen"
@@ -33,7 +38,12 @@ import { watchTypedCode } from "./typedCode"
 import { watchTypedRules } from "./typing"
 
 /** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
-const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey }>(), { editable: true, pane: undefined })
+const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey; pageId?: string | null; ownsOptions?: boolean }>(), {
+  editable: true,
+  pane: undefined,
+  pageId: null,
+  ownsOptions: false,
+})
 const emit = defineEmits<{
   change: [blocks: string]
   ready: [blocks: string]
@@ -41,7 +51,9 @@ const emit = defineEmits<{
   session: [editor: RichEditorSession]
 }>()
 
-const slash = createSlashMenu()
+// The templates', plugins', references' and page links' share of the editor (`extras.ts`).
+const extras = createEditorExtras({ pageId: () => props.pageId ?? null })
+const slash = createSlashMenu(extras.slash)
 /** Typst source pasted as blocks, Mod-Shift-V as plain text. */
 const paste = createTypstPaste()
 /** Enter on a selected math, Typst or call atom opens its source. */
@@ -52,7 +64,8 @@ linkKey.capturing = true
 
 const editor = createRichEditor({
   extensions: [
-    ...mycelExtensions(),
+    ...extras.configure(mycelExtensions()),
+    ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
     defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin] }),
   ],
@@ -63,6 +76,19 @@ const editor = createRichEditor({
 slash.attach(editor)
 paste.attach(editor)
 atomKeys.attach(editor)
+extras.attach(editor)
+/** The template line and arguments above the document (`frontmatter/`). */
+const template = computed(() => extras.template.template.value)
+// The editor that owns the page's template gives the Template options dialog its source.
+if (props.ownsOptions) {
+  const state = extras.template
+  useTemplateOptions({
+    template: () => state.optionsTemplate.value,
+    signature: () => state.optionsSignature.value,
+    ownLayout: () => state.ownLayout.value,
+    save: (args) => state.saveArgs(args),
+  })
+}
 
 // What the pane's preview and rail ask of this editor.
 const box = measuredBox()
@@ -137,7 +163,9 @@ function saveLink(href: string) {
 }
 /** Opens the link at the caret (http(s) and mail through the system). */
 function openLink() {
-  if (format.value.href) void openUrl(format.value.href)
+  const href = format.value.href
+  // A link to a page opens the page.
+  if (href && !extras.links.open(href)) void openUrl(href)
 }
 function cancelLink() {
   linkEditing.value = false
@@ -259,7 +287,19 @@ const classes = {
 </script>
 
 <template>
-  <View class="flex-1" @contextMenu="openContextMenu" @layout="(e) => box.setViewport(e.bounds.size.height)">
+  <View
+    class="flex-1"
+    @contextMenu="openContextMenu"
+    @layout="(e) => box.setViewport(e.bounds.size.height)"
+    @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
+  >
+    <FrontMatter
+      v-if="template"
+      :template="template!"
+      @save="(args) => extras.template.saveArgs(args)"
+      @saveSetup="(setup) => extras.template.saveSetup(setup)"
+      @openOptions="() => showDialog('options')"
+    />
     <RichEditor
       :editor="editor"
       :classes="classes"
@@ -282,6 +322,7 @@ const classes = {
         <LinkBubble
           v-else-if="bubble === 'link'"
           :href="format.href"
+          :label="extras.links.label(format.href)"
           :editing="linkEditing"
           @open="openLink"
           @edit="linkEditing = true"
@@ -307,5 +348,6 @@ const classes = {
         </View>
       </template>
     </RichEditor>
+    <Backlinks :pageId="props.pageId ?? null" />
   </View>
 </template>

@@ -77,5 +77,7 @@ export interface RadioOption {
   detail?: string
   /** Colours to show as a strip instead of the radio mark (a theme's): data, drawn as given. */
   swatch?: readonly string[]
+  /** A picture to show above the label as a thumbnail (`src` is a URL or `data:` URL; none yet shows the name's first letter). */
+  thumbnail?: { src: string | null }
 }
 export const isHeading = (entry: MenuEntry): entry is MenuHeadingEntry => "heading" in entry

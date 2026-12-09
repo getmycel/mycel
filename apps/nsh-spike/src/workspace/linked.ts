@@ -6,7 +6,7 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { ref, watch } from "nsh-vue"
-import { saveFile } from "../native/files"
+import { linkOf, saveFile } from "../native/files"
 import { PAGE_ENGINE, type PagesState } from "../pages/pages"
 import type { WorkspaceStore } from "./store"
 import { nameOf } from "./tree"
@@ -15,11 +15,14 @@ export function useLinkedFiles(pages: PagesState, store: WorkspaceStore) {
   /** The Typst each open file page had as last read from or written to its file. */
   const saved = ref<Record<string, string>>({})
 
-  // The first time a file's page shows, what it shows is what the file holds.
+  // The first time a file's page shows, its link says what the file holds (edits
+  // left unsaved before a restart stay unsaved); without one, what it shows.
   watch(
     () => pages.page.value?.id ?? null,
-    (id) => {
-      if (id !== null && store.get(id)?.file && saved.value[id] === undefined) saved.value = { ...saved.value, [id]: pages.source.value }
+    async (id) => {
+      if (id === null || !store.get(id)?.file || saved.value[id] !== undefined) return
+      const link = await linkOf(id).catch(() => null)
+      if (saved.value[id] === undefined) saved.value = { ...saved.value, [id]: link?.saved ?? pages.source.value }
     },
     { immediate: true },
   )
