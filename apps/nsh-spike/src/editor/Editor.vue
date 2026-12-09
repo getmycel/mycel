@@ -9,7 +9,7 @@
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
 import { View, type ContextMenuEvent, type GestureResponderEvent } from "nsh"
-import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo } from "nsh/base"
+import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession } from "nsh/base"
 import { openUrl } from "nsh"
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import { registerEditorBridge } from "../pane/editor-bridge"
@@ -30,7 +30,12 @@ import { watchTypedRules } from "./typing"
 
 /** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
 const props = withDefaults(defineProps<{ content: string; editable?: boolean; pane?: PaneKey }>(), { editable: true, pane: undefined })
-const emit = defineEmits<{ change: [blocks: string]; ready: [blocks: string] }>()
+const emit = defineEmits<{
+  change: [blocks: string]
+  ready: [blocks: string]
+  /** The editor's session, once (source mode replaces its blocks; `src/source/`). */
+  session: [editor: RichEditorSession]
+}>()
 
 const slash = createSlashMenu()
 /** Mod-K opens the link editor for the selection or the link at the caret. */
@@ -84,7 +89,10 @@ const blocks = () => JSON.stringify(editor.getJSON())
 onDocChange(editor, (json) => emit("change", json))
 watchTypedRules(editor)
 // After setup, once whoever made this listens.
-queueMicrotask(() => emit("ready", blocks()))
+queueMicrotask(() => {
+  emit("session", editor)
+  emit("ready", blocks())
+})
 watch(
   () => props.editable,
   (editable) => editor.setEditable(editable ?? true),

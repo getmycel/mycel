@@ -34,6 +34,9 @@ import { usePaneCommands } from "./src/pane/paneCommands"
 import { openToSide, pageIn, secondPaneEngine, startPanes } from "./src/pane/panes"
 import { startPanePrefs } from "./src/pane/prefs"
 import { relayEdit } from "./src/pane/sync"
+import SourcePane from "./src/source/SourcePane.vue"
+import { sourceModeOf } from "./src/source/sourceMode"
+import SourceSwitch from "./src/source/SourceSwitch.vue"
 import CompileStatus from "./src/preview/CompileStatus.vue"
 import FollowToggle from "./src/preview/FollowToggle.vue"
 import PreviewPane from "./src/preview/PreviewPane.vue"
@@ -131,6 +134,9 @@ const notice = computed(() => {
 })
 const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : !doc.dirty.value && doc.path.value !== null))
 const starred = computed(() => shown.value?.starred === true)
+/** Each pane's source mode (`src/source/`): its block editor says which document it shows. */
+const sourceA = sourceModeOf("a")
+const sourceB = sourceModeOf("b")
 </script>
 <template>
   <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">
@@ -172,44 +178,53 @@ const starred = computed(() => shown.value?.starred === true)
         <PaneBar :pane="pane" :title="pane.key === 'a' ? (page?.title ?? doc.title.value) : (page?.title ?? '')" />
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
+      <template #editorStripEnd="{ pane }"><SourceSwitch v-if="showsPage(pane.key)" :pane="pane" /></template>
       <template #rail="{ pane }"><PaneRail :pane="pane" /></template>
       <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
       <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
       <template #editor="{ pane }">
+        <!-- Each pane with a page has source mode (`src/source/`): its Typst over its block editor, which stays mounted. -->
         <View v-if="pane.key === 'a'" class="flex-1">
-          <!-- A page: its editor writes to Yjs once checked. -->
-          <View v-if="page" class="flex-1">
-            <View v-if="notice" testID="read-only" class="border-b border-border bg-muted px-4 py-2">
-              <Text class="text-sm text-muted-foreground">{{ notice }}</Text>
+          <SourcePane :pane="pane" :editable="page ? readOnly === null : true" :name="page?.title ?? doc.title.value">
+            <!-- A page: its editor writes to Yjs once checked. -->
+            <View v-if="page" class="flex-1">
+              <View v-if="notice" testID="read-only" class="border-b border-border bg-muted px-4 py-2">
+                <Text class="text-sm text-muted-foreground">{{ notice }}</Text>
+              </View>
+              <Editor
+                v-for="generation in [pages.generation.value]"
+                :key="generation"
+                :content="blocks"
+                :editable="readOnly === null"
+                @ready="pages.ready"
+                @session="sourceA.attach"
+                @change="(b) => relayEdit('a', b, pages.edit)"
+              />
             </View>
+            <!-- A file: a new editor for each one opened, so undo stays within it. -->
+            <View v-else class="flex-1">
+              <Editor
+                v-for="generation in [doc.generation.value]"
+                :key="generation"
+                :content="Typst.toBlocks(doc.source.value)"
+                @session="sourceA.attach"
+                @change="(blocks) => (doc.source.value = Typst.toTypst(blocks))"
+              />
+            </View>
+          </SourcePane>
+        </View>
+        <!-- The page opened to the side: edited here once both editors can carry edits to each other (`sync.ts`). -->
+        <View v-else-if="showsPage(pane.key)" testID="side-page" class="flex-1">
+          <SourcePane :pane="pane" :editable="readOnly === null && mirrors" :name="page?.title ?? ''">
             <Editor
               v-for="generation in [pages.generation.value]"
               :key="generation"
               :content="blocks"
-              :editable="readOnly === null"
-              @ready="pages.ready"
-              @change="(b) => relayEdit('a', b, pages.edit)"
+              :editable="readOnly === null && mirrors"
+              @session="sourceB.attach"
+              @change="(b) => relayEdit('b', b, pages.edit)"
             />
-          </View>
-          <!-- A file: a new editor for each one opened, so undo stays within it. -->
-          <View v-else class="flex-1">
-            <Editor
-              v-for="generation in [doc.generation.value]"
-              :key="generation"
-              :content="Typst.toBlocks(doc.source.value)"
-              @change="(blocks) => (doc.source.value = Typst.toTypst(blocks))"
-            />
-          </View>
-        </View>
-        <!-- The page opened to the side: edited here once both editors can carry edits to each other (`sync.ts`). -->
-        <View v-else-if="showsPage(pane.key)" testID="side-page" class="flex-1">
-          <Editor
-            v-for="generation in [pages.generation.value]"
-            :key="generation"
-            :content="blocks"
-            :editable="readOnly === null && mirrors"
-            @change="(b) => relayEdit('b', b, pages.edit)"
-          />
+          </SourcePane>
         </View>
         <EmptyState
           v-else
@@ -224,10 +239,11 @@ const starred = computed(() => shown.value?.starred === true)
         </EmptyState>
       </template>
       <template #preview="{ pane }">
+        <!-- In source mode the preview compiles the typed text; its problems are underlined there. -->
         <PreviewPane
           v-if="showsPage(pane.key)"
           :pane="pane"
-          :source="page ? pages.source.value : doc.source.value"
+          :source="sourceModeOf(pane.key).previewSource(page ? pages.source.value : doc.source.value)"
           :engine="engineOf(pane.key)"
         />
       </template>

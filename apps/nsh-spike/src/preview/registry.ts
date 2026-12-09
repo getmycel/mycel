@@ -11,6 +11,7 @@ type ShallowRef<T> = ReturnType<typeof shallowRef<T>>
 import { editorBridge } from "../pane/editor-bridge"
 import { previewFollow } from "../pane/prefs"
 import { layout, paneContext, setViewMode, type PaneKey } from "../shell/layout"
+import { sourceModeOf } from "../source/sourceMode"
 import { createJumps, type Jumps } from "./jump"
 import { createPreviewSession, type PreviewSession } from "./session"
 
@@ -51,6 +52,7 @@ export function previewFor(key: PaneKey): PanePreview {
     openPage: (id) => hooks.openPage(id),
     openUrl: (url) => void openUrl(url).catch((error: unknown) => console.warn("couldn't open", url, error)),
     showPreview: () => setViewMode("split", key),
+    source: (file, offset) => sourceModeOf(key).reveal(file, offset),
   })
   const made: PanePreview = { session, jumps, engine }
   previews.value = { ...previews.value, [key]: made }

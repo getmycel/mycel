@@ -47,6 +47,12 @@ export interface JumpOptions {
   openUrl: (url: string) => void
   /** Shows the preview side (the pane's mode becomes Editor and preview). */
   showPreview: () => void
+  /**
+   * The pane's Typst source, while it shows (source mode): takes a jump to
+   * byte `offset` of `file` and says whether it did. The block editor gets the
+   * jumps it doesn't take.
+   */
+  source?: (file: string, offset: number) => boolean
   now?: () => number
 }
 
@@ -108,6 +114,10 @@ export function createJumps(options: JumpOptions) {
     if (target.type === "position") {
       const place = session.contentPoint(target.page, 0, target.y)
       if (place) session.view.value?.scrollTo(Math.max(0, place.top - 24), true)
+      return
+    }
+    if (options.source?.(target.file, target.offset)) {
+      if (options.mode() === "preview") options.showPreview()
       return
     }
     if (target.file !== DOC_FILE) return

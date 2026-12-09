@@ -36,6 +36,11 @@ target/
 /src/editor/FormatBubble.tsx
 /src/editor/LinkBubble.tsx
 /src/ui/OptionList.tsx
+/src/source/SourceEditor.tsx
+/src/source/SourcePane.tsx
+/src/source/SourceSwitch.tsx
+/src/ui/CodeEditor.tsx
+/src/source/SourceField.tsx
 /src/preview/PreviewPane.tsx
 /src/preview/FollowToggle.tsx
 /src/preview/ZoomBar.tsx

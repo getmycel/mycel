@@ -56,6 +56,8 @@ export function createCompile(options: CompileOptions) {
   const pages = shallowRef<readonly string[]>([])
   /** The pages shown before `pages`: each stays until its replacement has loaded (no white flash). */
   const previous = shallowRef<readonly string[]>([])
+  /** The source the last finished compile read: `issues` point into it (byte offsets). */
+  const compiled = shallowRef("")
   const issues = shallowRef<readonly Issue[]>([])
   const blocked = shallowRef<readonly string[]>([])
   const details = shallowRef<CompileDetails | null>(null)
@@ -96,6 +98,7 @@ export function createCompile(options: CompileOptions) {
         pages.value = out.pages
       }
       ok.value = out.ok
+      compiled.value = source
       issues.value = out.problems.map(issue)
       blocked.value = out.blocked
       failure.value = null
@@ -126,6 +129,7 @@ export function createCompile(options: CompileOptions) {
     pages,
     previous,
     issues,
+    compiled,
     errors,
     blocked,
     details,

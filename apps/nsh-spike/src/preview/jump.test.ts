@@ -13,7 +13,15 @@ import { createPreviewSession } from "./session"
 const SOURCE = "= Title\nBody text\n"
 const spans = (): ReturnType<typeof serialized> => serialized(SOURCE, [[[0], 0, 8], [[1], 8, 18]])
 
-function setup(options: { mode?: ViewMode; follow?: boolean; port?: Parameters<typeof fakePort>[0]; withBridge?: boolean } = {}) {
+function setup(
+  options: {
+    mode?: ViewMode
+    follow?: boolean
+    port?: Parameters<typeof fakePort>[0]
+    withBridge?: boolean
+    source?: (file: string, offset: number) => boolean
+  } = {},
+) {
   const fake = fakePort({ serialize: async () => spans(), ...options.port })
   setEnginePort(fake.port)
   const bridge = fakeBridge()
@@ -31,6 +39,7 @@ function setup(options: { mode?: ViewMode; follow?: boolean; port?: Parameters<t
     openPage: (id) => void opened.push(`page ${id}`),
     openUrl: (url) => void opened.push(`url ${url}`),
     showPreview: () => void (mode = "split"),
+    source: options.source,
   })
   return { ...fake, bridge, session, scrolls, opened, jumps, mode: () => mode }
 }
@@ -188,4 +197,22 @@ test("the first error with a block is selected, else its message is said", async
   await noBlock.jumps.revealFirstError()
   expect(noBlock.bridge.log).toEqual([])
   expect(noBlock.session.note.value).toBe("boom")
+})
+
+test("while the source shows, a click puts its caret there instead of revealing a block", async () => {
+  const taken: string[] = []
+  const shown = setup({
+    mode: "preview",
+    source: (file, offset) => (taken.push(`${file} ${offset}`), true),
+    port: { jumpFromClick: async () => ({ type: "file", file: DOC_FILE, offset: 12 }) },
+  })
+  await shown.jumps.click(0, 1, 1)
+  expect(taken).toEqual([`${DOC_FILE} 12`])
+  expect(shown.bridge.log).toEqual([])
+  expect(shown.mode()).toBe("split")
+
+  // Source mode closed: the block editor gets the jump.
+  const closed = setup({ source: () => false, port: { jumpFromClick: async () => ({ type: "file", file: DOC_FILE, offset: 12 }) } })
+  await closed.jumps.click(0, 1, 1)
+  expect(closed.bridge.log).toEqual(["reveal 1 \"Body\""])
 })
