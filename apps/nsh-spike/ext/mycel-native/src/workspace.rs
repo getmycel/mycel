@@ -919,6 +919,23 @@ impl Pages {
         Ok(Some(LinkedPage { page_id, changed }))
     }
 
+    /// Stores `data` in the workspace's asset store and gives its content key
+    /// (SHA-256 in hex, as main's `assetKey`).
+    pub async fn put_asset(data: Vec<u8>, sys: System) -> Result<String, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || lock(&workspace).store.put_asset(&data))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+
+    /// Asset `key`'s bytes, or nothing when there is no such asset.
+    pub async fn get_asset(key: String, sys: System) -> Result<Option<Vec<u8>>, String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || lock(&workspace).store.asset(&key))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+
     /// The pages that are working copies of files on disk ("Open files"),
     /// by file name.
     pub fn opened_pages(sys: System) -> Result<Vec<PageInfo>, String> {

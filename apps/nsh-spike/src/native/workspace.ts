@@ -282,12 +282,12 @@ export function removePageFile(id: string, path: string): Promise<void> {
 
 /** Stores `bytes` in the asset store; resolves their key (content-addressed). */
 export function putAsset(bytes: Uint8Array): Promise<string> {
-  return notNative("workspace.putAsset")
+  return Pages.putAsset(bytes)
 }
 
 /** Asset `key`'s bytes; `null` when there is none. */
 export function getAsset(key: string): Promise<Uint8Array | null> {
-  return notNative("workspace.getAsset")
+  return Pages.getAsset(key).then((found) => found ?? null)
 }
 
 /** Deletes the assets no page, library entry or workspace uses; resolves how many went. */

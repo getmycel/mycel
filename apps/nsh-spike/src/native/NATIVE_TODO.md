@@ -72,8 +72,6 @@ Left:
 | `workspace.writePageFile` | `Pages::write_file(id: String, path: String, data: Vec<u8>, sys) -> Result<(), String>` (async; text < 1 MiB to `sources`, else an asset; the open page's engine gets it) | `store/sources.ts` `sourceText`; `store/assets.ts` |
 | `workspace.renamePageFile` | `Pages::rename_file(id, from: String, to: String, sys) -> Result<bool, String>` | `store/assets.ts` `freePath`; `web/composables/usePageFiles.ts` |
 | `workspace.removePageFile` | `Pages::remove_file(id, path: String, sys) -> Result<(), String>` | `web/composables/usePageFiles.ts` |
-| `workspace.putAsset` | `Pages::put_asset(data: Vec<u8>, sys) -> Result<String, String>` (content key as `assetKey`) | `tauri/store.rs` `store_asset_put` (487); `store/assets.ts` `assetKey` |
-| `workspace.getAsset` | `Pages::get_asset(key: String, sys) -> Result<Option<Vec<u8>>, String>` | `tauri/store.rs` `store_asset_get` (497) |
 
 ## P2: files around the edges, folders, workspaces, import, HTML
 
@@ -130,7 +128,7 @@ counterpart on NSH.
 | `engine_package_paths`, `engine_package_file` | inside (`bundle.rs` packs the used packages) |
 | `store_doc_load`, `store_doc_append`, `store_doc_compact` | inside (`store.rs`, `ydoc.rs`; pages via `workspace.openPage`/`editPage` ✔) |
 | `store_doc_remove` | inside ✔ `workspace.deletePage` |
-| `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | stubs `workspace.putAsset` / `getAsset` / `collectAssets` |
+| `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | ✔ `workspace.putAsset` / `getAsset`; stub `collectAssets` |
 | `store_meta`, `store_set_meta` | inside (index state); the menu-bar flag is in NSH `Storage` (`app.setMenuBarHidden` ✔) |
 | `file_open_dialog` | ✔ `files.openDialog`; `forImport`: stub `files.importDialog` |
 | `file_take_opened` (+ `files-opened` event) | ✔ `files.onOpenFiles` (`Application.on("openFiles")`) + stub `files.openPath` |

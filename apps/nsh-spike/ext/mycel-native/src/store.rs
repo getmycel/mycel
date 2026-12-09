@@ -229,12 +229,45 @@ impl Store {
             .optional()
             .map_err(|e| e.to_string())
     }
+
+    /// Stores `data` under its content key (the SHA-256 of the bytes in
+    /// lowercase hex, the web store's `assetKey`) and gives the key. The same
+    /// bytes stored again are left as they are.
+    pub(crate) fn put_asset(&self, data: &[u8]) -> Result<String, String> {
+        use sha2::Digest as _;
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let key: String = sha2::Sha256::digest(data)
+            .iter()
+            .flat_map(|byte| [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]])
+            .map(char::from)
+            .collect();
+        self.conn()
+            .execute(
+                "INSERT OR IGNORE INTO assets (key, data) VALUES (?1, ?2)",
+                params![key, data],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(key)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use yrs::{GetString as _, Text as _};
+
+    #[test]
+    fn an_asset_should_be_keyed_by_the_sha256_of_its_bytes_and_read_back() {
+        let store = Store::in_memory();
+        let key = store.put_asset(b"abc").unwrap();
+        assert_eq!(
+            key,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(store.put_asset(b"abc").unwrap(), key);
+        assert_eq!(store.asset(&key).unwrap().as_deref(), Some(&b"abc"[..]));
+        assert_eq!(store.asset("missing").unwrap(), None);
+    }
 
     #[test]
     fn a_document_loads_from_its_updates_and_compacts_once_long() {
