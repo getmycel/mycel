@@ -1,6 +1,8 @@
 // Typst-flavoured typing shortcuts, as `core/packages/editor/src/schema.ts`
 // gives Tiptap: `= ` headings, `+ ` numbered lists, `*bold*`, `_emphasis_`,
-// `$x$` inline math, `$$ ` display math and `---` dividers.
+// `$x$` inline math, `$$ ` display math and `---` dividers, and typed inline
+// calls (`style-marks.ts: InlineCalls`): a styling call such as
+// `#text(purple)[hi]` becomes marked text, another one a `rawInline` atom.
 //
 // The ones NSH's input rules express are native rules (`typstInputRules`):
 // they run in Rust as the key goes in. NSH's rules can't insert an atom
@@ -14,10 +16,12 @@ import {
   wrappingRule,
   type RichEditorSession,
   type RichInputRule,
+  type RichMarkJSON,
   type RichNodeJSON,
   type RichStepJSON,
   type RichTransactionJSON,
 } from "nsh/base"
+import { INLINE_CALL_SPACE_TYPED, INLINE_CALL_TYPED, styleMarkOf, type StyleMark } from "./styleMarks"
 
 /** The native rules Mycel adds over StarterKit's. */
 export function typstInputRules(): RichInputRule[] {
@@ -51,6 +55,10 @@ export type TypedRule =
   | { kind: "mathBlock"; from: number; to: number }
   | { kind: "divider"; from: number; to: number }
   | { kind: "mathInline"; from: number; to: number; src: string }
+  /** A styling call's body, with the call's mark over the marks around it. */
+  | { kind: "styled"; from: number; to: number; text: string; mark: StyleMark; marks: RichMarkJSON[] }
+  /** Another inline call, as Typst (`space`: typed with the space after it, which stays). */
+  | { kind: "rawInline"; from: number; to: number; source: string; space: boolean; marks: RichMarkJSON[] }
 
 /** Where the caret is, for `matchTyped`. */
 export interface TypingContext {
@@ -64,6 +72,8 @@ export interface TypingContext {
   inCell: boolean
   /** The caret is in inline code. */
   inCode: boolean
+  /** The marks at the caret (what typed text gets). */
+  marks?: RichMarkJSON[]
 }
 
 /** The rule the text just typed completes, or `null`. */
@@ -80,6 +90,30 @@ export function matchTyped(context: TypingContext): TypedRule | null {
     const [whole, delimited, src] = math
     if (whole && delimited && src) return { kind: "mathInline", from: before.length - delimited.length, to: before.length, src }
   }
+  return matchInlineCall(context)
+}
+
+/** A typed inline call (`#name(..)[..]`, `#name(..) `), unless it is all its paragraph holds: that becomes a block when the caret leaves (`typedCode.ts`). */
+function matchInlineCall(context: TypingContext): TypedRule | null {
+  const { before, text } = context
+  const marks = context.marks ?? []
+  const whole = (from: number) => context.block === "paragraph" && from === 0 && before === text
+  const call = INLINE_CALL_TYPED.exec(before)
+  if (call) {
+    const [source, name = "", args, body = ""] = call
+    const from = before.length - source.length
+    const mark = styleMarkOf(name, args)
+    if (!mark && whole(from)) return null
+    return mark && body
+      ? { kind: "styled", from, to: before.length, text: body, mark, marks }
+      : { kind: "rawInline", from, to: before.length, source, space: false, marks }
+  }
+  const bare = INLINE_CALL_SPACE_TYPED.exec(before)
+  if (bare) {
+    const from = before.length - bare[0].length
+    if (whole(from)) return null
+    return { kind: "rawInline", from, to: before.length, source: `#${bare[1] ?? ""}`, space: true, marks }
+  }
   return null
 }
 
@@ -94,7 +128,17 @@ export function typingContext(editor: RichEditorSession, pos: number): TypingCon
     block: at.parent,
     inCell,
     inCode: editor.isActive("code"),
+    marks: marksAt(editor, pos),
   }
+}
+
+/** The marks at `pos`, as `resolve` reports them. */
+function marksAt(editor: RichEditorSession, pos: number): RichMarkJSON[] {
+  const marks = (editor.resolve(pos) as { marks?: unknown }).marks
+  if (!Array.isArray(marks)) return []
+  return marks.flatMap((mark: unknown) =>
+    typeof mark === "string" ? [{ type: mark }] : mark && typeof (mark as RichMarkJSON).type === "string" ? [mark as RichMarkJSON] : [],
+  )
 }
 
 /** A step replacing `from..to` with `nodes` (ProseMirror's `replace` step as JSON). */
@@ -125,6 +169,27 @@ export function typedTransaction(rule: TypedRule, start: number, end: number): R
       return {
         steps: [replaceStep(from, start + rule.to, [{ type: "mathInline", attrs: { src: rule.src } }])],
         selection: { type: "text", anchor: from + 1, head: from + 1 },
+      }
+    }
+    case "styled": {
+      const from = start + rule.from
+      const after = from + rule.text.length
+      const mark: RichMarkJSON = rule.mark.attrs ? { type: rule.mark.type, attrs: rule.mark.attrs } : { type: rule.mark.type }
+      return {
+        steps: [replaceStep(from, start + rule.to, [{ type: "text", text: rule.text, marks: [...rule.marks, mark] }])],
+        selection: { type: "text", anchor: after, head: after },
+        // The text typed next is unstyled again, as after the call in Typst.
+        storedMarks: rule.marks,
+      }
+    }
+    case "rawInline": {
+      const from = start + rule.from
+      const atom: RichNodeJSON = { type: "rawInline", attrs: { source: rule.source }, ...(rule.marks.length ? { marks: rule.marks } : {}) }
+      const space: RichNodeJSON[] = rule.space ? [{ type: "text", text: " ", ...(rule.marks.length ? { marks: rule.marks } : {}) }] : []
+      const after = from + 1 + space.length
+      return {
+        steps: [replaceStep(from, start + rule.to, [atom, ...space])],
+        selection: { type: "text", anchor: after, head: after },
       }
     }
   }

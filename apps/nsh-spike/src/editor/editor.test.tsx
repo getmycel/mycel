@@ -135,3 +135,11 @@ test("a typed call closes the menu and becomes a block when the caret leaves; on
   await app.keyboard.press("mod+z")
   await app.waitUntil(() => source(app).includes("\\#line(length: 30%)"))
 })
+
+test("typed styling calls become marks, other inline calls Typst atoms", async () => {
+  const app = await atEnd()
+  // Each rule runs as its closing key goes in: typed in pieces, as a person types.
+  for (const piece of ["\nsay #text(purple)[hi]", " and #emoji.face ", "ok"]) await app.type("id:editor", piece)
+  await app.waitUntil(() => source(app).includes("say #text(purple)[hi] and #emoji.face ok"))
+  expect(app.texts().some((t) => t === "#emoji.face")).toBe(true)
+})

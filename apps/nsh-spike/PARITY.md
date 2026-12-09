@@ -151,7 +151,7 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [ ] Function block with a body: header with name and arguments, editable body, form for name and arguments — `editor/function-view.ts` — deferred (waiting on nsh content node views); smoke: "function block editing works"
 - [x] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — `spike/src/editor/schema.test.ts` round-trips a table with colspan/rowspan
 - [x] Marks that round-trip: bold, italic, underline, strike, code, link — StarterKit marks — schema test
-- [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — in the schema and round-trip; no colouring or styling in the editor (only smallcaps has a class)
+- [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — spike: looks by attribute (`styleMarks.ts: markStyles`, the RichEditor's `styles.marks`: `color[color=purple]`), unit-tested; not yet seen on screen
 - [x] Block attributes `id`, `tight`, `label`; document `template` attribute — `editor/schema.ts: BlockAttributes`, `doc-attrs.ts` — schema test fails without them
 - [ ] Template and default-template options kept in a Yjs map (`DocAttrsSync`) — `editor/doc-attrs.ts` — template header survives reload
 - [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
@@ -165,7 +165,7 @@ Typing and shortcuts (`ShortcutsDialog.vue` is the list):
 - [x] Undo and redo, atom edits one step each — `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` — PORT.md: atom edits are undoable; menu Undo/Redo items are not wired (see E)
 - [x] Paste Typst source becomes blocks; Ctrl+Shift+V pastes plain text — `editor/typst-paste.ts` — smoke: "Pasted Typst source turns into blocks" — spike: `editor/paste.ts`, tested (`editor.test.tsx`, `paste.test.ts`); blocks go in at once (Rust imports synchronously)
 - [x] Typed call (`#image("a.png")`, `#line()`, `#align(center)[hi]`) becomes a block when the caret leaves; one undo restores the text — `editor/typst-code.ts` — smoke: "a typed call closes the menu and becomes a block" — spike: `editor/typedCode.ts`, tested (`editor.test.tsx`, `typedCode.test.ts`); a call in a list item's first paragraph or a table cell stays text, as main's `canReplace` refuses it
-- [ ] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple
+- [x] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple — spike: `editor/styleMarks.ts`, `typing.ts`, tested (`editor.test.tsx`, `typing.test.ts`)
 - [ ] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works"
 - [ ] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block"
 - [x] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only

@@ -9,9 +9,9 @@
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
 import { View, type ContextMenuEvent, type GestureResponderEvent } from "nsh"
-import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession } from "nsh/base"
+import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
-import { computed, onMounted, onUnmounted, ref, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import { registerEditorBridge } from "../pane/editor-bridge"
 import { register } from "../shell/commands"
 import type { PaneKey } from "../shell/layout"
@@ -27,6 +27,7 @@ import LinkBubble from "./LinkBubble.vue"
 import { createSlashMenu, editorTick } from "./menus"
 import { createTypstPaste } from "./paste"
 import { mycelExtensions } from "./schema"
+import { markStyles } from "./styleMarks"
 import { watchTypedCode } from "./typedCode"
 import { watchTypedRules } from "./typing"
 
@@ -91,7 +92,17 @@ onUnmounted(() => {
 const EMPTY_LINE_HINT = "Type / for blocks, # for Typst functions"
 
 const blocks = () => JSON.stringify(editor.getJSON())
-onDocChange(editor, (json) => emit("change", json))
+/** How the document's colours, fills and call marks look (`styleMarks.ts`), kept while they stay the same. */
+const marksLook = shallowRef(markStyles(editor.getJSON()))
+let marksKey = JSON.stringify(marksLook.value)
+onDocChange(editor, (json) => {
+  emit("change", json)
+  const next = markStyles(JSON.parse(json) as RichNodeJSON)
+  const key = JSON.stringify(next)
+  if (key === marksKey) return
+  marksKey = key
+  marksLook.value = next
+})
 watchTypedRules(editor)
 watchTypedCode(editor)
 // After setup, once whoever made this listens.
@@ -234,8 +245,6 @@ const classes = {
     strike: "line-through",
     code: "font-mono bg-muted",
     link: "text-primary underline",
-    smallcaps: "uppercase text-sm",
-    highlight: "bg-warn/30",
   },
   listMarker: "text-muted-foreground",
   taskCheckbox: "mt-1 mr-2 size-4 rounded border border-muted-foreground checked:bg-primary checked:border-primary",
@@ -250,6 +259,7 @@ const classes = {
     <RichEditor
       :editor="editor"
       :classes="classes"
+      :styles="{ marks: marksLook }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => box.setContent(e.contentSize.height)"
