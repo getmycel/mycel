@@ -26,21 +26,21 @@ function port(calls: string[] = []): LooksPort {
     }),
     editorRegions: async (ranges) => {
       calls.push(JSON.stringify(ranges))
-      return { rects: [[{ page: 0, x: 10, y: 20, width: 50, height: 12 }], []], pages: [{ page: 0, image: "data:image/png;base64,AA" }] }
+      return { rects: [[{ page: 0, x: 10, y: 20, width: 50, height: 12 }], []], pages: [] }
     },
   }
 }
 
-test("a rendered block gets its crop by position, and one that draws nothing none", async () => {
+test("a rendered block gets its crop by position, cut from the preview's page, and one that draws nothing none", async () => {
   const calls: string[] = []
-  const looks = await computeLooks(port(calls), doc, SOURCE, [], [PAGE])
+  const looks = await computeLooks(port(calls), doc, SOURCE, [], [PAGE], ["data:image/png;base64,AA"])
   expect(calls).toEqual(["[[4,11],[13,22]]"])
   expect(looks?.blocks.get(4)).toEqual({ source: "x^2", crops: [{ image: "data:image/png;base64,AA", page: PAGE, x: 10, y: 20, width: 50, height: 12 }] })
   expect(looks?.blocks.get(5)).toEqual({ source: "// a note", crops: [] })
 })
 
 test("looks of a compile of other text are none: its offsets don't point into this document", async () => {
-  expect(await computeLooks(port(), doc, "Hi\n", [], [PAGE])).toBeNull()
+  expect(await computeLooks(port(), doc, "Hi\n", [], [PAGE], [])).toBeNull()
 })
 
 test("a problem lands on the block its offset is in, hints dropped, and decorates it unless it is rendered", async () => {
@@ -49,7 +49,7 @@ test("a problem lands on the block its offset is in, hints dropped, and decorate
     { message: "unused", error: false, file: "/doc.typ", start: 6, end: 7 },
     { message: "elsewhere", error: true, file: "/other.typ", start: 0, end: 1 },
   ]
-  const looks = (await computeLooks(port(), doc, SOURCE, issues, [PAGE]))!
+  const looks = (await computeLooks(port(), doc, SOURCE, issues, [PAGE], []))!
   expect(looks.problems.get(0)).toEqual({ to: 4, list: [{ severity: "error", message: "unknown variable: y" }] })
   expect(looks.problems.get(4)).toEqual({ to: 5, list: [{ severity: "warning", message: "unused" }] })
   expect(looks.problems.size).toBe(2)

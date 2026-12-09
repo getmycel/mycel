@@ -12,14 +12,24 @@
 // in a one-line field) and moves the caret on: after an inline atom, into an
 // empty line below a block. Backspace or Delete in the empty field removes
 // the atom; the field losing the keyboard keeps what was typed.
-import { Text, View } from "nsh"
+//
+// A math, raw Typst or call block shows what the page drew of it (main's
+// `block-render.ts`): its crops of the last compile (`looks.ts`), with a rule in
+// the margin and, on hover, a tag that says it opens as Typst. A new look
+// replaces the old one only once it is for this node's source, and the old
+// image stays as the new one's placeholder, so a swap draws no blank frame.
+// A raw block that draws nothing reads as its comment or "Uses …"; the
+// compile's problems in the block show under it.
+import { Image, Text, View } from "nsh"
 import { Input, command, setNodeSelection, type RichNodeViewProps } from "nsh/base"
 import { Typst } from "mycel-native"
-import { computed, ref, watch } from "vue"
+import { computed, ref, shallowRef, watch } from "vue"
 import SourceField from "../source/SourceField.vue"
 import { openRequest } from "./sourceOpen"
 import { replaceStep } from "./typing"
 import { contextOf } from "./editorContext"
+import { atomSource, rawDisplay, type BlockCrop, type BlockLook, type BlockProblem } from "./looks"
+import { WASH } from "../ui/motion"
 import ReferenceChip from "./refs/ReferenceChip.vue"
 
 const props = defineProps<RichNodeViewProps>()
@@ -71,6 +81,57 @@ const chip = computed(() => reference.value !== undefined && !editing.value)
 const draft = ref("")
 /** Whether the draft is a call the block model reads as one (a call only). */
 const invalid = ref(false)
+
+// ---- What the page drew --------------------------------------------------------
+
+/** Points to pixels the page is shown at, at most (main's `RENDER_PT`). */
+const RENDER_PT = 1.6
+/** The look shown: the last one made for this node's source. */
+const look = shallowRef<BlockLook | null>(null)
+/** The look before it, whose images stand in while the new ones load. */
+const before = shallowRef<BlockLook | null>(null)
+const problems = shallowRef<readonly BlockProblem[]>([])
+watch(
+  () => [contextOf(props)?.looks.value, atomSource(props.node)] as const,
+  ([looks, own]) => {
+    const pos = props.getPos()
+    if (!looks || pos === null || pos === undefined) return
+    const found = looks.blocks.get(pos)
+    if (found && found.source === own && found !== look.value) {
+      before.value = look.value
+      look.value = found
+    }
+    problems.value = looks.problems.get(pos)?.list ?? []
+  },
+  { immediate: true },
+)
+/** The crops to show, while the field is closed. */
+const crops = computed(() => (!editing.value && look.value?.crops.length ? look.value.crops : null))
+/** A raw block that draws nothing: how it reads. */
+const note = computed(() => (props.node.type === "rawTypst" && !crops.value ? rawDisplay(source.value) : undefined))
+const noteClass = computed(() => (note.value?.kind === "import" ? "text-sm text-muted-foreground" : "text-sm italic text-muted-foreground"))
+const failing = computed(() => problems.value.some((p) => p.severity === "error"))
+/** The atom's width, which a crop fits into. */
+const room = ref(0)
+const scale = (crop: BlockCrop) => (room.value > 0 ? Math.min(RENDER_PT, room.value / crop.width) : RENDER_PT)
+/** A crop's box, and its page placed so that box shows the crop. */
+const cropBox = (crop: BlockCrop) => ({ width: crop.width * scale(crop), height: crop.height * scale(crop) })
+const pageBox = (crop: BlockCrop) => {
+  const k = scale(crop)
+  return { left: -crop.x * k, top: -crop.y * k, width: crop.page.width * k, height: crop.page.height * k }
+}
+
+/** The frame around what shows. */
+const frame = computed(() => {
+  if (chip.value) return ""
+  if (crops.value) {
+    const rule = props.selected ? "border-primary" : failing.value ? "border-destructive" : "border-border hover:border-primary"
+    return `group relative my-1 border-l-2 pl-3 ${rule} ${WASH}`
+  }
+  const border = props.selected ? (invalid.value ? "border-destructive" : "border-primary") : failing.value ? "border-destructive" : "border-transparent"
+  return ["rounded border bg-muted", inline.value ? "px-1" : "my-1 px-3 py-2", border]
+})
+
 
 function open() {
   if (!props.editor.isEditable) return
@@ -182,11 +243,7 @@ function blurred() {
 </script>
 
 <template>
-  <View :class="chip ? '' : [
-    'rounded border bg-muted',
-    inline ? 'px-1' : 'my-1 px-3 py-2',
-    props.selected ? (invalid ? 'border-destructive' : 'border-primary') : 'border-transparent',
-  ]">
+  <View :class="frame" @layout="(e) => (room = e.bounds.size.width)">
     <!-- A block's source: a code field with Typst's highlighting (src/source/SourceField.vue). -->
     <SourceField
       v-if="editing && !inline"
@@ -210,9 +267,32 @@ function blurred() {
       @blur="blurred"
       @keyPress="(e) => (e.key === 'Escape' ? cancel() : e.key === 'Backspace' && draft === '' ? remove() : undefined)"
     />
+    <View v-else-if="crops" role="button" :accessibilityLabel="`Edit ${shown}`" class="gap-1" @press="pressed">
+      <View v-for="(crop, i) in crops" :key="`${crop.page}:${crop.x}:${crop.y}`" testID="block-render" class="overflow-hidden" :style="cropBox(crop)">
+        <Image
+          :src="crop.image"
+          :placeholder="before?.crops[i]?.image"
+          :fadeDuration="0"
+          accessibilityLabel=""
+          class="absolute"
+          :style="pageBox(crop)"
+        />
+      </View>
+      <Text class="absolute top-0 right-0 rounded border border-border bg-background px-1.5 text-xs text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-120 motion-reduce:transition-none">Typst · click to edit</Text>
+    </View>
     <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" @edit="pressed" />
     <View v-else role="button" :accessibilityLabel="`Edit ${shown}`" @press="pressed">
-      <Text class="font-mono text-sm text-foreground">{{ shown }}</Text>
+      <Text v-if="note" testID="raw-note" :class="noteClass">{{ note?.text }}</Text>
+      <Text v-else class="font-mono text-sm text-foreground">{{ shown }}</Text>
+    </View>
+    <!-- The compile's problems in this block (main's diagnostics under a block). -->
+    <View v-if="problems.length && !editing" class="mt-1 gap-0.5">
+      <Text
+        v-for="problem in problems"
+        :key="`${problem.severity}:${problem.message}`"
+        testID="block-problem"
+        :class="problem.severity === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'"
+      >{{ problem.message }}</Text>
     </View>
   </View>
 </template>

@@ -5,12 +5,16 @@
 // atom extensions' options (`mycelExtensions({ editorId })`); a node view finds
 // the context by that id (`contextOf`).
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
+import { shallowRef, type Ref } from "nsh-vue"
+import { NO_LOOKS, type Looks } from "./looks"
 import type { References } from "./refs/controller"
 
 /** One editor's share, filled in by the parts that have it. */
 export interface EditorContext {
   /** Its references: what `@key` chips show (`extras.ts`). */
   refs?: References
+  /** What its pane's last compile drew of its blocks and found wrong in them (`followLooks.ts`). */
+  looks: Ref<Looks>
 }
 
 const contexts = new Map<string, EditorContext>()
@@ -19,7 +23,7 @@ let next = 0
 /** A new editor's context: `id` goes in `mycelExtensions`; `close` when the editor goes. */
 export function openEditorContext(): { id: string; context: EditorContext; close(): void } {
   const id = `editor${++next}`
-  const context: EditorContext = {}
+  const context: EditorContext = { looks: shallowRef(NO_LOOKS) }
   contexts.set(id, context)
   return { id, context, close: () => contexts.delete(id) }
 }

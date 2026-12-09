@@ -123,7 +123,8 @@ function spanAt(spans: readonly BlockSpan[], offset: number): BlockSpan | undefi
 
 /**
  * The looks of `doc` after a compile of `compiled` that drew pages of
- * `pageSizes`, or `null` when `compiled` isn't `doc` serialized (the editor
+ * `pageSizes` as the images `pages` (the preview's: crops come from these
+ * unless the engine draws a page of its own for them), or `null` when `compiled` isn't `doc` serialized (the editor
  * moved on, or the preview shows other text), so its offsets mean nothing here.
  */
 export async function computeLooks(
@@ -132,6 +133,7 @@ export async function computeLooks(
   compiled: string,
   issues: readonly CompileIssue[],
   pageSizes: readonly PageSize[],
+  pages: readonly string[],
 ): Promise<Looks | null> {
   const serialized = await port.serialize(JSON.stringify(doc))
   if (!serialized || serialized.source !== compiled) return null
@@ -146,7 +148,7 @@ export async function computeLooks(
     const images = new Map(regions.pages.map((page) => [page.page, page.image]))
     rendered.forEach(({ path, node }, i) => {
       const crops = (regions.rects[i] ?? []).flatMap((rect) => {
-        const image = images.get(rect.page)
+        const image = images.get(rect.page) ?? pages[rect.page]
         const page = pageSizes[rect.page]
         if (!image || !page || rect.width <= 0 || rect.height <= 0) return []
         return [{ image, page, x: rect.x, y: rect.y, width: rect.width, height: rect.height }]

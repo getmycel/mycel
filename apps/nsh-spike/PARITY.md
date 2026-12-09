@@ -196,11 +196,11 @@ Bubbles and menus:
 - [x] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
 
 Rendered blocks and look:
-- [ ] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render"
-- [ ] Rendered block cue (2px rule, hover tag "Typst · click to edit") — CSS in `style.css` — smoke: "strips work (rendered-block cue…)"
-- [ ] Rendered crops swap without a blank frame — `block-render.ts` — type elsewhere, crops never disappear (smoke: "must swap without a blank frame")
-- [ ] Raw blocks that draw nothing read as a note (comments) or "uses …" (imports) — `editor/raw-kind.ts` — a `//` comment is a muted aside
-- [ ] Diagnostics on the block they point at (error/warning class, message after) — `editor/diagnostics.ts` — smoke: "its error shows on the block"
+- [x] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render" (`src/editor/looks.ts`, `followLooks.ts`; crops follow the pane's preview compile, so none while the preview is hidden: line 231)
+- [x] Rendered block cue (2px rule, hover tag "Typst · click to edit") — CSS in `style.css` — smoke: "strips work (rendered-block cue…)"
+- [x] Rendered crops swap without a blank frame — `block-render.ts` — type elsewhere, crops never disappear (smoke: "must swap without a blank frame") (the last look stays until one for the node's source comes; the old image is the new one's placeholder; not yet seen by eye)
+- [x] Raw blocks that draw nothing read as a note (comments) or "uses …" (imports) — `editor/raw-kind.ts` — a `//` comment is a muted aside
+- [ ] Diagnostics on the block they point at (error/warning class, message after) — `editor/diagnostics.ts` — smoke: "its error shows on the block" (partial: atoms show the messages under them; other blocks get a rule in the margin (`mycelDiagnostics` node decoration) but no message: NSH decorations draw no widget after a block)
 - [x] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C — spike: `editor/bridge.ts: revealPath` selects and flashes (node decoration, `REVEAL_FADE`); the editors register their bridge with their pane (`Workspace.vue`), tested (`bridge.test.ts`, the preview's jump tests)
 - [ ] Headings look like the template (number, font, size, colour) — `editor/heading-look.ts` — thesis template heading shows "2.1" in its font
 - [ ] Images in the editor resolve to the stored picture; pasted and dropped image files stored with the page — `editor/image.ts: ImageFiles`, `usePageFiles.ts` — smoke: "Paste an image file, then drop one"

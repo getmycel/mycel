@@ -9,3 +9,11 @@ test("opens the sample page as blocks, with its compiled pages beside it", async
   // Typst ran in Rust: the preview shows the first page.
   await app.waitFor("id:page-1");
 });
+
+test("a math, Typst or call block shows what the page drew of it once the preview compiled", async () => {
+  const app = await open("./App.tsx");
+  await app.waitFor("id:page-1");
+  // The rendered blocks of the sample are further down the page.
+  for (let i = 0; i < 12 && app.count("id:block-render") === 0; i++) await app.scroll("id:editor", 300);
+  await app.waitUntil(() => app.count("id:block-render") > 0);
+});

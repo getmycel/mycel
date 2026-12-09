@@ -26,6 +26,8 @@ import { applyLink, formatState, removeLink, setColor, toggleFormat, type Format
 import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
+import { followLooks } from "./followLooks"
+import { previewIn } from "../preview/registry"
 import Backlinks from "./links/Backlinks.vue"
 import FrontMatter from "./frontmatter/FrontMatter.vue"
 import { showDialog } from "../dialogs/dialogs"
@@ -139,6 +141,23 @@ onDocChange(editor, (json) => {
 })
 watchTypedRules(editor)
 watchTypedCode(editor)
+// What the pane's last compile drew of the blocks and found wrong in them (`looks.ts`).
+onUnmounted(
+  followLooks(editor, shared.context, () => {
+    const preview = props.pane ? previewIn(props.pane) : null
+    const engine = preview?.engine.value
+    if (!preview || engine === undefined) return null
+    const compile = preview.session.compile
+    return {
+      source: compile.compiled.value,
+      ok: compile.ok.value,
+      pages: compile.pages.value,
+      issues: compile.issues.value,
+      pageSizes: compile.details.value?.pageSizes ?? null,
+      engine,
+    }
+  }),
+)
 // After setup, once whoever made this listens.
 queueMicrotask(() => {
   emit("session", editor)
