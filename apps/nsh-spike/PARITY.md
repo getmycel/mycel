@@ -38,7 +38,7 @@ Engine (`tauri/engine.rs`, 31 commands):
 Store (`tauri/store.rs`, 10 commands):
 - [x] Page documents as Yjs updates, compaction after 64 — `store_doc_load`, `store_doc_append`, `store_doc_compact` — `parity/parity.ts`: 16 of 16 pages read back the same with yjs
 - [x] Remove a page's document — `store_doc_remove` — delete a page, its updates and assets are gone (`workspace.deletePage`: the page, what is inside it, their documents, asset refs and links; assets themselves go with `collectAssets`). A change that only deletes (a paragraph, a page) is saved too: change detection compares delete sets, not just the state vector
-- [x] Assets (images, files by key) — `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` — `workspace.putAsset` / `getAsset` store and read by SHA-256 key as main; a page's files are listed, read, written, renamed and removed (`workspace.*PageFile`); `collectAssets` deletes what no stored document names (`workspace.rs` tests)
+- [x] Assets (images, files by key) — `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` — `workspace.putAsset` / `getAsset` store and read by SHA-256 key as main; a page's files are listed, read, written, renamed and removed (`workspace.*PageFile`); `collectAssets` deletes what no stored document names, but keeps an asset `putAsset` stored in the last ten minutes that is still being added to a page, as main's `storing` (`workspace.rs` tests)
 - [ ] Meta table (workspace index, menu-bar-hidden flag, recent list) — `store_meta`, `store_set_meta` — index and flags survive a restart
 
 Files on disk (`tauri/files.rs`, 18 commands):

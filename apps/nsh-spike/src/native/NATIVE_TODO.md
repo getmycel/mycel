@@ -62,7 +62,7 @@ package functions, used packages, template starters and files, plugin manifests,
 The five page-file calls (`listPageFiles`, `readPageFile`, `writePageFile`, `renamePageFile`, `removePageFile`) and
 `workspace.collectAssets` (P2) are done too. `collectAssets` keeps every asset key any stored document names (every
 workspace's pages and index, so library packages and fonts), and runs under the workspace's lock; an asset put with
-`putAsset` but not yet in a page counts as unused, as on main without `keep`.
+`putAsset` in the last ten minutes that nothing names yet is kept as being added (main's `storing` set, which its caller passes as `keep`).
 The `library` module's fonts, plugins, granted hosts and `onLibraryChanged` are done (`ext/library.rs`, main's index maps
 `fonts`, `plugins`, `allowedHosts`): every engine gets the fonts, and `settle.rs` allows the granted hosts.
 

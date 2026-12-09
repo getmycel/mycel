@@ -1194,9 +1194,14 @@ impl Pages {
     /// (SHA-256 in hex, as main's `assetKey`).
     pub async fn put_asset(data: Vec<u8>, sys: System) -> Result<String, String> {
         let workspace = workspace(&sys)?;
-        blocking(move || lock(&workspace).store.put_asset(&data))
-            .await
-            .map_err(|e| e.to_string())?
+        blocking(move || {
+            let key = lock(&workspace).store.put_asset(&data)?;
+            // Being added to a page: a collection meanwhile keeps it.
+            lock(storing()).insert(key.clone(), std::time::Instant::now());
+            Ok(key)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Asset `key`'s bytes, or nothing when there is no such asset.
@@ -1323,16 +1328,16 @@ impl Pages {
     }
 
     /// Deletes the assets nothing stored refers to any more: no page of any
-    /// workspace, no library package or font. Returns how many went. Call
-    /// it with no file being added: an asset stored but not yet put in a
-    /// page counts as unused.
+    /// workspace, no library package or font. Returns how many went. An
+    /// asset `put_asset` stored in the last ten minutes that nothing names
+    /// yet is being added to a page, and stays (main's `storing`).
     pub async fn collect_assets(sys: System) -> Result<u32, String> {
         let workspace = workspace(&sys)?;
         blocking(move || {
             // Under the lock throughout: an edit between the scan and the
             // deletes could refer to an asset just counted as unused.
             let opened = lock(&workspace);
-            collect_assets(&opened.store)
+            collect_assets(&opened.store, being_added)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1659,14 +1664,36 @@ fn asset_keys_of(doc: &Doc, keys: &mut std::collections::HashSet<String>) {
     }
 }
 
-/// Deletes the assets in `store` no stored document refers to; returns how
-/// many went. Every document counts (every workspace's pages and index), so
-/// a key is kept whenever anything still names it.
-fn collect_assets(store: &Store) -> Result<u32, String> {
+/// How long an asset stored with `put_asset` counts as being added: the
+/// caller is still putting it in a page (main's `storing` set).
+const STORING_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The assets `put_asset` stored lately, with when: main's `storing`, which
+/// `collect_assets` keeps. Rust can't tell when the caller has put one in a
+/// page, so each counts as being added for [`STORING_FOR`], or until a
+/// collection finds a document naming it.
+fn storing() -> &'static Mutex<HashMap<String, std::time::Instant>> {
+    static STORING: std::sync::OnceLock<Mutex<HashMap<String, std::time::Instant>>> = std::sync::OnceLock::new();
+    STORING.get_or_init(Default::default)
+}
+
+/// The keys `put_asset` stored lately that are still being added.
+fn being_added(used: &std::collections::HashSet<String>) -> std::collections::HashSet<String> {
+    let mut storing = lock(storing());
+    storing.retain(|key, at| !used.contains(key) && at.elapsed() < STORING_FOR);
+    storing.keys().cloned().collect()
+}
+
+/// Deletes the assets in `store` no stored document refers to, but those in
+/// `keep` (being added); returns how many went. Every document counts (every
+/// workspace's pages and index), so a key is kept whenever anything still
+/// names it.
+fn collect_assets(store: &Store, keep: impl Fn(&std::collections::HashSet<String>) -> std::collections::HashSet<String>) -> Result<u32, String> {
     let mut used = std::collections::HashSet::new();
     for name in store.names()? {
         asset_keys_of(&store.load(&name)?, &mut used);
     }
+    used.extend(keep(&used));
     let mut deleted = 0;
     for key in store.asset_keys()? {
         if !used.contains(&key) {
@@ -2385,9 +2412,30 @@ mod tests {
             ydoc::json_to_any(&json!({ "key": font, "fileName": "a.ttf", "addedAt": 1 })),
         );
         save_index(&opened.store, &opened.index, &before).unwrap();
-        assert_eq!(collect_assets(&opened.store).unwrap(), 1);
+        assert_eq!(collect_assets(&opened.store, |_| Default::default()).unwrap(), 1);
         let left = opened.store.asset_keys().unwrap();
         assert!(left.contains(&used) && left.contains(&font) && !left.contains(&unused));
+    }
+
+    #[test]
+    fn an_asset_being_added_should_stay_until_it_is_named_or_its_time_is_up() {
+        let opened = with_page_p();
+        let adding = opened.store.put_asset(&[21]).unwrap();
+        let stale = opened.store.put_asset(&[22]).unwrap();
+        let placed = opened.store.put_asset(&[23]).unwrap();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "x.png", &[23])).unwrap();
+        {
+            let mut storing = lock(storing());
+            let now = std::time::Instant::now();
+            storing.insert(adding.clone(), now);
+            storing.insert(placed.clone(), now);
+            storing.insert(stale.clone(), now.checked_sub(STORING_FOR).unwrap());
+        }
+        assert_eq!(collect_assets(&opened.store, being_added).unwrap(), 1);
+        let left = opened.store.asset_keys().unwrap();
+        assert!(left.contains(&adding) && left.contains(&placed) && !left.contains(&stale));
+        // Named by a page now: no longer being added.
+        assert!(!lock(storing()).contains_key(&placed));
     }
 
     #[test]
