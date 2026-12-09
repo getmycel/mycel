@@ -1315,3 +1315,18 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Cargo:** core can't be a member of the app's workspace (a crate belongs to the nearest workspace above it), so the app's workspace has `exclude = ["core"]` and path dependencies into `core/crates/`. The app's workspace now only has the Tauri crate; unused workspace dependencies and the `wasm` profile moved out.
 - **What crossed the line:** only `typst-world`'s `profile` example, which included the app's default template and checkbox rules at build time. It reads them at run time now, from the app checkout above `core/` or `MYCEL_APP`. `copy-fonts.ts` is split: core copies the engine test fonts, the app copies what it serves.
 - **Checked:** see PROGRESS. The engine WASM built from the submodule is byte-for-byte the same size as `main`'s.
+
+## 2026-12-09 — NSH lane R: linked files, page files, library (port/nsh-native)
+
+- **Linked files:** `files.linkPage` (Rust `Pages.linkPage`) makes or finds the page for an opened file; the sidebar's
+  open flow now shows files as linked pages. The `links` table seeds the opened files when the workspace opens, so a
+  linked page saves, checks and watches after a restart; every save updates the link; a `.mycel` save packs the linked
+  page's files. A file changed while closed refills a page without unsaved edits, and is a conflict (save refused until
+  forced) for one with edits. The four link calls run off the UI thread.
+- **Bug fixed:** `workspace.rs` detected changes by state vector, which a deletion doesn't move: deleted paragraphs and
+  deleted pages weren't saved. It compares snapshots now (learning in `.trail/learnings/`).
+- **Also native:** `followContent`, `closeFile`, the five page-file calls, `collectAssets` (keeps any key any stored
+  document names), `exportBundle`, `fontFaces`, and the library's fonts, plugins, granted hosts and `onLibraryChanged`
+  (`ext/library.rs`; `settle.rs` allows granted hosts).
+- **Left:** library packages (`libraryPackages`, `addLibraryPackage`, `removeLibraryPackage`, `addLibraryFolder`), the
+  package cache, family aliases, then P2. Not tried by hand in the running app.
