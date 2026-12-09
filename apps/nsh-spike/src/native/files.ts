@@ -221,6 +221,17 @@ export async function linkOf(pageId: string): Promise<FileLink | null> {
   return (await Pages.linkOf(pageId)) ?? null
 }
 
+/**
+ * Replaces linked page `pageId`'s content with its file's as it is on disk now
+ * ("load theirs"), dropping the page's unsaved edits, and links it to the file
+ * as it is. Flush pending edits first, then open the page again: the editor's
+ * copy is stale, and edits aren't written until the page is checked again.
+ * "Keep mine" is `saveFile(…, force: true)`.
+ */
+export async function reloadLinked(pageId: string): Promise<void> {
+  return Pages.reloadLinked(pageId)
+}
+
 /** The page opened file `path` is linked to, or `null`. */
 export async function pageOfPath(path: string): Promise<LinkedPage | null> {
   return (await Pages.pageOfPath(path)) ?? null

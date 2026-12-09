@@ -30,6 +30,10 @@ elsewhere) before each compile, and each engine's `page.json` context as main's 
 None of the facade's existing signatures. `library.installPlugin(manifest)` sends only `manifest.spec`: Rust reads the
 manifest itself, so the granted hosts are the package's own, never the caller's. Added (P1, lane R):
 
+- `files.reloadLinked(pageId)` (third pass): "load theirs" for an open file's page whose file changed; flush pending
+  edits first, open the page again after. `workspace/linked.ts` takes its file calls as an optional third argument
+  (`LinkedIo`) so a test can drive it, and exposes `notices` for `FileNotice`, whose prop is now `NoticeSource`.
+
 - `files.linkOpened(pageId, path, saved)`, `files.linkOf(pageId)`, `files.pageOfPath(path)`, `files.openedPages()`
   and the types `FileLink`, `LinkedPage`: opened files as workspace pages linked to their path (main's `link_*`).
   `workspace.toPageMeta` is exported for them.
@@ -131,7 +135,7 @@ counterpart on NSH.
 | `file_write_new` | inside `Files.saveAs` (takes the page's files along) |
 | `file_opened_bytes` | n/a: Rust unpacks `.mycel` itself |
 | `file_reveal` | stub `files.revealInFolder` |
-| `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile` / `reloadFile`; keep = `saveFile(…, force: true)` |
+| `link_check`, `link_reload`, `link_keep` | ✔ `files.checkFile`; reload = `files.reloadLinked(pageId)` (`Pages.reloadLinked`: the page takes its file's content); keep = `saveFile(…, force: true)` (writes at once; main's `link_keep` only lets the next save overwrite) |
 | `link_rename`, `link_remove` | stub `files.renameFile`; ✔ `files.closeFile` (`Files.close`), then `workspace.deletePage` drops the link |
 | `link_get`, `link_find`, `link_opened` | ✔ `files.linkOf` / `pageOfPath` / `linkOpened`, and `files.openedPages` (the "Open files" list): an opened file is a workspace page linked to its path, as on main (decided 2026-12-09); the path-keyed calls stay as the layer under it. `files.linkPage` (`Pages.linkPage`) makes or finds the page for an opened file, which the sidebar's open flow uses. The workspace seeds the opened files from the `links` table when it opens, so a linked page's file saves, checks and watches after a restart; a save updates the link. The link calls run off the UI thread |
 | `link_watch` (+ `linked-file-changed` event) | ✔ `files.watchFile` (`Files.on`) |

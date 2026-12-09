@@ -3,7 +3,7 @@
 // the file bar, its menu and the keyboard shortcuts all call.
 import { Files, Samples, type Opened, type Recent } from "mycel-native"
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
-import { computed, ref } from "nsh-vue"
+import { computed, ref, type Ref } from "nsh-vue"
 
 /** The engine the preview compiles in, given the document's files. */
 export const ENGINE = 1
@@ -121,3 +121,15 @@ export function useDocument(options: DocumentOptions = {}) {
 }
 
 export type Document = ReturnType<typeof useDocument>
+
+/** What `FileNotice` reads and calls: the document, or an open file's page (`workspace/linked.ts`). */
+export interface NoticeSource {
+  title: Readonly<Ref<string>>
+  path: Readonly<Ref<string | null>>
+  notice: Readonly<Ref<Notice | null>>
+  /** Load theirs: the file's content as it is on disk now. */
+  reload(): unknown
+  /** Keep mine with `force`: written over the file. */
+  save(force?: boolean): unknown
+  dismiss(): unknown
+}

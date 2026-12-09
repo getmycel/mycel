@@ -123,7 +123,7 @@ Open files (single files from disk):
 - [x] Hint text "Each saves to its own file with Ctrl+S." — `OpenFiles.vue` — shown above the rows
 - [~] Close file with unsaved changes asks Save / Don't save / Cancel — `useDesktop.ts: closeFile` — dialog "Close file" (`files.linkPage` is native; not yet tried by hand)
 - [ ] Save As on a workspace page moves it out of the workspace after a confirm — `useDesktop.ts: saveAs` ("will be saved as a file and leave the workspace") — Save as file
-- [ ] An outside change reloads a clean page, asks about a dirty one (Load theirs / Keep mine) — `useDesktop.ts: askAboutLinked` — "File changed on disk" dialog (done in spike for the one file, see E)
+- [x] An outside change to an open file's page, Load theirs / Keep mine — `useDesktop.ts: askAboutLinked` — "File changed on disk" (`workspace/linked.ts`: checked when the page shows, watched while it shows, and found by a refused save; the notice bar `FileNotice` offers Load theirs, Rust `Pages.reloadLinked` refilling the page, and Keep mine, a forced save; a deleted file is announced. Main asks about every change, clean page or not, as here. `linked.test.tsx` presses both; not tried by hand)
 
 Local folders:
 - [~] Add folder, project list with refresh, "Looking for Typst documents…", "No Typst documents here." — `FolderProjects.vue`, `useLocalFolders.ts` — add a folder with two projects, both listed (UI done; folder calls are Rust stubs)
@@ -318,7 +318,7 @@ Dialogs:
 - [~] Library Plugins: built-in listed ("Comes with Mycel"), installed removable, install from Universe or library after a review (hosts, commands), sites pages may fetch from with "Stop allowing" — `PluginsPanel.vue`, `usePlugins.ts` — built (built-in, installed, review before install, allowed sites); not driven in a test
 - [ ] Workspace dialog — see A
 - [~] Confirm dialogs (safe action focused, Esc cancels) and three-way choose — `ConfirmDialog.vue`, `AppDialogs.vue: askDialog` — `PromptDialog.vue` with `confirm`, `choose` and `inform` (safe action first, Esc cancels): the unsaved-changes question is tested, the rest follow the same dialog
-- [~] "File changed on disk" with Load theirs / Keep mine, "<name> changed on disk since Mycel last saved it. Overwrite it with this page?" — `useDesktop.ts` — spike shows a notice bar with Load theirs / Keep mine (one file), overwrite prompt is a bar not a dialog
+- [~] "File changed on disk" with Load theirs / Keep mine, "<name> changed on disk since Mycel last saved it. Overwrite it with this page?" — `useDesktop.ts` — a notice bar with Load theirs / Keep mine, for the opened document and for an open file's page (`linked.ts`); a bar, not a dialog. Keep mine writes at once (main's Cancel only lets the next save overwrite)
 - [ ] "Files changed on disk" prompt for chapters and other files — `useDesktop.ts: writeFiles` — save with a changed chapter asks
 - [~] "Unsaved changes" on window close and before update restart — `useDesktop.ts: confirmUnsaved` — `useUnsavedGuard` and `guarded` ask before Close, Quit and update restart; tested through the close button; the files lane's `doc.dirty` is wired in `Workspace.vue`
 - [~] Update notice: "Mycel x is available.", Update and restart, Later; downloading and installing phases — `UpdateNotice.vue`, `useAppUpdate.ts` — built (`UpdateNotice.vue`, `updates.ts`: later, downloading, installing); not tested, needs lane R's updater

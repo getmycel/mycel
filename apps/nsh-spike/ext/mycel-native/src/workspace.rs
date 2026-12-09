@@ -1134,6 +1134,37 @@ impl Pages {
         .map_err(|e| e.to_string())?
     }
 
+    /// Replaces linked page `id`'s content with its file's as it is on disk
+    /// now, dropping the page's unsaved edits ("load theirs" when the file
+    /// changed under them); the page is linked to the file as it is now.
+    /// Open the page again afterwards: the editor's copy is stale, and edits
+    /// aren't written until the page is checked again.
+    pub async fn reload_linked(id: String, sys: System) -> Result<(), String> {
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let path = {
+                let opened = lock(&workspace);
+                links::link(&opened.store, &id)?
+                    .ok_or_else(|| format!("page {id} isn't linked to a file"))?
+                    .path
+            };
+            // Read and parsed before the workspace's lock: the UI's thread
+            // takes it to edit.
+            crate::files::reread(&path)?;
+            let contents = crate::files::contents(&path)?;
+            let disk = crate::files::known(&path)?;
+            let filling = Filling::of(&contents);
+            let mut opened = lock(&workspace);
+            refill(&opened, &id, &path, &filling, disk)?;
+            if let Some((_, writable)) = opened.pages.get_mut(&id) {
+                *writable = false;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     /// Lets page `id`'s title follow its content again: its first heading,
     /// else its first text, else `auto_title`, else "Untitled".
     pub async fn follow_content(
@@ -1820,23 +1851,39 @@ fn link_file(
             keep_known: Some(link.disk),
         });
     }
+    refill(opened, &page_id, path, filling, disk)?;
+    Ok(Linked {
+        page_id,
+        keep_known: None,
+    })
+}
+
+/// Replaces linked page `page_id`'s content with `filling` (file `path`'s,
+/// `disk` its bytes as just read), unsaved edits and all, and links it to
+/// the file as it is now.
+fn refill(opened: &Opened, page_id: &str, path: &str, filling: &Filling, disk: Option<Vec<u8>>) -> Result<(), String> {
+    let loaded;
+    let doc = match opened.pages.get(page_id) {
+        Some((doc, _)) => doc,
+        None => {
+            loaded = opened.store.load(&page_doc_name(page_id))?;
+            &loaded
+        }
+    };
     let doc_before = doc.transact().snapshot();
     filling.write(&opened.store, doc)?;
-    save(&opened.store, &page_doc_name(&page_id), doc, &doc_before)?;
+    save(&opened.store, &page_doc_name(page_id), doc, &doc_before)?;
+    record_links(&opened.store, &opened.index, page_id, page_links_of(doc))?;
     let saved = typst_of(&page_node(doc)?)?;
     links::set_link(
         &opened.store,
-        &page_id,
+        page_id,
         &links::Link {
             path: path.to_owned(),
             disk,
             saved,
         },
-    )?;
-    Ok(Linked {
-        page_id,
-        keep_known: None,
-    })
+    )
 }
 
 /// A page's link to a file on disk.
@@ -2146,6 +2193,20 @@ mod tests {
         let linked = link_file(&opened, "/a.typ", "notes", &filling("= Theirs"), disk("= Theirs"), 2).unwrap();
         assert_eq!(linked.keep_known, Some(disk("= Hi")));
         assert!(page_source(&opened, &id).contains("= Mine"));
+    }
+
+    #[test]
+    fn loading_theirs_should_replace_the_page_s_edits_and_link_the_file_as_it_is() {
+        let opened = empty_workspace();
+        let id = link_file(&opened, "/b.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
+        let doc = opened.store.load(&page_doc_name(&id)).unwrap();
+        let before = doc.transact().snapshot();
+        filling("= Mine").write(&opened.store, &doc).unwrap();
+        save(&opened.store, &page_doc_name(&id), &doc, &before).unwrap();
+        refill(&opened, &id, "/b.typ", &filling("= Theirs"), disk("= Theirs")).unwrap();
+        let link = links::link(&opened.store, &id).unwrap().unwrap();
+        assert!(page_source(&opened, &id).contains("= Theirs"));
+        assert_eq!((link.disk, link.saved), (disk("= Theirs"), page_source(&opened, &id)));
     }
 
     #[test]

@@ -203,6 +203,17 @@ pub(crate) fn contents(path: &str) -> Result<Contents, String> {
     })
 }
 
+/// Reads opened file `path` again: what Mycel knows it by becomes what is
+/// on disk now (a `.mycel` file's contents are unpacked again when asked).
+pub(crate) fn reread(path: &str) -> Result<(), String> {
+    known(path)?;
+    let _writing = lock(&WRITES);
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    lock(carried()).remove(path);
+    lock(opened()).insert(path.to_owned(), Some(bytes));
+    Ok(())
+}
+
 /// Makes `path` an opened file Mycel last read or wrote as `disk`, unless it
 /// is one already: a linked page's file after a restart.
 pub(crate) fn seed_known(path: &str, disk: Option<Vec<u8>>) {
@@ -1231,6 +1242,24 @@ mod tests {
             (outcome.as_str(), again.title.as_str(), again.source.as_str(), rels),
             ("saved", "Linked page", "= Two", vec!["new.png", "packages/preview/kept/1.0.0/lib.typ"])
         );
+    }
+
+    #[test]
+    fn a_linked_file_should_save_again_after_a_restart_and_refuse_an_outside_change() {
+        let dir = folder("save-restart-save");
+        let file = dir.join("page.typ");
+        std::fs::write(&file, "= One").unwrap();
+        let path = open(&file).unwrap().path;
+        assert_eq!(save(&path, b"= Two", false).unwrap(), "saved");
+        // A restart: this run's memory is gone; the link seeds what was written.
+        lock(opened()).remove(&path);
+        seed_known(&path, Some(b"= Two".to_vec()));
+        assert_eq!(save(&path, b"= Three", false).unwrap(), "saved");
+        assert_eq!(save(&path, b"= Four", false).unwrap(), "saved");
+        std::fs::write(&file, "= Theirs").unwrap();
+        assert_eq!(save(&path, b"= Five", false).unwrap(), "changed");
+        reread(&path).unwrap();
+        assert_eq!(save(&path, b"= Five", false).unwrap(), "saved");
     }
 
     #[test]
