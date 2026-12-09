@@ -245,13 +245,19 @@ const notice = computed(() => {
 })
 const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : !doc.dirty.value && doc.path.value !== null))
 const starred = computed(() => shown.value?.starred === true)
+/** The titles of the two panes, for the switch a narrow window shows (the title now: a rename shows at once; a pane without a page: empty). */
+const titleOf = (shownPage: { id: string; title: string } | null) => (shownPage ? (store.get(shownPage.id)?.title ?? shownPage.title) : "")
+const paneTitles = () => ({
+  a: page.value ? titleOf(page.value) : doc.title.value,
+  b: showsPage("b") ? titleOf(pageOf("b")) : "",
+})
 /** Each pane's source mode (`src/source/`): its block editor says which document it shows. */
 const sourceA = sourceModeOf("a")
 const sourceB = sourceModeOf("b")
 </script>
 <template>
   <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">
-    <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)">
+    <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)" :paneTitles="paneTitles">
       <template #title><FileTitle :doc="doc" /></template>
       <template #actions>
         <IconButton
