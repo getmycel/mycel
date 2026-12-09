@@ -25,6 +25,25 @@
     "defaultSize": { "width": 1280, "height": 800 },
     "minSize": { "width": 720, "height": 480 }
   },
+  "updater": {
+    "url": "https://github.com/getmycel/mycel/releases/download/nsh-channel/latest.json",
+    "publicKey": "XQ8R0RjwLya7BbJsVOJTro5j2oH8AC0XQXj2iNOj720="
+  },
+  "store": {
+    "locales": {
+      "en-US": {
+        "name": "Mycel",
+        "shortDescription": "A Typst-native workspace for notes and documents",
+        "description": "Mycel is a self-hosted, Typst-native workspace: write pages in a block editor, see them typeset by Typst, and export PDF, HTML or portable .typ files.",
+        "marketingUrl": "https://getmycel.dev"
+      }
+    },
+    "linux": {
+      "license": "AGPL-3.0-or-later",
+      "developer": "Mycel",
+      "categories": ["Office"]
+    }
+  },
   "capabilities": {
     "network": { "hosts": ["packages.typst.org"] },
     "picker": true,
