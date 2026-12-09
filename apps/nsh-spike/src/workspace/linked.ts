@@ -193,12 +193,15 @@ export function useLinkedFiles(
       const opened = await files.saveFileAs(text, meta.title || "Untitled", meta.file, PAGE_ENGINE)
       if (!opened) return false
       await files.linkOpened(id, opened.path, text)
-      // The files written beside a .typ are known as written.
-      if (!opened.path.toLowerCase().endsWith(".mycel")) await project.noteProjectFiles(opened.path, opened.files)
       saved.value = { ...saved.value, [id]: text }
       notice.value = null
       await store.refresh()
-      store.say(`Saved ${nameOf(opened.path)}`)
+      // The files beside a .typ go through the same check as a save (main's
+      // `write`): one already there and different is replaced only when the
+      // user agrees, and the ones written are known as written.
+      if (opened.path.toLowerCase().endsWith(".mycel") || (await writeFiles(id, opened.path))) {
+        store.say(`Saved ${nameOf(opened.path)}`)
+      }
       return true
     } catch (error) {
       store.say(`Couldn't save: ${String(error)}`)

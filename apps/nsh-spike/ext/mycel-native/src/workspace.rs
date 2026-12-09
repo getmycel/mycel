@@ -1203,14 +1203,7 @@ impl Pages {
             let filling = Filling::of(&contents);
             let opened = lock(&workspace);
             let linked = link_file(&opened, &path, &contents.title, &filling, disk, now_millis())?;
-            // A `.typ` file's other files are known as just read, so a save
-            // can tell an outside change from Mycel's own; pages linked
-            // before this was kept start knowing them now.
-            if !crate::files::is_mycel(std::path::Path::new(&path))
-                && (linked.filled || links::link_files(&opened.store, &linked.page_id)?.is_empty())
-            {
-                links::replace_link_files(&opened.store, &linked.page_id, &contents.files)?;
-            }
+            note_taken_files(&opened.store, &linked, &path, &contents.files)?;
             if let Some(kept) = linked.keep_known {
                 crate::files::set_known(&path, kept);
             }
@@ -2122,6 +2115,18 @@ fn link_file(
     })
 }
 
+/// After [`link_file`] linked `.typ` file `path`: a page made or refilled
+/// from it knows the `files` it took as just read, so a save can tell an
+/// outside change from Mycel's own. A page that kept its content knows only
+/// what it knew: noting disk bytes it never read would let a save overwrite
+/// them without asking.
+fn note_taken_files(store: &Store, linked: &Linked, path: &str, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    if !linked.filled || crate::files::is_mycel(std::path::Path::new(path)) {
+        return Ok(());
+    }
+    links::replace_link_files(store, &linked.page_id, files)
+}
+
 /// Replaces linked page `page_id`'s content with `filling` (file `path`'s,
 /// `disk` its bytes as just read), unsaved edits and all, and links it to
 /// the file as it is now.
@@ -2413,6 +2418,40 @@ mod tests {
         assert_eq!(known, [("chapters/one.typ".to_owned(), b"Two".to_vec())]);
         assert!(with_linked(&workspace, "/elsewhere.typ", links::link_files).is_err(), "{id} only");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Links `main.typ` in a fresh folder beside a `refs.bib` on disk; with
+    /// `relink`, links it a second time first, as a page linked before
+    /// Mycel kept its files (it keeps its content, so isn't filled). Returns
+    /// what saving other bytes to `refs.bib` answers.
+    fn save_over_refs_after_linking(name: &str, relink: bool) -> String {
+        let dir = std::env::temp_dir().join(format!("mycel-nsh-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.typ"), "= Main").unwrap();
+        std::fs::write(dir.join("refs.bib"), "theirs").unwrap();
+        let path = dir.join("main.typ").to_str().unwrap().to_owned();
+        let files = [("refs.bib".to_owned(), b"theirs".to_vec())];
+        let opened = empty_workspace();
+        let mut linked = link_file(&opened, &path, "main", &filling("= Main"), disk("= Main"), 1).unwrap();
+        if relink {
+            linked = link_file(&opened, &path, "main", &filling("= Main"), disk("= Main"), 2).unwrap();
+        }
+        note_taken_files(&opened.store, &linked, &path, &files).unwrap();
+        let workspace: Handle = Arc::new(Mutex::new(opened));
+        let answer = crate::project::save_file_in(&workspace, &path, "refs.bib", b"mine", false).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        answer
+    }
+
+    #[test]
+    fn a_page_filled_from_a_file_should_know_the_files_it_took() {
+        assert_eq!(save_over_refs_after_linking("filled", false), "saved");
+    }
+
+    #[test]
+    fn a_page_that_kept_its_content_should_not_take_the_files_on_disk_as_known() {
+        assert_eq!(save_over_refs_after_linking("kept", true), "changed");
     }
 
     #[test]
