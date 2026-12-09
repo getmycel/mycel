@@ -28,6 +28,7 @@ import { useUnsavedGuard } from "./src/dialogs/unsaved"
 import UpdateNotice from "./src/dialogs/UpdateNotice.vue"
 import BlockedHostPrompt from "./src/library/BlockedHostPrompt.vue"
 import MissingFontsNotice from "./src/library/MissingFontsNotice.vue"
+import { templateFiles, templateTitle, useTemplateSink } from "./src/library/newFromTemplate"
 import { COMMANDS, isEnabled, register, run, shortcutOf } from "./src/shell/commands"
 import Button from "./src/ui/Button.vue"
 import Chip from "./src/ui/Chip.vue"
@@ -177,13 +178,20 @@ function readFiles(key: "a" | "b", id: string | null, into: typeof filesA) {
     if (fileReads[key] === read) into.value = files
   })
 }
-watch([() => page.value?.id ?? null, () => pages.generation.value], ([id]) => readFiles("a", id, filesA), { immediate: true })
-// A mirroring second pane lists the first's files.
-watch(
-  [() => (ownSide.value ? pagesB.page.value?.id : null) ?? null, () => pagesB.generation.value, () => page.value?.id ?? null, () => pageIn("b")],
-  ([own, , shownA, want]) => readFiles("b", own ?? (want !== null && want === shownA ? shownA : null), filesB),
-  { immediate: true },
-)
+/** The page whose files pane `key`'s rail lists: its own, or (the second pane) the first's while it mirrors it. */
+const filesPageOf = (key: "a" | "b"): string | null => {
+  if (key === "a") return page.value?.id ?? null
+  if (ownSide.value) return pagesB.page.value?.id ?? null
+  const want = pageIn("b")
+  return want !== null && want === page.value?.id ? want : null
+}
+watch([() => filesPageOf("a"), () => pages.generation.value], ([id]) => readFiles("a", id, filesA), { immediate: true })
+watch([() => filesPageOf("b"), () => pagesB.generation.value], ([id]) => readFiles("b", id, filesB), { immediate: true })
+/** A rail added or deleted files: both panes list them again (the second may mirror the first's page). */
+const reloadFiles = () => {
+  readFiles("a", filesPageOf("a"), filesA)
+  readFiles("b", filesPageOf("b"), filesB)
+}
 useWorkspaceCommands(store, () => page.value?.id ?? null)
 // Save writes an open file's page to its file; without one, the document.
 onUnmounted(
@@ -226,6 +234,13 @@ useExportTarget({
   source: () => (page.value ? pages.source.value : doc.source.value),
   from: () => (page.value ? null : doc.path.value),
   flush: () => pages.flush(),
+  // A page's files go with a .typ export, which is then a .zip; an opened file's own are beside it on disk.
+  files: async () => (page.value ? await pageFilesOf(page.value.id) : []),
+})
+// "New from template…" makes a page of the template's starter and shows it; a failure is told by the dialog that asked.
+useTemplateSink(async (starter, spec) => {
+  const id = await store.addFromTemplate(templateTitle(starter, spec), starter.source, templateFiles(starter))
+  if (id === undefined) throw new Error(store.message.value || "the page couldn't be made")
 })
 
 // A file opened (or reloaded) as the standalone document is what shows.
@@ -239,13 +254,19 @@ const notice = computed(() => {
 })
 const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : !doc.dirty.value && doc.path.value !== null))
 const starred = computed(() => shown.value?.starred === true)
+/** The titles of the two panes, for the switch a narrow window shows (the title now: a rename shows at once; a pane without a page: empty). */
+const titleOf = (shownPage: { id: string; title: string } | null) => (shownPage ? (store.get(shownPage.id)?.title ?? shownPage.title) : "")
+const paneTitles = () => ({
+  a: page.value ? titleOf(page.value) : doc.title.value,
+  b: showsPage("b") ? titleOf(pageOf("b")) : "",
+})
 /** Each pane's source mode (`src/source/`): its block editor says which document it shows. */
 const sourceA = sourceModeOf("a")
 const sourceB = sourceModeOf("b")
 </script>
 <template>
   <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">
-    <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)">
+    <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)" :paneTitles="paneTitles">
       <template #title><FileTitle :doc="doc" /></template>
       <template #actions>
         <IconButton
@@ -285,7 +306,7 @@ const sourceB = sourceModeOf("b")
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editorStripEnd="{ pane }"><SourceSwitch v-if="showsPage(pane.key)" :pane="pane" /></template>
-      <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" /></template>
+      <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" :pageId="filesPageOf(pane.key)" @changed="reloadFiles" /></template>
       <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
       <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
       <template #editor="{ pane }">

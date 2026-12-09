@@ -9,7 +9,7 @@ import { run, startCommands } from "../../shell/commands"
 import Button from "../../ui/Button.vue"
 import DialogHost from "../DialogHost.vue"
 import { closeWindow } from "../windowCommands"
-import { useExportTarget } from "../exports"
+import { exportAs, useExportTarget } from "../exports"
 import { usePaletteSource } from "../palette"
 import { notify } from "../toasts"
 import { useUnsavedGuard } from "../unsaved"
@@ -35,6 +35,20 @@ useExportTarget({
   source: () => SOURCE,
   from: () => null,
 })
+// The same document with files: its Typst export is a .zip.
+const bytes = (text: string) => new TextEncoder().encode(text)
+const exportWithFiles = () =>
+  void exportAs("export-typst", {
+    engineId: () => 1,
+    title: () => "Thesis",
+    source: () => SOURCE,
+    from: () => null,
+    files: async () => [
+      { path: "refs.bib", data: bytes("@book{a}") },
+      { path: "img/pic.png", data: new Uint8Array([137, 80, 78, 71]) },
+      { path: "main.typ", data: bytes("not the document") },
+    ],
+  })
 </script>
 
 <template>
@@ -42,6 +56,7 @@ useExportTarget({
     <Text testID="opened" class="text-sm text-foreground">{{ opened }}</Text>
     <Button testID="toast" label="Toast" @press="() => notify('Exported PDF')" />
     <Button testID="export" label="Export…" @press="() => run('export')" />
+    <Button testID="export-zip" label="Export with files" @press="exportWithFiles" />
     <Button testID="close" label="Close window" @press="() => void closeWindow()" />
     <DialogHost />
   </View>

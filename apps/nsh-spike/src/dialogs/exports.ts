@@ -12,6 +12,7 @@ import { isNotNative } from "../native/not-native"
 import { loadSetting, saveSetting } from "../native/app"
 import { register } from "../shell/commands"
 import { showDialog } from "./dialogs"
+import { zipStored } from "./zip"
 import { notify } from "./toasts"
 
 export type ExportFormat = "export-pdf" | "export-mycel" | "export-html" | "export-typst"
@@ -25,7 +26,7 @@ export const FORMATS: readonly { id: ExportFormat; label: string; detail: string
     detail: "One file with the Typst source, its files and the packages it uses; opens in Mycel anywhere.",
   },
   { id: "export-html", label: "Web page (.html)", detail: "Typst's HTML export; page layout is left out." },
-  { id: "export-typst", label: "Typst source (.typ)", detail: "Plain Typst for the typst command line." },
+  { id: "export-typst", label: "Typst source (.typ)", detail: "Plain Typst for the typst command line; a page with files comes as a .zip." },
 ]
 
 /** Where the last choice is kept: main's key and its values. */
@@ -44,6 +45,8 @@ export interface ExportTarget {
   from: () => string | null
   /** Settles a pending compile first (edit mode compiles later). */
   flush?: () => void | Promise<void>
+  /** The page's files besides its main document, with their bytes; a Typst export with any is a `.zip`. */
+  files?: () => readonly { path: string; data: Uint8Array }[] | Promise<readonly { path: string; data: Uint8Array }[]>
 }
 
 const target = shallowRef<ExportTarget | null>(null)
@@ -110,9 +113,19 @@ export async function exportAs(format: ExportFormat, doc: ExportTarget): Promise
       if (html.html === null) throw new Error(html.diagnostics.find((d) => d.severity === "error")?.message ?? "Typst couldn't make a web page of it")
       data = encoder.encode(html.html)
     } else if (format === "export-typst") {
-      name = `${stem}.typ`
-      label = "Typst source"
-      data = encoder.encode(await doc.source())
+      const source = encoder.encode(await doc.source())
+      // A page with files is a project: `<name>/main.typ` and the files at their paths, so `typst compile main.typ` works once unpacked.
+      // A file named main.typ is never one of the page's (it is the document), but it must not replace it.
+      const files = ((await doc.files?.()) ?? []).filter((file) => file.path !== "main.typ")
+      if (files.length) {
+        name = `${stem}.zip`
+        label = "Typst source with its files (.zip)"
+        data = zipStored([{ path: `${stem}/main.typ`, data: source }, ...files.map((file) => ({ path: `${stem}/${file.path}`, data: file.data }))])
+      } else {
+        name = `${stem}.typ`
+        label = "Typst source"
+        data = source
+      }
     } else {
       name = `${stem}.mycel`
       label = ".mycel file"

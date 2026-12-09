@@ -74,6 +74,21 @@ export async function startFromTemplate(spec: string): Promise<void> {
   }
 }
 
+/**
+ * The title of the page a starter makes: the starter's own name when the
+ * package has several, else the package's (`@preview/charged-ieee:0.4.1` is
+ * `charged-ieee`), as main's `newFromTemplate`.
+ */
+export function templateTitle(starter: TemplateStarter, spec: string): string {
+  const chosen = starter.starters.length > 1 ? starter.starters.find((s) => s.entrypoint === starter.entrypoint)?.name : undefined
+  return chosen || /^@[^/]+\/([^:]+):/.exec(spec)?.[1] || "Untitled"
+}
+
+/** The starter's files for the page: its source is the page itself, so a file named `main.typ` is left out. */
+export function templateFiles(starter: TemplateStarter): { path: string; data: Uint8Array }[] {
+  return starter.files.filter((file) => file.path !== "main.typ")
+}
+
 /** Opens the gallery. */
 export function openGallery(): void {
   showDialog("gallery")

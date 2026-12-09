@@ -190,3 +190,20 @@ test("renaming an open file keeps its extension, and its page follows the new na
   expect(await store.renameFile(id, "b.mycel")).toBe(false)
   expect(backend.pages().find((p) => p.id === id)?.file).toBe("/docs/b.typ")
 })
+
+test("a page made from a template's starter is a page of the tree, revealed, shown, and says so", async () => {
+  const opened: string[] = []
+  const backend = memoryBackend({ pages: seed })
+  const store = createWorkspaceStore(backend, { open: (id) => opened.push(id) })
+  await store.start()
+  const id = await store.addFromTemplate("ieee", "= Paper", [{ path: "refs.bib", data: new Uint8Array([1]) }])
+  expect(backend.log.imported).toEqual(["ieee"])
+  expect(store.get(id!)?.file).toBeNull()
+  expect(opened.at(-1)).toBe(id)
+  expect(store.message.value).toBe("New page from ieee")
+  // A refused page is a message, not a page.
+  backend.importPage = () => notNative("workspace.importPage")
+  expect(await store.addFromTemplate("x", "", [])).toBeUndefined()
+  expect(store.message.value).toBe("Make the page isn't available yet")
+  expect(opened.length).toBe(1)
+})
