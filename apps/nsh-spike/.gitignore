@@ -29,3 +29,14 @@ target/
 /src/shell/fixture/MountProbe.tsx
 /src/shell/fixture/ShellFixture.tsx
 /src/ui/gallery/Gallery.tsx
+/src/preview/PreviewPane.tsx
+/src/preview/FollowToggle.tsx
+/src/preview/ZoomBar.tsx
+/src/preview/CompileStatus.tsx
+/src/pane/DocumentRail.tsx
+/src/pane/ContentsList.tsx
+/src/pane/FilesList.tsx
+/src/pane/PaneRail.tsx
+/src/pane/PaneBar.tsx
+/src/ui/ListRow.tsx
+/src/preview/fixture/PreviewFixture.tsx

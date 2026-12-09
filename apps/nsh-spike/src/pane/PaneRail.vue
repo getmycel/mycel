@@ -1,0 +1,63 @@
+<script setup lang="ts">
+// A pane's document rail, connected: the headings come from the pane's
+// editor (its bridge), the files from the page (`files`, the pages lane's),
+// which of them the last compile read from the pane's preview. The fold is
+// the remembered one, except beside a narrow editor side, where it shows
+// folded unless the user opened it there.
+import { computed, onUnmounted, watch } from "vue"
+import { previewFor } from "../preview/registry"
+import type { PaneContext } from "../shell/layout"
+import { editorSideWidth } from "../shell/sizes"
+import DocumentRail from "./DocumentRail.vue"
+import { editorBridge } from "./editor-bridge"
+import type { PageFileEntry } from "./pageFiles"
+import { railFolded } from "./prefs"
+import { createRail, NARROW_SIDE, openedWhileNarrow, setOpenedWhileNarrow, shownFolded } from "./rail"
+
+const props = defineProps<{
+  pane: PaneContext
+  /** The page's files besides `main.typ`. */
+  files?: readonly PageFileEntry[]
+  /** The file shown, `null` for the main document. */
+  current?: string | null
+}>()
+const emit = defineEmits<{ show: [path: string | null] }>()
+
+const rail = createRail()
+const { session } = previewFor(props.pane.key)
+
+watch(
+  () => editorBridge(props.pane.key),
+  (bridge) => rail.attach(bridge),
+  { immediate: true },
+)
+onUnmounted(() => rail.dispose())
+
+const narrow = computed(() => {
+  const width = editorSideWidth(props.pane.key)
+  return width !== null && width < NARROW_SIDE
+})
+
+watch(narrow, (now) => !now && setOpenedWhileNarrow(props.pane.key, false))
+
+const folded = computed(() => shownFolded(railFolded.get(), narrow.value, openedWhileNarrow(props.pane.key)))
+function fold(next: boolean) {
+  if (narrow.value) setOpenedWhileNarrow(props.pane.key, !next)
+  else railFolded.set(next)
+}
+</script>
+
+<template>
+  <DocumentRail
+    :outline="rail.outline.value"
+    :active="rail.active()"
+    :entries="props.files ?? []"
+    :includes="session.compile.details.value?.includes ?? []"
+    :used="session.compile.used.value"
+    :current="props.current ?? null"
+    :folded="folded"
+    @jump="(entry) => void rail.jump(entry)"
+    @show="(path) => emit('show', path)"
+    @fold="fold"
+  />
+</template>
