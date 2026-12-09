@@ -17,7 +17,7 @@ Path shorthand: `tauri/` = `apps/desktop-mobile/src-tauri/src/`, `web/` = `apps/
 
 Engine (`tauri/engine.rs`, 31 commands):
 - [x] Compile a page to pages and diagnostics — `engine_set_main`, `engine_set_file`, `engine_compile` — type in the editor, the preview and the error list follow (`spike/ext/mycel-native/src/lib.rs`: `Typst.compile`)
-- [~] One engine per open pane, freed on close — `engine_close` — spike makes an engine per id on first use; freeing on pane close is not done or checked
+- [x] One engine per open pane, freed on close — `engine_close` — Rust makes an engine per id on first use and `Typst.close` (`engine.closeEngine`) frees it with its drawn pages, files and details (`native.test.ts`); the panes calling it is lane A's
 - [x] Blocks to Typst and Typst to blocks — `engine_blocks_to_typst`, `engine_typst_to_blocks` — `Typst.toBlocks` / `toTypst`; `schema.test.ts` round-trips Mycel's sample documents
 - [x] Requests settle loop (packages, `request()` hosts, refused hosts reported) — `engine_resolve_resource`, `engine_resolve_resource_error`, `engine_set_context` — a page importing `@preview/oxifmt:0.2.1` compiles; a request to an unallowed host is listed under the preview (smoke: "plugins work")
 - [~] Package archives kept across restarts, used-package list — `engine_add_package_archive`, `engine_used_packages`, `engine_package_paths`, `engine_package_file` — spike keeps packages for the run only and packs the last compile's packages into `.mycel`; reload compiles without asking Universe again (smoke: "Packages are cached")
@@ -25,18 +25,18 @@ Engine (`tauri/engine.rs`, 31 commands):
 - [x] System fonts — `engine::system_fonts` (thread started in `lib.rs` setup) — a page naming an installed font shows it
 - [ ] Workspace fonts and family aliases — `engine_add_font`, `engine_alias_family` — add a .ttf in the Library, a page naming it compiles with it (smoke: "fonts work")
 - [ ] Remove a project file from the engine — `engine_remove_file` — delete an image from a page; the preview shows the error, "Remove unused" clears it
-- [ ] Today's date for the document — `engine_set_today` — `#datetime.today()` shows today
-- [ ] Preview click and caret to source/preview position — `engine_jump_from_click`, `engine_jump_from_cursor` — click text in the preview, its block is selected (smoke: "Click-to-block")
+- [x] Today's date for the document — `engine_set_today` — `#datetime.today()` shows today (`Typst.compile` sets it before each compile: local date on Unix, UTC elsewhere; `details.rs`)
+- [x] Preview click and caret to source/preview position — `engine_jump_from_click`, `engine_jump_from_cursor` — click text in the preview, its block is selected (smoke: "Click-to-block") (`engine.jumpFromClick` / `jumpFromCursor`, `serialize` for block spans, `compileDetails.pageSizes` for the PNG's scale; `native.test.ts`)
 - [ ] Block spans for editor and preview — `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts` — diagnostics land on blocks; heading numbers and looks reach the editor
 - [ ] One block rendered on its own — `engine_render_snippet` — math/raw block shows its rendering in the editor
 - [ ] Template starters and package functions — `engine_package_functions`, `engine_template_starter`, `engine_template_file` — New from template makes a page that compiles; `/` menu lists the template's functions
-- [ ] PDF export — `engine_pdf` — Export PDF writes a valid PDF named after the page (smoke: "PDF export downloads the last compile")
+- [x] PDF export — `engine_pdf` — Export PDF writes a valid PDF named after the page (smoke: "PDF export downloads the last compile") (`engine.exportPdf` + `files.saveBytesDialog`; the menu item is lane E's)
 - [ ] HTML export — `engine_html` — Export HTML writes Typst's HTML with a stylesheet (smoke: "HTML export")
-- [ ] Highlight Typst for source fields — `engine_highlight` — source editor and atom fields are coloured by Typst's own parser (smoke: "Typst's own highlighter")
+- [x] Highlight Typst for source fields — `engine_highlight` — source editor and atom fields are coloured by Typst's own parser (smoke: "Typst's own highlighter") (`engine.highlight`: tokens with UTF-16 offsets, not HTML)
 
 Store (`tauri/store.rs`, 10 commands):
 - [x] Page documents as Yjs updates, compaction after 64 — `store_doc_load`, `store_doc_append`, `store_doc_compact` — `parity/parity.ts`: 16 of 16 pages read back the same with yjs
-- [ ] Remove a page's document — `store_doc_remove` — delete a page, its updates and assets are gone
+- [x] Remove a page's document — `store_doc_remove` — delete a page, its updates and assets are gone (`workspace.deletePage`: the page, what is inside it, their documents, asset refs and links; assets themselves wait for `collectAssets`, P2)
 - [~] Assets (images, files by key) — `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` — spike keeps the layout and reads it; putting a new asset (paste/drop an image) is not done
 - [ ] Meta table (workspace index, menu-bar-hidden flag, recent list) — `store_meta`, `store_set_meta` — index and flags survive a restart
 
@@ -47,7 +47,7 @@ Files on disk (`tauri/files.rs`, 18 commands):
 - [x] Read files the document refers to, followed through `#include` — `file_read`, `file_opened_bytes` — a PNG and an included file show in the preview (`Files.load`)
 - [x] Save atomically, refuse when changed on disk unless forced — `file_save` — rename-over reload and Keep mine overwriting (PORT.md GTK checks)
 - [x] Save As, `.mycel` by default, `.typ` by extension — `file_save_as_dialog` — Save As with a new name writes the chosen format
-- [ ] Save generated bytes with a native dialog (exports) — `file_save_bytes` — Export PDF/.mycel/HTML/.zip opens a save dialog
+- [x] Save generated bytes with a native dialog (exports) — `file_save_bytes` — Export PDF/.mycel/HTML/.zip opens a save dialog (`files.saveBytesDialog`)
 - [ ] Which referenced files are missing — `file_missing` — open a page whose image is gone, the notice names it
 - [ ] Write a new file next to the linked file, never replacing one — `file_write_new` — save a page with an added image; the image appears beside the .typ
 - [ ] Show in the file manager — `file_reveal` — "Show in folder" opens the folder with the file selected

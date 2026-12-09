@@ -8,7 +8,7 @@
 // said `null`.
 import { Pages, type Page, type PageInfo } from "mycel-native"
 import type { BlockJson, EngineId } from "./engine"
-import { NotNative, notNative } from "./not-native"
+import { notNative } from "./not-native"
 
 export type { Page, PageInfo }
 
@@ -20,9 +20,9 @@ export type { Page, PageInfo }
 export type NodeKind = "page" | "folder"
 
 /**
- * A page or folder in the workspace index (main's `PageMeta`). `titleSource`
- * and `createdAt` are optional until Rust's `PageInfo` carries them
- * (NATIVE_TODO.md); they are never made up here.
+ * A page or folder in the workspace index (main's `PageMeta`). `listPages`
+ * always fills `titleSource` and `createdAt` (0 when the index never had
+ * one); they stay optional so a fixture can leave them out.
  */
 export interface PageMeta {
   id: string
@@ -130,7 +130,9 @@ function toMeta(info: PageInfo): PageMeta {
     order: info.order,
     starred: info.starred,
     title: info.title,
+    titleSource: info.titleSource === "manual" ? "manual" : "auto",
     file: info.file ?? null,
+    createdAt: info.createdAt,
     updatedAt: info.updatedAt,
   }
 }
@@ -141,31 +143,31 @@ export async function listPages(): Promise<PageMeta[]> {
 }
 
 /** Makes a page (or folder) titled `title` at the end of `parentId`'s children; resolves its id. */
-export function createPage(
+export async function createPage(
   title = "Untitled",
   options: { parentId?: string | null; kind?: NodeKind } = {},
 ): Promise<string> {
-  return notNative("workspace.createPage")
+  return Pages.create(title, options.parentId ?? null, options.kind ?? "page")
 }
 
 /** Renames page `id`; its title stops following its first heading. */
-export function renamePage(id: string, title: string): Promise<void> {
-  return notNative("workspace.renamePage")
+export async function renamePage(id: string, title: string): Promise<void> {
+  Pages.rename(id, title)
 }
 
 /** Moves page `id` under `parentId`, before sibling `beforeId` (else last); `false` when that would put it inside itself. */
-export function movePage(id: string, parentId: string | null, beforeId?: string): Promise<boolean> {
-  return notNative("workspace.movePage")
+export async function movePage(id: string, parentId: string | null, beforeId?: string): Promise<boolean> {
+  return Pages.moveTo(id, parentId, beforeId ?? null)
 }
 
 /** Stars or unstars page `id`. */
-export function setStarred(id: string, starred: boolean): Promise<void> {
-  return notNative("workspace.setStarred")
+export async function setStarred(id: string, starred: boolean): Promise<void> {
+  Pages.setStarred(id, starred)
 }
 
-/** Deletes page `id` and everything under it, with their documents. */
+/** Deletes page `id` and everything under it, with their documents (open ones among them are closed). */
 export function deletePage(id: string): Promise<void> {
-  return notNative("workspace.deletePage")
+  return Pages.delete(id)
 }
 
 /** The pages page `id` links to (`mycel://page/…` links). */
@@ -184,7 +186,7 @@ export function linkedFrom(id: string): Promise<PageMeta[]> {
  * function is called; then `listPages` again.
  */
 export function onPagesChanged(listener: () => void): () => void {
-  throw new NotNative("workspace.onPagesChanged")
+  return Pages.on("change", () => listener())
 }
 
 /** `pages`' children of `parentId` (`null`: the top level), in their order. */

@@ -159,6 +159,16 @@ impl Store {
             .map_err(|e| e.to_string())
     }
 
+    /// Deletes document `name`: all its updates (the Tauri app's
+    /// `remove_doc`).
+    pub(crate) fn remove(&self, name: &str) -> Result<(), String> {
+        self.conn()
+            .prepare_cached("DELETE FROM doc_updates WHERE name = ?1")
+            .and_then(|mut stmt| stmt.execute([name]))
+            .map(drop)
+            .map_err(|e| e.to_string())
+    }
+
     /// Replaces document `name`'s updates up to `through` with `snapshot`
     /// (which contains them); updates appended since stay after it.
     fn compact(&self, name: &str, through: i64, snapshot: &[u8]) -> Result<(), String> {

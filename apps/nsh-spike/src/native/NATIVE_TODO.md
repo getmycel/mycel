@@ -21,30 +21,19 @@ System` where the module already takes it for the app's data folder or a dialog;
 
 ## P0: what the first UI lanes block on
 
-The preview/editor lane needs jumps, sizes and highlighting; the sidebar lane needs page CRUD and change events.
+Done (lane R, 2026-12-09): every P0 stub is real. `Typst.compile` now sets today's date (local time on Unix, UTC
+elsewhere) before each compile, and each engine's `page.json` context as main's engine host sets it; `PageInfo` carries
+`titleSource` and `createdAt`.
 
-| Facade stub | Rust to add | Ports |
-| --- | --- | --- |
-| `engine.compileDetails` | `Typst::details(engine_id: u32) -> Result<CompileDetails, String>` (async; of the last compile): `page_sizes: Vec<PageSize>` (`{ width: f64, height: f64 }` pt), `page_keys`, `files_read` (relative, `/doc.typ` left out), `includes` (reading order through `#include`s), `unresolved`, `millis`. Folding these into `Compiled` instead is fine; the facade then reads them there. | `web/engine-host.ts` "rendered" (711–775), `web/utils/includes.ts` `includeOrder`; sizes: `typst_layout::Page::frame.size()` (typst-layout 0.15.1 `document.rs` 83, `Frame::size`) |
-| `engine.serialize` | `Typst::serialize(blocks: String) -> Result<Serialized, String>` (`Serialized { source, spans: Vec<BlockSpan> }`, `BlockSpan { path: Vec<u32>, id: Option<String>, start: u32, end: u32 }`), `editor_doc::from_editor` first, as `to_typst` | `tauri/engine.rs` `engine_blocks_to_typst` (424); `mycel_doc_model::to_typst` spans |
-| `engine.jumpFromClick` | `Typst::jump_from_click(engine_id: u32, page: u32, x: f64, y: f64) -> Result<Option<Jump>, String>` (async). `Jump` is a union: return `JsonValue` shaped as main's `Jump`, or a flat struct `{ kind, file?, offset?, url?, page?, x?, y? }` the facade maps | `tauri/engine.rs` `engine_jump_from_click` (256) → `Engine::jump_from_click` |
-| `engine.jumpFromCursor` | `Typst::jump_from_cursor(engine_id: u32, path: String, offset: u32) -> Result<Vec<PagePoint>, String>` (async) | `tauri/engine.rs` `engine_jump_from_cursor` (267) |
-| `engine.highlight` | `Typst::highlight(source: String, math: bool) -> Vec<HighlightSpan>` (`{ start, end, tag }`; **UTF-16 offsets** of `source`, tag = `typst_syntax::Tag::css_class()` without `typ-`, from `typst_syntax::highlight(&LinkedNode)` (typst-syntax 0.15.1 `highlight.rs` 111, 142)) | `tauri/engine.rs` `engine_highlight` (445), which returns HTML; here tokens, as NSH has no HTML |
-| `engine.closeEngine` | `Typst::close(engine_id: u32)` (drops it from `ENGINES`, and `pages.rs`'s drawn-page cache for that id) | `tauri/engine.rs` `engine_close` |
-| `workspace.createPage` | `Pages::create(title: String, parent_id: Option<String>, kind: String, sys: System) -> Result<String, String>`; order after the last sibling | `store/index.ts` `Workspace.create` / `createFolder` (525, 537) |
-| `workspace.renamePage` | `Pages::rename(id: String, title: String, sys: System) -> Result<(), String>`; sets `titleSource = "manual"` | `store/index.ts` `Workspace.rename` (579) |
-| `workspace.movePage` | `Pages::move_to(id: String, parent_id: Option<String>, before_id: Option<String>, sys: System) -> Result<bool, String>`; fractional order, refuses moving into itself | `store/index.ts` `Workspace.move` (546) |
-| `workspace.setStarred` | `Pages::set_starred(id: String, starred: bool, sys: System) -> Result<(), String>` | `store/index.ts` `Workspace.setStarred` (573) |
-| `workspace.deletePage` | `Pages::delete(id: String, sys: System) -> Result<(), String>` (async): the page, its descendants, their Yjs docs (`store_doc_remove`) | `store/index.ts` `Workspace.remove` (614); `tauri/store.rs` `store_doc_remove` |
-| `workspace.onPagesChanged` | `Pages::on(event: String /* "change" */, listener: Callback<()>, sys: System) -> Stop`; fires after any index write (ours or, later, another app's) | `store/index.ts` `Workspace.observe` (389) |
-| `files.saveBytesDialog` | `Files::save_bytes(name: String, data: Vec<u8>, sys: System) -> Result<Option<String>, String>` (async, system save dialog) | `tauri/files.rs` `file_save_bytes` (887) |
-| `engine.exportPdf` | `Typst::pdf(engine_id: u32) -> Result<Vec<u8>, String>` (async; last successful document) | `tauri/engine.rs` `engine_pdf` (352) |
+## Changed signatures
 
-Also missing behind `Typst.compile` (no facade change): set today's date before each compile (`engine_set_today`),
-and the `page.json` context main sets (`engine_set_context`, `web/engine-host.ts` 161).
+None of the facade's. Two doc changes the UI lanes should know:
 
-`PageInfo` lacks `titleSource` and `createdAt`, so `workspace.PageMeta` has them optional; add both to
-`ext/workspace.rs` `PageInfo` (and `kind` stays a string the facade checks).
+- `engine.highlight`: a span's `tag` is Typst's CSS class without `typ-` (`key`, `str`, `func`, `num`, `math-delim`,
+  `math-op`, …), as this file always said; the facade's doc used to say `keyword`, `string`, `math-delimiter`. Spans
+  never overlap: a run inside a tagged node carries the innermost tag.
+- `engine.compileDetails`: `pageSizes` and `pageKeys` are the shown pages', the last successful compile's (a failed
+  compile keeps showing them); it rejects before an engine's first compile.
 
 ## P1: rendered blocks, templates, plugins, the library, page files
 
@@ -128,24 +117,24 @@ counterpart on NSH.
 | Command(s) | Here |
 | --- | --- |
 | `engine_compile` | ✔ `engine.compile` (`Typst.compile`) |
-| `engine_typst_to_blocks`, `engine_blocks_to_typst` | ✔ `engine.toBlocks` / `toTypst`; spans: stub `engine.serialize` |
+| `engine_typst_to_blocks`, `engine_blocks_to_typst` | ✔ `engine.toBlocks` / `toTypst`; spans: ✔ `engine.serialize` |
 | `engine_set_main`, `engine_resolve_resource`, `engine_resolve_resource_error`, `engine_add_package_archive` | inside (`preview.rs`, `settle.rs`); library packages via `library.addLibraryPackage` |
-| `engine_set_context`, `engine_set_today` | inside `Typst.compile` (both still missing there, P0 note) |
+| `engine_set_context`, `engine_set_today` | inside `Typst.compile` ✔ |
 | `engine_set_file`, `engine_remove_file` | stubs `engine.setEngineFile` / `removeEngineFile` (pages and files load their own: `Pages.open`, `Files.load`) |
 | `engine_add_font`, `engine_alias_family` | inside, via `library.addLibraryFont` |
-| `engine_close` | stub `engine.closeEngine` |
+| `engine_close` | ✔ `engine.closeEngine` |
 | `engine_jump_from_click`, `engine_jump_from_cursor`, `engine_regions`, `engine_editor_regions`, `engine_layout_regions`, `engine_texts`, `engine_render_snippet` | stubs, same names in `engine` |
 | `engine_package_functions`, `engine_template_starter`, `engine_template_file`, `engine_plugin_manifest`, `engine_used_packages`, `engine_pdf`, `engine_html`, `engine_highlight` | stubs in `engine` (`exportPdf`, `exportHtml`) |
 | `engine_package_paths`, `engine_package_file` | inside (`bundle.rs` packs the used packages) |
 | `store_doc_load`, `store_doc_append`, `store_doc_compact` | inside (`store.rs`, `ydoc.rs`; pages via `workspace.openPage`/`editPage` ✔) |
-| `store_doc_remove` | inside `workspace.deletePage` (stub) |
+| `store_doc_remove` | inside ✔ `workspace.deletePage` |
 | `store_asset_put`, `store_asset_get`, `store_asset_delete`, `store_asset_keys` | stubs `workspace.putAsset` / `getAsset` / `collectAssets` |
 | `store_meta`, `store_set_meta` | inside (index state); the menu-bar flag is in NSH `Storage` (`app.setMenuBarHidden` ✔) |
 | `file_open_dialog` | ✔ `files.openDialog`; `forImport`: stub `files.importDialog` |
 | `file_take_opened` (+ `files-opened` event) | ✔ `files.onOpenFiles` (`Application.on("openFiles")`) + stub `files.openPath` |
 | `file_read` | ✔ `files.loadFiles` (`Files.load`); single file: stub `project.readProjectFile` |
 | `file_save`, `file_save_as_dialog` | ✔ `files.saveFile` / `saveFileAs` |
-| `file_save_bytes` | stub `files.saveBytesDialog` |
+| `file_save_bytes` | ✔ `files.saveBytesDialog` |
 | `file_missing` | stub `project.missingProjectFiles` |
 | `file_write_new` | inside `Files.saveAs` (takes the page's files along) |
 | `file_opened_bytes` | n/a: Rust unpacks `.mycel` itself |
