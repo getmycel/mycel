@@ -1871,12 +1871,15 @@ name = "mycel-native"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "getrandom",
  "include_dir",
+ "libc",
  "log",
  "mycel-doc-model",
  "mycel-world",
  "notify-debouncer-mini",
  "nsh-core",
+ "resvg",
  "rusqlite",
  "serde",
  "serde_json",

@@ -25,7 +25,7 @@ const MAX_ROUNDS: usize = 50;
 type Shared = Arc<Mutex<Engine>>;
 
 /// Runs `f` with `engine` locked, on a blocking thread.
-async fn with<T: Send + 'static>(
+pub(crate) async fn with<T: Send + 'static>(
     engine: &Shared,
     f: impl FnOnce(&mut Engine) -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -72,6 +72,20 @@ pub(crate) async fn compile(engine: &Shared) -> Result<Settled, String> {
         blocked,
         failures,
     })
+}
+
+/// Fetches what `request` asks `engine` for, when it is a package (built in
+/// or from Typst Universe), and gives it to the engine; why it couldn't be
+/// had goes to `failures`. Other requests are left alone.
+pub(crate) async fn fetch_package(
+    engine: &Shared,
+    request: Request,
+    failures: &mut Vec<String>,
+) -> Result<(), String> {
+    if !matches!(request, Request::Package { .. }) {
+        return Ok(());
+    }
+    resolve(engine, request, &HashSet::new(), &mut Vec::new(), failures).await
 }
 
 /// What tells two requests apart (the web app's `requestId`).

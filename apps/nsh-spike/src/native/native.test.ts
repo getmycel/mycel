@@ -14,10 +14,29 @@ import {
   compileBlocks,
   cursorOffset,
   isNotNative,
+  closeEngine,
+  compile,
+  compileDetails,
+  exportPdf,
+  highlight,
   jumpFromClick,
+  jumpFromCursor,
+  onLibraryChanged,
+  regions,
+  editorRegions,
+  renderSnippet,
+  texts,
+  setEngineFile,
+  removeEngineFile,
+  usedPackages,
+  builtinPlugins,
+  pluginManifest,
+  packageFunctions,
+  fontFaces,
+  pageOfPath,
+  serialize,
   locateDiagnostics,
   NotNative,
-  onPagesChanged,
   parseBlocks,
   parseTemplateCatalog,
   recentPages,
@@ -29,13 +48,13 @@ import {
 } from "./index"
 
 test("a stub rejects with NotNative naming the facade function", async () => {
-  const error = await jumpFromClick(1, 0, 10, 10).catch((e: unknown) => e)
+  const error = await fontFaces("Libertinus Serif").catch((e: unknown) => e)
   expect(isNotNative(error)).toBe(true)
-  expect((error as NotNative).function).toBe("engine.jumpFromClick")
+  expect((error as NotNative).function).toBe("engine.fontFaces")
 })
 
 test("a listener stub throws NotNative at once", () => {
-  expect(() => onPagesChanged(() => {})).toThrow("workspace.onPagesChanged")
+  expect(() => onLibraryChanged(() => {})).toThrow("library.onLibraryChanged")
 })
 
 test("blocks go to Typst and back through the facade", async () => {
@@ -142,4 +161,101 @@ test("the app's version comes from nsh.json", () => {
 
 test("import formats are recognised by extension", () => {
   expect(canConvert("Report.DOCX")).toBe(true)
+})
+
+test("a compile's details give its page sizes, includes and keys", async () => {
+  const out = await compile(94, "#set page(width: 200pt, height: 100pt)\nOne\n#pagebreak()\nTwo", 300)
+  expect(out.ok).toBe(true)
+  const details = await compileDetails(94)
+  expect(details.pageSizes).toEqual([
+    { width: 200, height: 100 },
+    { width: 200, height: 100 },
+  ])
+  expect(details.pageKeys.length).toBe(2)
+  expect(details.includes).toEqual([])
+  expect(details.millis).toBeGreaterThan(0)
+  await closeEngine(94)
+  expect(await compileDetails(94).catch((e: unknown) => String(e))).toContain("hasn't compiled yet")
+})
+
+test("a click on the preview jumps to its source, and the caret back to the page", async () => {
+  const source = "#set page(width: 200pt, height: 100pt, margin: 10pt)\nHello"
+  await compile(95, source, 300)
+  const [point] = await jumpFromCursor(95, "/doc.typ", source.indexOf("Hello") + 1)
+  expect(point?.page).toBe(0)
+  const jump = await jumpFromClick(95, 0, point!.x + 1, point!.y - 2)
+  expect(jump?.type).toBe("file")
+  if (jump?.type === "file") expect(jump.file).toBe("/doc.typ")
+  expect(await jumpFromClick(95, 7, 10, 10)).toBe(null)
+  const pdf = await exportPdf(95)
+  expect(new TextDecoder().decode(pdf.subarray(0, 5))).toBe("%PDF-")
+  await closeEngine(95)
+})
+
+test("serialize gives each block's span in the Typst", async () => {
+  const { source, spans } = await serialize(await toBlocks("= Title\n\nSome text."))
+  const heading = spans.find((s) => s.path.length === 1 && s.path[0] === 0)
+  expect(source.slice(heading!.start, heading!.end)).toBe("= Title")
+  expect(heading!.id).toBe(null)
+})
+
+test("highlight tags Typst's tokens with UTF-16 offsets", async () => {
+  const source = "😀 #let x = \"s\""
+  const spans = await highlight(source)
+  const seen = spans.map((s) => [source.slice(s.start, s.end), s.tag])
+  expect(seen).toContainEqual(["#let", "key"])
+  expect(seen).toContainEqual(["\"s\"", "str"])
+})
+
+test("regions find a block on the page, with its text and the text area", async () => {
+  const source = "#set page(width: 200pt, height: 100pt, margin: 10pt)\n= Title\n\nBody text."
+  await compile(96, source, 300)
+  const start = source.indexOf("= Title")
+  const ranges: [number, number][] = [[start, start + "= Title".length]]
+  const [rects] = await regions(96, "/doc.typ", ranges)
+  expect(rects?.[0]?.page).toBe(0)
+  expect(rects![0]!.width).toBeGreaterThan(0)
+  const found = await editorRegions(96, "/doc.typ", ranges, 2, 400)
+  expect(found.rects[0]?.length).toBe(rects!.length)
+  expect(found.textArea?.pageWidth).toBe(200)
+  const [heading] = await texts(96, "/doc.typ", ranges)
+  expect(heading?.text).toBe("Title")
+  await closeEngine(96)
+})
+
+test("a snippet is drawn on its own as PNG pages", async () => {
+  const source = "Before $x^2$ after"
+  const start = source.indexOf("$")
+  const pages = await renderSnippet(97, '#include "/snip.typ"', "/snip.typ", source, start, source.lastIndexOf("$") + 1, 2, 200)
+  expect(pages.length).toBe(1)
+  expect(pages[0]!.image.startsWith("data:image/png;base64,")).toBe(true)
+  expect(pages[0]!.rects.length).toBeGreaterThan(0)
+  await closeEngine(97)
+})
+
+test("a project file reaches the compile until it is removed", async () => {
+  await setEngineFile(98, "/part.typ", new TextEncoder().encode("Included"))
+  expect((await compile(98, '#include "part.typ"', 300)).ok).toBe(true)
+  expect(await removeEngineFile(98, "/part.typ")).toBe(true)
+  expect((await compile(98, '#include "part.typ"', 300)).ok).toBe(false)
+  expect(await usedPackages(98)).toEqual([])
+  await closeEngine(98)
+})
+
+test("the built-in plugins carry their manifests", async () => {
+  const plugins = await builtinPlugins()
+  expect(plugins.length).toBeGreaterThan(0)
+  expect(plugins.every((p) => p.spec.startsWith("@mycel/"))).toBe(true)
+})
+
+test("a path no file was opened from is refused a page", async () => {
+  expect(await pageOfPath("/never/opened.typ").catch((e: unknown) => String(e))).toContain("wasn't opened")
+})
+
+test("a built-in plugin's manifest and functions are found without the network", async () => {
+  const [first] = await builtinPlugins()
+  expect(await pluginManifest(first!.spec)).toEqual(first!)
+  const functions = await packageFunctions(99, first!.spec)
+  expect(functions.length).toBeGreaterThan(0)
+  await closeEngine(99)
 })

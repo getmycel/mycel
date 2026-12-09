@@ -24,7 +24,8 @@
 // - Change notifications: `on…(listener)` / `watch…(…, listener)` return a
 //   function that stops listening, as `Files.on` does.
 // - Files are keyed by absolute path (only paths Rust opened are accepted);
-//   pages by id. An open file is not a workspace page.
+//   pages by id. An opened file can be a page linked to its path
+//   (`linkOpened`, `linkOf`, `pageOfPath`, `openedPages`), as main's `link_*`.
 // - No module does anything when imported: no storage reads, no native calls.
 export * from "./not-native"
 export * from "./engine"
