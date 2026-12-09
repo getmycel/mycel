@@ -1,16 +1,35 @@
 <script setup lang="ts">
 // How an atom holding Typst shows in the editor: math, a call without a body
-// (`functionCall`), an image (its path), and the Typst the block model can't express (`rawTypst`,
-// `rawInline`). Its source, in a monospace chip; inline atoms sit in the
-// text, block ones take a line. Selected, it is an input of its source:
-// each edit is a change of the node's attributes (one undo step each, as the
-// web app's source view), and Return or Escape gives the editor the keyboard.
-import { Text, View } from "nsh"
-import { Input, type RichNodeViewProps } from "nsh/base"
+// (`functionCall`), an image (its path), and the Typst the block model can't
+// express (`rawTypst`, `rawInline`). Its source, in a monospace chip; inline
+// atoms sit in the text, block ones take a line.
+//
+// As main's source view (`core/packages/editor/src/source-view.ts`): a press
+// on the chip, or Enter while the atom is selected, opens its source in a
+// field. Each edit is a change of the node's attributes (one undo step each),
+// so what shows follows the typing. Escape cancels back to the source it
+// opened with and selects the atom again; Ctrl/⌘+Enter finishes (Enter too
+// in a one-line field) and moves the caret on: after an inline atom, into an
+// empty line below a block. Backspace or Delete in the empty field removes
+// the atom; the field losing the keyboard keeps what was typed.
+//
+// A math, raw Typst or call block shows what the page drew of it (main's
+// `block-render.ts`): its crops of the last compile (`looks.ts`), with a rule in
+// the margin and, on hover, a tag that says it opens as Typst. A new look
+// replaces the old one only once it is for this node's source, and the old
+// image stays as the new one's placeholder, so a swap draws no blank frame.
+// A raw block that draws nothing reads as its comment or "Uses …"; the
+// compile's problems in the block show under it.
+import { Image, Text, View } from "nsh"
+import { Input, command, setNodeSelection, type RichNodeViewProps } from "nsh/base"
 import { Typst } from "mycel-native"
-import { computed, ref, watch } from "vue"
+import { computed, ref, shallowRef, watch } from "vue"
 import SourceField from "../source/SourceField.vue"
-import { refsById } from "./refs/registry"
+import { openRequest } from "./sourceOpen"
+import { replaceStep } from "./typing"
+import { contextOf } from "./editorContext"
+import { atomSource, rawDisplay, type BlockCrop, type BlockLook, type BlockProblem } from "./looks"
+import { WASH } from "../ui/motion"
 import ReferenceChip from "./refs/ReferenceChip.vue"
 
 const props = defineProps<RichNodeViewProps>()
@@ -22,7 +41,7 @@ const inline = computed(() => props.node.type === "mathInline" || props.node.typ
 const multiline = computed(() => props.node.type === "mathBlock" || props.node.type === "rawTypst")
 const math = computed(() => props.node.type === "mathBlock" || props.node.type === "mathInline")
 
-/** The source the input edits: math without its `$`, a call as written. */
+/** The source the field edits: math without its `$`, a call as written. */
 const source = computed(() => {
   const attrs = props.node.attrs as Attrs
   switch (props.node.type) {
@@ -44,33 +63,106 @@ const shown = computed(() => {
   switch (props.node.type) {
     case "mathBlock": return `$ ${source.value} $`
     case "mathInline": return `$${source.value}$`
-    case "image": return `🖼 ${source.value}`
+    case "image": return `Image: ${source.value}`
     default: return source.value
   }
 })
 
-/** A `@key` reference: shown as what it points at (`refs/`), until it is selected for editing. */
-/** The references the editor was set up with (`extras.ts` puts them in this atom's options). */
-const refs = () => refsById(props.extension.options.refsId)
+/** The field is open. */
+const editing = ref(false)
+/** The source when the field opened, which Escape puts back. */
+const original = ref("")
+/** A `@key` reference: shown as what it points at (`refs/`), until its field opens. */
+/** The references of this atom's editor (`editorContext.ts`). */
+const refs = () => contextOf(props)?.refs
 const reference = computed(() => (props.node.type === "rawInline" ? refs()?.resolve(source.value) : undefined))
-const chip = computed(() => reference.value !== undefined && !props.selected)
+const chip = computed(() => reference.value !== undefined && !editing.value)
 
 const draft = ref("")
 /** Whether the draft is a call the block model reads as one (a call only). */
 const invalid = ref(false)
 
+// ---- What the page drew --------------------------------------------------------
+
+/** Points to pixels the page is shown at, at most (main's `RENDER_PT`). */
+const RENDER_PT = 1.6
+/** The look shown: the last one made for this node's source. */
+const look = shallowRef<BlockLook | null>(null)
+/** The look before it, whose images stand in while the new ones load. */
+const before = shallowRef<BlockLook | null>(null)
+const problems = shallowRef<readonly BlockProblem[]>([])
 watch(
-  () => props.selected,
-  (selected) => {
-    if (selected) {
-      draft.value = source.value
-      invalid.value = false
+  () => [contextOf(props)?.looks.value, atomSource(props.node)] as const,
+  ([looks, own]) => {
+    const pos = props.getPos()
+    if (!looks || pos === null || pos === undefined) return
+    const found = looks.blocks.get(pos)
+    if (found && found.source === own && found !== look.value) {
+      before.value = look.value
+      look.value = found
     }
+    problems.value = looks.problems.get(pos)?.list ?? []
   },
   { immediate: true },
 )
+/** The crops to show, while the field is closed. */
+const crops = computed(() => (!editing.value && look.value?.crops.length ? look.value.crops : null))
+/** A raw block that draws nothing: how it reads. */
+const note = computed(() => (props.node.type === "rawTypst" && !crops.value ? rawDisplay(source.value) : undefined))
+const noteClass = computed(() => (note.value?.kind === "import" ? "text-sm text-muted-foreground" : "text-sm italic text-muted-foreground"))
+const failing = computed(() => problems.value.some((p) => p.severity === "error"))
+/** The atom's width, which a crop fits into. */
+const room = ref(0)
+const scale = (crop: BlockCrop) => (room.value > 0 ? Math.min(RENDER_PT, room.value / crop.width) : RENDER_PT)
+/** A crop's box, and its page placed so that box shows the crop. */
+const cropBox = (crop: BlockCrop) => ({ width: crop.width * scale(crop), height: crop.height * scale(crop) })
+const pageBox = (crop: BlockCrop) => {
+  const k = scale(crop)
+  return { left: -crop.x * k, top: -crop.y * k, width: crop.page.width * k, height: crop.page.height * k }
+}
 
-/** The draft, as the node's attributes. */
+/** The frame around what shows. */
+const frame = computed(() => {
+  if (chip.value) return ""
+  if (crops.value) {
+    const rule = props.selected ? "border-primary" : failing.value ? "border-destructive" : "border-border hover:border-primary"
+    return `group relative my-1 border-l-2 pl-3 ${rule} ${WASH}`
+  }
+  const border = props.selected ? (invalid.value ? "border-destructive" : "border-primary") : failing.value ? "border-destructive" : "border-transparent"
+  return ["rounded border bg-muted", inline.value ? "px-1" : "my-1 px-3 py-2", border]
+})
+
+
+function open() {
+  if (!props.editor.isEditable) return
+  original.value = source.value
+  draft.value = source.value
+  invalid.value = false
+  editing.value = true
+}
+
+/** Enter on this atom while it is selected (`sourceOpen.ts`). */
+watch(openRequest, (request) => {
+  if (request && !editing.value && props.selected && props.editor.isFocused && request.pos === props.getPos()) open()
+})
+
+/** A press on the chip: the atom selected, its field open. */
+function pressed() {
+  const pos = props.getPos()
+  if (pos === null || pos === undefined) return
+  props.editor.run(setNodeSelection(pos))
+  open()
+}
+
+// The selection went elsewhere (a click in the text): the field closes, keeping what was typed.
+watch(
+  () => props.selected,
+  (selected) => {
+    if (!selected) editing.value = false
+  },
+)
+
+/** `text`, as the node's attributes. */
 function apply(text: string) {
   if (text === source.value) return
   switch (props.node.type) {
@@ -91,39 +183,116 @@ function apply(text: string) {
   }
 }
 
-watch(draft, apply)
+watch(draft, (text) => {
+  if (editing.value) apply(text)
+})
 
-function done() {
+/** Escape: the source it opened with, the atom selected again. */
+function cancel() {
+  if (!editing.value) return
+  editing.value = false
+  apply(original.value)
+  const pos = props.getPos()
+  if (pos !== null && pos !== undefined) props.editor.run(setNodeSelection(pos))
   props.editor.focus()
+}
+
+/** Ctrl/⌘+Enter: done, the caret after the atom (an empty inline atom goes). */
+function finish() {
+  if (!editing.value) return
+  editing.value = false
+  const pos = props.getPos()
+  if (pos === null || pos === undefined) return
+  const after = pos + 1
+  if (inline.value) {
+    if (!draft.value.trim()) props.editor.dispatch({ steps: [replaceStep(pos, after, [])], selection: { type: "text", anchor: pos, head: pos } })
+    else props.editor.dispatch({ steps: [], selection: { type: "text", anchor: after, head: after } })
+  } else {
+    // Into the empty line below, made when there is none (so finishing again doesn't add lines).
+    const next = after < nodeEnd() ? props.editor.nodeAt(after) : null
+    const empty = next?.type === "paragraph" && !(next.content ?? []).length
+    props.editor.dispatch({
+      steps: empty ? [] : [replaceStep(after, after, [{ type: "paragraph" }])],
+      selection: { type: "text", anchor: after + 1, head: after + 1 },
+    })
+  }
+  props.editor.focus()
+}
+
+/** The end of the atom's parent, past which nothing follows it. */
+function nodeEnd(): number {
+  const pos = props.getPos() ?? 0
+  return (props.editor.resolve(pos) as { end?: number }).end ?? pos + 1
+}
+
+/** Backspace or Delete in the empty field: the atom goes, the caret where the key points. */
+function remove() {
+  if (!editing.value) return
+  editing.value = false
+  const pos = props.getPos()
+  if (pos === null || pos === undefined) return
+  props.editor.run(setNodeSelection(pos))
+  props.editor.run(command("deleteSelection"))
+  props.editor.focus()
+}
+
+/** The field lost the keyboard: what was typed stays (it is in the document already). */
+function blurred() {
+  editing.value = false
 }
 </script>
 
 <template>
-  <View :class="chip ? '' : [
-    'rounded border bg-muted',
-    inline ? 'px-1' : 'my-1 px-3 py-2',
-    props.selected ? (invalid ? 'border-destructive' : 'border-primary') : 'border-transparent',
-  ]">
+  <View :class="frame" @layout="(e) => (room = e.bounds.size.width)">
     <!-- A block's source: a code field with Typst's highlighting (src/source/SourceField.vue). -->
     <SourceField
-      v-if="props.selected && !inline"
-      :initial="source"
+      v-if="editing && !inline"
+      :initial="original"
       :label="math ? 'Math source' : 'Typst source'"
       :math="math"
       :singleLine="!multiline"
       @change="(text) => (draft = text)"
-      @done="done"
+      @finish="finish"
+      @cancel="cancel"
+      @remove="remove"
+      @blur="blurred"
     />
     <Input
-      v-else-if="props.selected"
+      v-else-if="editing"
       v-model="draft"
-      :multiline="multiline"
       autoFocus
+      :accessibilityLabel="math ? 'Math source' : 'Typst source'"
       class="font-mono text-sm text-foreground"
-      @submit="done"
-      @keyPress="(e) => e.key === 'Escape' && done()"
+      @submit="finish"
+      @blur="blurred"
+      @keyPress="(e) => (e.key === 'Escape' ? cancel() : e.key === 'Backspace' && draft === '' ? remove() : undefined)"
     />
-    <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" />
-    <Text v-else class="font-mono text-sm text-foreground">{{ shown }}</Text>
+    <View v-else-if="crops" role="button" :accessibilityLabel="`Edit ${shown}`" class="gap-1" @press="pressed">
+      <View v-for="(crop, i) in crops" :key="`${crop.page}:${crop.x}:${crop.y}`" testID="block-render" class="overflow-hidden" :style="cropBox(crop)">
+        <Image
+          :src="crop.image"
+          :placeholder="before?.crops[i]?.image"
+          :fadeDuration="0"
+          accessibilityLabel=""
+          class="absolute"
+          :style="pageBox(crop)"
+        />
+      </View>
+      <Text class="absolute top-0 right-0 rounded border border-border bg-background px-1.5 text-xs text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-120 motion-reduce:transition-none">Typst · click to edit</Text>
+    </View>
+    <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" @edit="pressed" />
+    <View v-else role="button" :accessibilityLabel="`Edit ${shown}`" @press="pressed">
+      <Text v-if="note" testID="raw-note" :class="noteClass">{{ note?.text }}</Text>
+      <Text v-else class="font-mono text-sm text-foreground">{{ shown }}</Text>
+    </View>
+    <!-- The compile's problems in this block (main's diagnostics under a block). -->
+    <View v-if="problems.length && !editing" class="mt-1 gap-0.5">
+      <Text
+        v-for="problem in problems"
+        :key="`${problem.severity}:${problem.message}`"
+        testID="block-problem"
+        :class="problem.severity === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'"
+      >{{ problem.message }}</Text>
+    </View>
   </View>
 </template>

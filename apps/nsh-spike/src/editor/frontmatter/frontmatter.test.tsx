@@ -27,3 +27,19 @@ test("the setup lines open as code, and Template options opens the dialog", asyn
   expect(app.shows("#set text(size: 9pt)")).toBe(true)
   await app.press("id:front-options")
 })
+
+test("the front matter sits above the text and scrolls away with it", async () => {
+  const app = await open("./fixture/FrontApp.tsx", DESKTOP)
+  await app.waitFor("id:front-matter")
+  const header = app.layout("id:front-matter")!
+  const intro = app.layout("id:editor >> text:Intro")!
+  expect(header.y + header.height <= intro.y).toBe(true)
+  // A document longer than the editor, so it scrolls.
+  await app.press("id:editor >> text:Hello")
+  await app.keyboard.press("mod+end")
+  for (let i = 0; i < 40; i++) await app.keyboard.press("enter")
+  await app.scroll("id:editor", -10_000)
+  const top = app.layout("id:front-matter")!.y
+  await app.scroll("id:editor", 200)
+  await app.waitUntil(() => app.layout("id:front-matter")!.y < top - 100)
+})

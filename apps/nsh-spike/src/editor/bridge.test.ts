@@ -1,7 +1,7 @@
 import { createRichEditor, insertContent, setTextSelection } from "nsh/base"
 import { expect, test } from "nsh/test"
 import { Typst } from "mycel-native"
-import { caretLocation, createEditorBridge, measuredBox, replaceBlocks, revealPath, textLength } from "./bridge"
+import { caretLocation, createEditorBridge, measuredBox, replaceBlocks, revealDecoration, revealPath, textLength } from "./bridge"
 import { mycelExtensions } from "./schema"
 
 const SOURCE = "= Notes\n\nHello world\n\n- one\n- two\n\n$ x^2 $\n"
@@ -72,4 +72,11 @@ test("the bridge reports edits and caret moves apart, and stops when disposed", 
   editor.run(setTextSelection(4))
   await settled()
   expect(moves).toBe(1)
+})
+
+test("a revealed block is lit, then fades", () => {
+  expect(revealDecoration(9, 22, false)).toEqual({ from: 9, to: 22, kind: "node", attrs: { class: "rounded-(--radius-sm) bg-primary/25" } })
+  const fading = revealDecoration(9, 22, true).attrs?.class as string
+  expect(fading).toContain("bg-transparent")
+  expect(fading).toContain("transition-colors")
 })

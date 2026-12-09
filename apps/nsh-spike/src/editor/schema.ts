@@ -6,6 +6,7 @@ import {
   Bold,
   HorizontalRule,
   Italic,
+  RichEditorPlugin,
   RichTableCell,
   RichTableHeader,
   StarterKit,
@@ -140,11 +141,11 @@ const TypstTyping = defineExtension({
   addInputRules: () => typstInputRules(),
 })
 
-/** `*bold*` as in Typst, `Mod-b` as before. */
-const TypstBold = Bold.extend({ addInputRules: () => [...BOLD_RULES] })
+/** `*bold*` as in Typst, `Mod-b` as before. No paste rules: pasted Typst goes in through `paste.ts`, and Markdown's `*x*` is emphasis, where Typst's is strong. */
+const TypstBold = Bold.extend({ addInputRules: () => [...BOLD_RULES], addPasteRules: () => [] })
 
 /** `_emphasis_` as in Typst: a single `*` is bold. */
-const TypstItalic = Italic.extend({ addInputRules: () => [...ITALIC_RULES] })
+const TypstItalic = Italic.extend({ addInputRules: () => [...ITALIC_RULES], addPasteRules: () => [] })
 
 /** Strikethrough on `Mod-Shift-x`: `Mod-Shift-s` is Save As (main's `MycelStrike`). */
 const MycelStrike = Strike.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-x": toggleMark("strike") }) })
@@ -152,8 +153,25 @@ const MycelStrike = Strike.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-x"
 /** The divider, whose `---` is `typing.ts`'s: NSH's rule would split a table around it. */
 const MycelHorizontalRule = HorizontalRule.extend({ addInputRules: () => [] })
 
+/** The keys of the decorations the app sets on a document (`editor.setDecorations` needs a plugin of each). */
+export const DECORATION_KEYS = ["mycelReveal", "mycelDiagnostics"] as const
+
+/** A plugin per decoration key: the revealed block's flash, the compile's problems on their blocks. */
+const MycelDecorations = defineExtension({
+  name: "mycelDecorations",
+  addProseMirrorPlugins: () => DECORATION_KEYS.map((key) => new RichEditorPlugin(key)),
+})
+
 /** The editor's extensions. */
-export function mycelExtensions(): RichExtension[] {
+/** What `mycelExtensions` is told of the editor it is for. */
+export interface MycelExtensionOptions {
+  /** The editor's context (`editorContext.ts`), which its atoms' node views find by this id. */
+  editorId?: string
+}
+
+export function mycelExtensions(options: MycelExtensionOptions = {}): RichExtension[] {
+  // The atoms' node views find their editor's context through their options.
+  const atom = (ext: RichExtension) => (options.editorId ? ext.configure({ editorId: options.editorId }) : ext)
   return [
     StarterKit.configure({
       // Mycel's own, with Typst's attributes and names.
@@ -183,16 +201,17 @@ export function mycelExtensions(): RichExtension[] {
     callMark("smallcaps"),
     callMark("sub"),
     callMark("super"),
-    sourceAtom("mathBlock", "src", false),
-    sourceAtom("mathInline", "src", true),
-    sourceAtom("rawTypst", "source", false),
-    sourceAtom("rawInline", "source", true),
+    atom(sourceAtom("mathBlock", "src", false)),
+    atom(sourceAtom("mathInline", "src", true)),
+    atom(sourceAtom("rawTypst", "source", false)),
+    atom(sourceAtom("rawInline", "source", true)),
     FunctionBlock,
-    FunctionCall,
-    MycelImage,
+    atom(FunctionCall),
+    atom(MycelImage),
     MycelTables,
     mycelCell(RichTableCell, "cell", "td"),
     mycelCell(RichTableHeader, "header_cell", "th"),
     MycelAttributes,
+    MycelDecorations,
   ]
 }

@@ -51,3 +51,22 @@ test("a divider's transaction leaves the caret in a paragraph after it", () => {
   expect(doc.content?.map((block) => block.type)).toEqual(["paragraph", "horizontalRule", "paragraph"])
   expect(editor.selection.anchor).toBe(6)
 })
+
+test("a typed styling call is marked text, another call an inline atom", () => {
+  expect(matchTyped(at("a #text(purple)[hi]"))).toEqual({
+    kind: "styled", from: 2, to: 19, text: "hi", mark: { type: "color", attrs: { color: "purple" } }, marks: [],
+  })
+  expect(matchTyped(at("a #smallcaps[Hi]"))).toMatchObject({ kind: "styled", text: "Hi", mark: { type: "smallcaps" } })
+  expect(matchTyped(at("a #box(width: 1cm)[x]"))).toMatchObject({ kind: "rawInline", source: "#box(width: 1cm)[x]", space: false })
+  expect(matchTyped(at("a #emoji.face "))).toMatchObject({ kind: "rawInline", source: "#emoji.face", space: true })
+  // Alone on its line, a call waits to become a block; escaped, it is text.
+  expect(matchTyped(at("#align(center)[hi]"))).toBe(null)
+  expect(matchTyped(at("a \\#text(red)[x]"))).toBe(null)
+  expect(matchTyped(at("a #tag "))).toBe(null)
+})
+
+test("a styling call's transaction marks its body and stops the mark after it", () => {
+  const editor = createRichEditor({ extensions: mycelExtensions(), content: Typst.toBlocks("Hi\n\nx\n"), format: "json" })
+  editor.dispatch(typedTransaction({ kind: "styled", from: 0, to: 1, text: "hi", mark: { type: "color", attrs: { color: "purple" } }, marks: [] }, 5, 6))
+  expect(Typst.toTypst(JSON.stringify(editor.getJSON()))).toBe("Hi\n\n#text(purple)[hi]\n")
+})

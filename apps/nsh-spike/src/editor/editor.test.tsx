@@ -52,3 +52,147 @@ test("the empty line with the caret hints at the menus", async () => {
   await app.type("id:editor", "x")
   await app.waitUntil(() => !app.texts().some((t) => t.includes("Type / for blocks")))
 })
+
+test("- and [ ] start a bulleted and a task list, ``` a code block", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n- one\n\n")
+  await app.waitUntil(() => source(app).includes("- one"))
+  await app.type("id:editor", "[ ] todo\n\n")
+  await app.waitUntil(() => source(app).includes("- [ ] todo"))
+  await app.type("id:editor", "```")
+  await app.keyboard.press("enter")
+  await app.type("id:editor", "let x")
+  await app.waitUntil(() => source(app).includes("```\nlet x\n```"))
+})
+
+test("mark shortcuts toggle bold, italic, underline, strike and code", async () => {
+  const app = await atEnd()
+  const marked = async (key: string, expected: string) => {
+    await app.type("id:editor", "\nword")
+    await app.keyboard.press("shift+home")
+    await app.keyboard.press(key)
+    await app.waitUntil(() => source(app).includes(expected))
+    await app.keyboard.press("end")
+  }
+  await marked("mod+b", "*word*")
+  await marked("mod+i", "_word_")
+  await marked("mod+u", "#underline[word]")
+  await marked("mod+shift+x", "#strike[word]")
+  await marked("mod+e", "`word`")
+})
+
+test("block shortcuts make headings, lists, a quote and a code block", async () => {
+  const block = async (key: string, expected: RegExp) => {
+    // A fresh editor each: Enter in a list or a quote would go on with it.
+    const app = await atEnd()
+    await app.type("id:editor", "\nline")
+    await app.keyboard.press(key)
+    await app.waitUntil(() => expected.test(source(app)))
+  }
+  await block("mod+alt+3", /\n=== line\n/)
+  await block("mod+shift+7", /\n\+ line\n/)
+  await block("mod+shift+8", /\n- line\n/)
+  await block("mod+shift+9", /\n- \[ \] line\n/)
+  await block("mod+shift+b", /#quote\(block: true\)\[\s*line\s*\]/)
+  await block("mod+alt+c", /```\nline\n```/)
+})
+
+test("Tab and Shift+Tab indent and outdent a list item, Shift+Enter breaks the line", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n- one\ntwo")
+  await app.keyboard.press("tab")
+  await app.waitUntil(() => /- one\n  - two/.test(source(app)))
+  await app.keyboard.press("shift+tab")
+  await app.waitUntil(() => /- one\n- two/.test(source(app)))
+  await app.keyboard.press("shift+enter")
+  await app.type("id:editor", "more")
+  await app.waitUntil(() => /- two\s?\\\n\s*more/.test(source(app)))
+})
+
+test("pasted Typst source becomes blocks; Ctrl+Shift+V pastes it as text", async () => {
+  const app = await open("./fixture/EditorApp.tsx", { ...DESKTOP, clipboard: "some *plain* text" })
+  await app.waitFor("id:source")
+  await app.press("Hello")
+  await app.keyboard.press("mod+end")
+  await app.keyboard.press("enter")
+  await app.paste("id:editor", { text: "== Pasted\n\n- one\n- two" })
+  await app.waitUntil(() => source(app).includes("== Pasted\n\n- one\n- two"))
+  await app.keyboard.press("enter")
+  await app.keyboard.press("enter")
+  await app.keyboard.press("mod+shift+v")
+  await app.waitUntil(() => source(app).includes("some \\*plain\\* text"))
+})
+
+test("a typed call closes the menu and becomes a block when the caret leaves; one undo gives the text back", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n#line(length: 30%)")
+  await app.waitUntil(() => source(app).includes("#line(length: 30%)"))
+  expect(app.count("id:slash-menu")).toBe(0)
+  // Still text while the caret is in it.
+  expect(source(app)).toContain("\\#line")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => /\n#line\(length: 30%\)\n/.test(source(app)))
+  await app.keyboard.press("mod+z")
+  await app.waitUntil(() => source(app).includes("\\#line(length: 30%)"))
+})
+
+test("typed styling calls become marks, other inline calls Typst atoms", async () => {
+  const app = await atEnd()
+  // Each rule runs as its closing key goes in: typed in pieces, as a person types.
+  for (const piece of ["\nsay #text(purple)[hi]", " and #emoji.face ", "ok"]) await app.type("id:editor", piece)
+  await app.waitUntil(() => source(app).includes("say #text(purple)[hi] and #emoji.face ok"))
+  expect(app.texts().some((t) => t === "#emoji.face")).toBe(true)
+})
+
+test("Enter edits a selected atom, Ctrl+Enter finishes, Escape cancels, Backspace in it empty removes it", async () => {
+  const app = await atEnd()
+  // `$$ ` makes display math, selected: Enter opens its source.
+  await app.type("id:editor", "\n$$ ")
+  await app.waitUntil(() => /\$\s*\$/.test(source(app)))
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "x^2")
+  await app.waitUntil(() => source(app).includes("$ x^2 $"))
+  await app.keyboard.press("mod+enter")
+  await app.waitUntil(() => app.count("label:Math source") === 0)
+  await app.type("id:editor", "after")
+  await app.waitUntil(() => source(app).includes("$ x^2 $\n\nafter"))
+  // A press on it opens it too; Escape puts back what it opened with.
+  await app.press("label:Edit $ x^2 $")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "+1")
+  await app.waitUntil(() => source(app).includes("$ +1x^2 $"))
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => source(app).includes("$ x^2 $") && app.count("label:Math source") === 0)
+  // Emptied, Backspace removes the block.
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Math source")
+  await app.clear("label:Math source")
+  await app.keyboard.press("backspace")
+  await app.waitUntil(() => !source(app).includes("$") && source(app).includes("after"))
+})
+
+test("colour, highlight and the other call marks show in the editor", async () => {
+  const app = await atEnd()
+  for (const piece of ["\nA #text(purple)[violet]", " B #text(rgb(\"#1e88e5\"))[sky]", " C #highlight[lit]", " D #smallcaps[caps]", " x"]) {
+    await app.type("id:editor", piece)
+  }
+  await app.waitUntil(() => source(app).includes("#smallcaps[caps]"))
+  expect(app.spanStyle("id:editor >> text:violet").color.toLowerCase()).toContain("b10dc9")
+  expect(app.spanStyle("id:editor >> text:sky").color.toLowerCase()).toContain("1e88e5")
+  expect((app.spanStyle("id:editor >> text:lit").backgroundColor ?? "").toLowerCase()).toContain("fffd11")
+})
+
+test("the format bubble's colour menu colours the selection, None takes it off", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\nword")
+  await app.keyboard.press("shift+home")
+  await app.waitFor("id:format:color")
+  await app.press("id:format:color")
+  await app.press("purple")
+  await app.waitUntil(() => source(app).includes("#text(purple)[word]"))
+  expect(app.spanStyle("id:editor >> text:word").color.toLowerCase()).toContain("b10dc9")
+  await app.press("id:format:color")
+  await app.press("None")
+  await app.waitUntil(() => /\n\nword\n$/.test(source(app)))
+})

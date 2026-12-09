@@ -9,9 +9,9 @@
 // (right click, Shift+F10, the Menu key) and the block handle beside the
 // caret's block, which opens the same menu and drags the block.
 import { View, type ContextMenuEvent, type GestureResponderEvent, type ViewRef } from "nsh"
-import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession } from "nsh/base"
+import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
-import { computed, onMounted, onUnmounted, ref, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import { registerEditorBridge } from "../pane/editor-bridge"
 import { register } from "../shell/commands"
 import type { PaneKey } from "../shell/layout"
@@ -24,13 +24,20 @@ import { topBlockAt } from "./blocks"
 import FormatBubble from "./FormatBubble.vue"
 import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
 import LinkBubble from "./LinkBubble.vue"
+import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
+import { followLooks } from "./followLooks"
+import { previewIn } from "../preview/registry"
 import Backlinks from "./links/Backlinks.vue"
 import FrontMatter from "./frontmatter/FrontMatter.vue"
 import { showDialog } from "../dialogs/dialogs"
 import { useTemplateOptions } from "../library/optionsSource"
 import { createSlashMenu, editorTick } from "./menus"
+import { createTypstPaste } from "./paste"
+import { createAtomKeys } from "./sourceOpen"
 import { mycelExtensions } from "./schema"
+import { markStyles } from "./styleMarks"
+import { watchTypedCode } from "./typedCode"
 import { watchTypedRules } from "./typing"
 
 /** `pane`: the pane the editor is in, for the preview and the rail (`src/pane/editor-bridge.ts`). */
@@ -48,24 +55,33 @@ const emit = defineEmits<{
 }>()
 
 // The templates', plugins', references' and page links' share of the editor (`extras.ts`).
-const extras = createEditorExtras({ pageId: () => props.pageId ?? null })
+/** What this editor shares with its atoms' node views. */
+const shared = openEditorContext()
+onUnmounted(shared.close)
+const extras = createEditorExtras({ pageId: () => props.pageId ?? null, editor: shared.context })
 const slash = createSlashMenu(extras.slash)
+/** Typst source pasted as blocks, Mod-Shift-V as plain text. */
+const paste = createTypstPaste()
+/** Enter on a selected math, Typst or call atom opens its source. */
+const atomKeys = createAtomKeys()
 /** Mod-K opens the link editor for the selection or the link at the caret. */
 const linkKey = new RichEditorPlugin("mycelLinkKey").captureKeys(["Mod-k"], () => startLinkEdit())
 linkKey.capturing = true
 
 const editor = createRichEditor({
   extensions: [
-    ...extras.configure(mycelExtensions()),
+    ...mycelExtensions({ editorId: shared.id }),
     ...extras.extensions,
     // Above the keymaps, so the menu's Enter picks before it splits the paragraph.
-    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey] }),
+    defineExtension({ name: "mycelMenus", priority: 1000, addProseMirrorPlugins: () => [slash.plugin, linkKey, paste.plugin, atomKeys.plugin] }),
   ],
   content: props.content,
   format: "json",
   editable: props.editable,
 })
 slash.attach(editor)
+paste.attach(editor)
+atomKeys.attach(editor)
 extras.attach(editor)
 /** The template line and arguments above the document (`frontmatter/`). */
 const template = computed(() => extras.template.template.value)
@@ -146,8 +162,36 @@ onUnmounted(() => {
 const EMPTY_LINE_HINT = "Type / for blocks, # for Typst functions"
 
 const blocks = () => JSON.stringify(editor.getJSON())
-onDocChange(editor, (json) => emit("change", json))
+/** How the document's colours, fills and call marks look (`styleMarks.ts`), kept while they stay the same. */
+const marksLook = shallowRef(markStyles(editor.getJSON()))
+let marksKey = JSON.stringify(marksLook.value)
+onDocChange(editor, (json) => {
+  emit("change", json)
+  const next = markStyles(JSON.parse(json) as RichNodeJSON)
+  const key = JSON.stringify(next)
+  if (key === marksKey) return
+  marksKey = key
+  marksLook.value = next
+})
 watchTypedRules(editor)
+watchTypedCode(editor)
+// What the pane's last compile drew of the blocks and found wrong in them (`looks.ts`).
+onUnmounted(
+  followLooks(editor, shared.context, () => {
+    const preview = props.pane ? previewIn(props.pane) : null
+    const engine = preview?.engine.value
+    if (!preview || engine === undefined) return null
+    const compile = preview.session.compile
+    return {
+      source: compile.compiled.value,
+      ok: compile.ok.value,
+      pages: compile.pages.value,
+      issues: compile.issues.value,
+      pageSizes: compile.details.value?.pageSizes ?? null,
+      engine,
+    }
+  }),
+)
 // After setup, once whoever made this listens.
 queueMicrotask(() => {
   emit("session", editor)
@@ -267,6 +311,12 @@ function dropBlock() {
   dragging.value = false
 }
 
+/** The room around the text: `px-10 py-8`, and above and below it the front matter's and the linked-from list's. */
+const TEXT_ROOM = 32
+const headerHeight = ref(0)
+const footerHeight = ref(0)
+const contentRoom = computed(() => ({ paddingTop: headerHeight.value + TEXT_ROOM, paddingBottom: footerHeight.value + TEXT_ROOM }))
+
 const classes = {
   content: "px-10 py-8",
   nodes: {
@@ -290,8 +340,6 @@ const classes = {
     strike: "line-through",
     code: "font-mono bg-muted",
     link: "text-primary underline",
-    smallcaps: "uppercase text-sm",
-    highlight: "bg-warn/30",
   },
   listMarker: "text-muted-foreground",
   taskCheckbox: "mt-1 mr-2 size-4 rounded border border-muted-foreground checked:bg-primary checked:border-primary",
@@ -310,16 +358,10 @@ const classes = {
     @layout="(e) => { box.setViewport(e.bounds.size.height); measureSoon() }"
     @mouseUp="(e) => extras.links.clicked(e.pagePosition, e.modifiers.control || e.modifiers.platform)"
   >
-    <FrontMatter
-      v-if="template"
-      :template="template!"
-      @save="(args) => extras.template.saveArgs(args)"
-      @saveSetup="(setup) => extras.template.saveSetup(setup)"
-      @openOptions="() => showDialog('options')"
-    />
     <RichEditor
       :editor="editor"
       :classes="classes"
+      :styles="{ marks: marksLook, content: contentRoom }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => { box.setContent(e.contentSize.height); measureSoon() }"
@@ -350,6 +392,19 @@ const classes = {
       </template>
       <template #contentLayer>
         <View ref="marker" class="absolute left-0 size-px" :style="{ top: markerTop }" />
+        <!-- The front matter and the linked-from list scroll with the document: in the layer over it, in the room its padding leaves. -->
+        <View class="absolute inset-x-0 top-0" @layout="(e) => (headerHeight = e.bounds.size.height)">
+          <FrontMatter
+            v-if="template"
+            :template="template!"
+            @save="(args) => extras.template.saveArgs(args)"
+            @saveSetup="(setup) => extras.template.saveSetup(setup)"
+            @openOptions="() => showDialog('options')"
+          />
+        </View>
+        <View class="absolute inset-x-0 bottom-0" @layout="(e) => (footerHeight = e.bounds.size.height)">
+          <Backlinks :pageId="props.pageId ?? null" />
+        </View>
         <View
           v-if="handle"
           class="absolute"
@@ -365,6 +420,5 @@ const classes = {
         </View>
       </template>
     </RichEditor>
-    <Backlinks :pageId="props.pageId ?? null" />
   </View>
 </template>

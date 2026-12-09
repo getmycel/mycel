@@ -151,23 +151,23 @@ Nodes and marks (editor schema, `editor/schema.ts`):
 - [ ] Function block with a body: header with name and arguments, editable body, form for name and arguments — `editor/function-view.ts` — deferred (waiting on nsh content node views); smoke: "function block editing works"
 - [x] Table: 3x3 with header row, cells hold paragraphs, `columns`, `args`, colspan/rowspan — `editor/table.ts` — `spike/src/editor/schema.test.ts` round-trips a table with colspan/rowspan
 - [x] Marks that round-trip: bold, italic, underline, strike, code, link — StarterKit marks — schema test
-- [~] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — in the schema and round-trip; no colouring or styling in the editor (only smallcaps has a class)
+- [x] Marks `color`, `highlight`, `smallcaps`, `sub`, `super` — `editor/style-marks.ts` — spike: looks by attribute (`styleMarks.ts: markStyles`, the RichEditor's `styles.marks`: `color[color=purple]`), unit-tested; tested (`editor.test.tsx`: colours, `rgb("#..")` and highlight read back from the drawn spans)
 - [x] Block attributes `id`, `tight`, `label`; document `template` attribute — `editor/schema.ts: BlockAttributes`, `doc-attrs.ts` — schema test fails without them
 - [ ] Template and default-template options kept in a Yjs map (`DocAttrsSync`) — `editor/doc-attrs.ts` — template header survives reload
 - [ ] Document column centred, max 46rem, editor zoom scales it — `EditorPane.vue` — column width holds on a wide window
 
 Typing and shortcuts (`ShortcutsDialog.vue` is the list):
-- [~] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work" — spike: `=`, `+`, `*x*`, `_x_`, `$x$`, `$$ `, `---` tested (`editor.test.tsx`); `- `, `[ ] `, fenced code are StarterKit's, untested
-- [~] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark (not checked in NSH; StarterKit may already bind them) — spike: Ctrl+Shift+X bound; Ctrl+B tested
+- [x] Typst typing rules: `= `, `- `, `+ `, `[ ] `, `*bold*`, `_emph_`, `$x$`, `$$ `, `---`, fenced code — `editor/schema.ts` input rules — smoke: "Typst typing shortcuts work" — spike: each tested (`editor.test.tsx`); `- `, `[ ] ` and fenced code are StarterKit's
+- [x] Bold Ctrl+B, Italic Ctrl+I, Underline Ctrl+U, Strikethrough Ctrl+Shift+X, Inline code Ctrl+E — `editor/schema.ts: MycelStrike`, StarterKit — each toggles the mark — spike: each tested (`editor.test.tsx`; StarterKit binds all but Ctrl+Shift+X)
 - [x] Link Ctrl+K — `editor/format.ts: LinkShortcut` — opens the link editor for the selection
-- [ ] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block
-- [ ] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list
+- [x] Heading 1 to 6 Ctrl+Alt+1..6, Numbered Ctrl+Shift+7, Bulleted Ctrl+Shift+8, Task Ctrl+Shift+9, Quote Ctrl+Shift+B, Code block Ctrl+Alt+C — Tiptap defaults — each converts the block — spike: StarterKit's, each tested (`editor.test.tsx`)
+- [x] Tab and Shift+Tab indent and outdent a list item; Shift+Enter line break — Tiptap defaults — in a list — spike: StarterKit's, tested (`editor.test.tsx`)
 - [x] Undo and redo, atom edits one step each — `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` — PORT.md: atom edits are undoable; menu Undo/Redo items are not wired (see E)
-- [ ] Paste Typst source becomes blocks; Ctrl+Shift+V pastes plain text — `editor/typst-paste.ts` — smoke: "Pasted Typst source turns into blocks"
-- [ ] Typed call (`#image("a.png")`, `#line()`, `#align(center)[hi]`) becomes a block when the caret leaves; one undo restores the text — `editor/typst-code.ts` — smoke: "a typed call closes the menu and becomes a block"
-- [ ] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple
-- [ ] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works"
-- [ ] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block"
+- [x] Paste Typst source becomes blocks; Ctrl+Shift+V pastes plain text — `editor/typst-paste.ts` — smoke: "Pasted Typst source turns into blocks" — spike: `editor/paste.ts`, tested (`editor.test.tsx`, `paste.test.ts`); blocks go in at once (Rust imports synchronously)
+- [x] Typed call (`#image("a.png")`, `#line()`, `#align(center)[hi]`) becomes a block when the caret leaves; one undo restores the text — `editor/typst-code.ts` — smoke: "a typed call closes the menu and becomes a block" — spike: `editor/typedCode.ts`, tested (`editor.test.tsx`, `typedCode.test.ts`); a call in a list item's first paragraph or a table cell stays text, as main's `canReplace` refuses it
+- [x] Typed styling calls become marks, other inline calls become `rawInline` — `editor/style-marks.ts: InlineCalls` — `#text(purple)[hi]` is purple — spike: `editor/styleMarks.ts`, `typing.ts`, tested (`editor.test.tsx`, `typing.test.ts`)
+- [x] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works" — spike: `editor/SourceAtom.vue`, `editor/sourceOpen.ts`, tested (`editor.test.tsx`)
+- [x] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block" — spike: `editor/SourceAtom.vue`, `editor/sourceOpen.ts`, tested (`editor.test.tsx`)
 - [x] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
 - [ ] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)"
 
@@ -187,7 +187,7 @@ Block menu, reference menu, page links:
 
 Bubbles and menus:
 - [x] Format bubble over a selection: Bold, Italic, Underline, Strikethrough, Highlight, Code buttons — `FormatBubble.vue: markButtons` — each toggles and shows pressed
-- [~] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection — spike: built, untested
+- [x] Text colour picker: named Typst colours, "None"; tooltip `#text(color)` — `FormatBubble.vue` — colours the selection — spike: tested (`editor.test.tsx`)
 - [x] Link bubble at the caret: address, Open, Edit, Remove; link editor Save and Cancel — `FormatBubble.vue`, `useFormatBubble.ts` — smoke: "The caret is in the link now"
 - [~] Context menu (right-click, Shift+F10, Menu key): Cut, Copy, Paste, Edit link…, Remove link, Format…, Table…, Insert block below…, Turn into…, Duplicate block, Delete block — `EditorContextMenu.vue` — each acts — spike: right-click and the block handle; no Cut/Copy/Paste, no Shift+F10 or Menu key
 - [x] "Turn into…": Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block — `EditorContextMenu.vue` — current kind marked
@@ -196,12 +196,12 @@ Bubbles and menus:
 - [x] Block actions (find block, duplicate, delete, insert below) — `editor/block-actions.ts` — Duplicate block copies it below
 
 Rendered blocks and look:
-- [ ] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render"
-- [ ] Rendered block cue (2px rule, hover tag "Typst · click to edit") — CSS in `style.css` — smoke: "strips work (rendered-block cue…)"
-- [ ] Rendered crops swap without a blank frame — `block-render.ts` — type elsewhere, crops never disappear (smoke: "must swap without a blank frame")
-- [ ] Raw blocks that draw nothing read as a note (comments) or "uses …" (imports) — `editor/raw-kind.ts` — a `//` comment is a muted aside
-- [ ] Diagnostics on the block they point at (error/warning class, message after) — `editor/diagnostics.ts` — smoke: "its error shows on the block"
-- [ ] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C
+- [x] Math, raw Typst and bodyless calls show their rendered crop of the page; click opens the source — `editor/block-render.ts`, `useEngineClient.ts` — smoke: "live plugin and display math show their part of the page render" (`src/editor/looks.ts`, `followLooks.ts`; crops follow the pane's preview compile, so none while the preview is hidden: line 231)
+- [x] Rendered block cue (2px rule, hover tag "Typst · click to edit") — CSS in `style.css` — smoke: "strips work (rendered-block cue…)"
+- [x] Rendered crops swap without a blank frame — `block-render.ts` — type elsewhere, crops never disappear (smoke: "must swap without a blank frame") (the last look stays until one for the node's source comes; the old image is the new one's placeholder; not yet seen by eye)
+- [x] Raw blocks that draw nothing read as a note (comments) or "uses …" (imports) — `editor/raw-kind.ts` — a `//` comment is a muted aside
+- [ ] Diagnostics on the block they point at (error/warning class, message after) — `editor/diagnostics.ts` — smoke: "its error shows on the block" (partial: atoms show the messages under them; other blocks get a rule in the margin (`mycelDiagnostics` node decoration) but no message: NSH decorations draw no widget after a block)
+- [x] Click in the preview selects and flashes the block — `editor/reveal.ts` — see C — spike: `editor/bridge.ts: revealPath` selects and flashes (node decoration, `REVEAL_FADE`); the editors register their bridge with their pane (`Workspace.vue`), tested (`bridge.test.ts`, the preview's jump tests)
 - [ ] Headings look like the template (number, font, size, colour) — `editor/heading-look.ts` — thesis template heading shows "2.1" in its font
 - [ ] Images in the editor resolve to the stored picture; pasted and dropped image files stored with the page — `editor/image.ts: ImageFiles`, `usePageFiles.ts` — smoke: "Paste an image file, then drop one"
 - [~] Insert image dialog: page images as thumbnails, "Upload…" — `ImagePicker.vue` — arrow keys move over thumbnails (B2: built on the page-file facade and tested with injected files; the dialog and the system file dialog haven't been looked at in a window; thumbnails use the Thumbnail card's page shape)

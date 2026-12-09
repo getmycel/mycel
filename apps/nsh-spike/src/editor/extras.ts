@@ -11,7 +11,7 @@ import { notify } from "../dialogs/toasts"
 import { createTemplateState, type TemplateState } from "./frontmatter/templateState"
 import { createPageLinks, type PageLinks } from "./links/controller"
 import { createReferences, type References } from "./refs/controller"
-import { registerRefs } from "./refs/registry"
+import type { EditorContext } from "./editorContext"
 import { templateFunctionItem } from "./insert/items"
 import { pluginItems } from "./insert/plugins"
 import { imageItem } from "./images/items"
@@ -22,13 +22,13 @@ import type { SlashItem } from "./slash"
 export interface ExtrasContext {
   /** The page the editor shows; `null` for a file or without one. */
   pageId: () => string | null
+  /** The editor's context (`editorContext.ts`), where its atoms find the references. */
+  editor: EditorContext
 }
 
 export interface EditorExtras {
   /** Goes into the editor's extensions (the plugins its decorations belong to). */
   readonly extensions: RichExtension[]
-  /** The core extensions, with what the references need put in the atoms that show them. */
-  configure(extensions: RichExtension[]): RichExtension[]
   /** For `createSlashMenu`. */
   readonly slash: SlashOptions
   /** Starts following `editor`: call once, right after it is made. */
@@ -45,7 +45,7 @@ export interface EditorExtras {
 export function createEditorExtras(context: ExtrasContext): EditorExtras {
   const links = createPageLinks({ pageId: context.pageId })
   const refs = createReferences({ pageId: context.pageId })
-  const refsId = registerRefs(refs)
+  context.editor.refs = refs
   let template: TemplateState | undefined
 
   const extra = (): readonly SlashItem[] => {
@@ -55,7 +55,6 @@ export function createEditorExtras(context: ExtrasContext): EditorExtras {
   }
 
   return {
-    configure: (extensions) => extensions.map((ext) => (ext.name === "rawInline" ? ext.configure({ refsId }) : ext)),
     slash: { extra, triggers: [links.trigger, refs.trigger] },
     refs,
     links,

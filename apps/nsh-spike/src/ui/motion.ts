@@ -31,6 +31,8 @@ export function glideNextLayout(): void {
   LayoutAnimation.configureNext(LayoutAnimation.create(DURATION.base, "easeInEaseOut", "opacity"))
 }
 
+/** A highlight fading out (a block the preview revealed): its colour at `slow`, ease-out. */
+export const REVEAL_FADE = "transition-colors duration-360 ease-out motion-reduce:transition-none"
 /** A hover wash coming in: color transitions at `instant`. */
 export const WASH = "transition-colors duration-120 ease-out motion-reduce:transition-none"
 
