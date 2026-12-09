@@ -153,6 +153,15 @@ export function renamePage(id: string, title: string): Promise<void> {
   return notNative("workspace.renamePage")
 }
 
+/**
+ * Lets page `id`'s title follow its first heading again (an empty name in the
+ * sidebar's rename); `autoTitle` is the title now, when the caller has the
+ * document open.
+ */
+export function followContent(id: string, autoTitle?: string): Promise<void> {
+  return notNative("workspace.followContent")
+}
+
 /** Moves page `id` under `parentId`, before sibling `beforeId` (else last); `false` when that would put it inside itself. */
 export function movePage(id: string, parentId: string | null, beforeId?: string): Promise<boolean> {
   return notNative("workspace.movePage")

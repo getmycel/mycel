@@ -165,6 +165,16 @@ export function closeFile(path: string): Promise<void> {
   return notNative("files.closeFile")
 }
 
+/**
+ * Makes (or finds) the workspace page linked to opened file `path`: its
+ * content is the file's, it is listed under "Open files" (`PageMeta.file` is
+ * `path`), and it stays out of the tree. Resolves the page's id. Closing the
+ * file is `closeFile` and then `deletePage`.
+ */
+export function linkPage(path: string): Promise<string> {
+  return notNative("files.linkPage")
+}
+
 /** Makes a workspace page from opened file `path` (its text and files copied); resolves the page's id. */
 export function copyIntoWorkspace(path: string): Promise<string> {
   return notNative("files.copyIntoWorkspace")
