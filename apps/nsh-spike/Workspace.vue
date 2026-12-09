@@ -31,7 +31,8 @@ import { editorBridge } from "./src/pane/editor-bridge"
 import PaneBar from "./src/pane/PaneBar.vue"
 import PaneRail from "./src/pane/PaneRail.vue"
 import { usePaneCommands } from "./src/pane/paneCommands"
-import { openToSide, pageIn, secondPaneEngine, startPanes } from "./src/pane/panes"
+import { openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
+import { layout } from "./src/shell/layout"
 import { startPanePrefs } from "./src/pane/prefs"
 import { relayEdit } from "./src/pane/sync"
 import SourcePane from "./src/source/SourcePane.vue"
@@ -95,11 +96,57 @@ setPreviewHooks({ openPage: (id) => void pages.open(id) })
 
 /** The engine pane `key` compiles in: the open document's or page's for the first, its own for the second. */
 const engineOf = (key: string) => (key === "b" ? secondPaneEngine() : page.value ? PAGE_ENGINE : ENGINE)
-/** Whether pane `key` shows the open page (the second does once the page is opened to the side). */
-const showsPage = (key: string) => (key === "a" ? true : page.value !== null && pageIn("b") === page.value.id)
 
-/** Both editors can take another pane's edits (`setBlocks`), so the second one may edit the page too. */
+// The pane that follows the window's open page: `pageIn("a")` says which page the first pane
+// shows (closing the first pane moves the second's page there), and `sync.ts` carries edits
+// between panes that show one page.
+watch(
+  () => page.value?.id ?? null,
+  (id) => setPanePage("a", id),
+  { immediate: true },
+)
+watch(
+  () => pageIn("a"),
+  (id) => {
+    if (id !== null && id !== (page.value?.id ?? null)) void pages.open(id)
+  },
+)
+
+// The second pane shows the page the first shows (a mirror: Rust opens one document per
+// page, with no count of who has it), or a page of its own, opened here on its own engine.
+const pagesB = usePages({ changed: () => void store.refresh(), engine: secondPaneEngine })
+watch(
+  [() => pageIn("b"), () => page.value?.id ?? null, () => layout.value.split],
+  ([want, shownA, split]) => {
+    if (!split || want === null) pagesB.close()
+    // The first pane has it: it is the one open page, this pane mirrors it.
+    else if (want === shownA) pagesB.forget()
+    else if (pagesB.page.value?.id !== want) void pagesB.open(want)
+  },
+  { immediate: true },
+)
+/** Whether the second pane has a page open of its own (not the first pane's). */
+const ownSide = computed(() => pagesB.page.value !== null && pagesB.page.value.id === pageIn("b"))
+/** Whether pane `key` shows a page (the second: the first's, or its own once opened). */
+const showsPage = (key: string) => {
+  if (key === "a") return true
+  const want = pageIn("b")
+  return want !== null && (ownSide.value || (page.value !== null && page.value.id === want))
+}
+/** The page pane `key` shows. */
+const pageOf = (key: string) => (key === "b" && ownSide.value ? pagesB.page.value : page.value)
+/** What the second pane's editor starts from: its own page's blocks, or the first pane's as it is now. */
+const sideBlocks = computed(() => (ownSide.value ? (pagesB.page.value?.blocks ?? "") : (editorBridge("a")?.blocks() ?? blocks.value)))
+/** The second pane's page's source (the preview's). */
+const sourceOfB = computed(() => (ownSide.value ? pagesB.source.value : pages.source.value))
+/** Both editors can take another pane's edits (`setBlocks`), so a mirror may edit the page too. */
 const mirrors = computed(() => !!editorBridge("a")?.setBlocks && !!editorBridge("b")?.setBlocks)
+/** Whether the second pane's editor takes edits. */
+const sideEditable = computed(() => (ownSide.value ? pagesB.readOnly.value === null : readOnly.value === null && mirrors.value))
+/** A second pane's edit: written to its own page, or carried to the first pane's editor and written there. */
+const sideChange = (b: string) => (ownSide.value ? pagesB.edit(b) : relayEdit("b", b, pages.edit))
+// The second pane's own page saves with the window's.
+onUnmounted(() => pagesB.close())
 useWorkspaceCommands(store, () => page.value?.id ?? null)
 // Save writes an open file's page to its file; without one, the document.
 onUnmounted(
@@ -175,7 +222,7 @@ const sourceB = sourceModeOf("b")
       </template>
 
       <template #editorStrip="{ pane }">
-        <PaneBar :pane="pane" :title="pane.key === 'a' ? (page?.title ?? doc.title.value) : (page?.title ?? '')" />
+        <PaneBar :pane="pane" :title="pane.key === 'a' ? (page?.title ?? doc.title.value) : (pageOf('b')?.title ?? '')" />
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editorStripEnd="{ pane }"><SourceSwitch v-if="showsPage(pane.key)" :pane="pane" /></template>
@@ -196,6 +243,7 @@ const sourceB = sourceModeOf("b")
                 :key="generation"
                 :content="blocks"
                 :editable="readOnly === null"
+                pane="a"
                 @ready="pages.ready"
                 @session="sourceA.attach"
                 @change="(b) => relayEdit('a', b, pages.edit)"
@@ -207,22 +255,25 @@ const sourceB = sourceModeOf("b")
                 v-for="generation in [doc.generation.value]"
                 :key="generation"
                 :content="Typst.toBlocks(doc.source.value)"
+                pane="a"
                 @session="sourceA.attach"
                 @change="(blocks) => (doc.source.value = Typst.toTypst(blocks))"
               />
             </View>
           </SourcePane>
         </View>
-        <!-- The page opened to the side: edited here once both editors can carry edits to each other (`sync.ts`). -->
+        <!-- A page opened to the side: the first pane's page (edits are carried between the two editors, `sync.ts`) or its own. -->
         <View v-else-if="showsPage(pane.key)" testID="side-page" class="flex-1">
-          <SourcePane :pane="pane" :editable="readOnly === null && mirrors" :name="page?.title ?? ''">
+          <SourcePane :pane="pane" :editable="sideEditable" :name="pageOf('b')?.title ?? ''">
             <Editor
-              v-for="generation in [pages.generation.value]"
+              v-for="generation in [ownSide ? pagesB.generation.value : pages.generation.value]"
               :key="generation"
-              :content="blocks"
-              :editable="readOnly === null && mirrors"
+              :content="sideBlocks"
+              :editable="sideEditable"
+              pane="b"
+              @ready="(b) => (ownSide ? pagesB.ready(b) : undefined)"
               @session="sourceB.attach"
-              @change="(b) => relayEdit('b', b, pages.edit)"
+              @change="sideChange"
             />
           </SourcePane>
         </View>
@@ -243,7 +294,7 @@ const sourceB = sourceModeOf("b")
         <PreviewPane
           v-if="showsPage(pane.key)"
           :pane="pane"
-          :source="sourceModeOf(pane.key).previewSource(page ? pages.source.value : doc.source.value)"
+          :source="sourceModeOf(pane.key).previewSource(pane.key === 'b' ? sourceOfB : page ? pages.source.value : doc.source.value)"
           :engine="engineOf(pane.key)"
         />
       </template>
