@@ -12,6 +12,10 @@ import { computed, onUnmounted, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
 import { ENGINE, useDocument } from "./src/files/document"
 import { useFileCommands } from "./src/files/fileCommands"
+import { useOpenFromOutside } from "./src/files/outside"
+import { openPath } from "./src/native/files"
+import { notify } from "./src/dialogs/toasts"
+import { nameOf } from "./src/workspace/tree"
 import FileNotice from "./src/files/FileNotice.vue"
 import FileTitle from "./src/files/FileTitle.vue"
 import { PAGE_ENGINE, usePages } from "./src/pages/pages"
@@ -89,6 +93,15 @@ void store.start()
 onUnmounted(() => store.dispose())
 
 useFileCommands(doc)
+// Files the file manager or a second launch hands the app: Rust opens them, then they become linked pages.
+useOpenFromOutside(
+  async (path) => {
+    // Rust keys the file by its canonical path, which may differ from the one handed over.
+    const opened = await openPath(path)
+    await store.openFile(opened.path)
+  },
+  (path, error) => notify(`Couldn't open ${nameOf(path)}: ${error instanceof Error ? error.message : String(error)}`, true),
+)
 usePaneCommands({ pageOf: () => page.value?.id ?? null })
 void startPanePrefs()
 void startPanes()
