@@ -7,7 +7,6 @@
 // it has unsaved changes, and its path in the tooltip.
 import { Text, View } from "nsh"
 import { computed, ref } from "vue"
-import { notify } from "../dialogs/toasts"
 import { ancestorsOf } from "../native/workspace"
 import { isEnabled, run, shortcutLabel } from "../shell/commands"
 import Button from "../ui/Button.vue"
@@ -57,9 +56,8 @@ async function finishRename(commit: boolean) {
   const stem = draft.value.trim()
   if (!commit || stem === parts.value.stem || fileNameProblem(stem)) return
   const next = `${stem}${parts.value.extension}`
-  if (await props.store.renameFile(props.pageId, next)) notify(`Renamed to ${next}`)
-  // A refusal is said by the store, in the sidebar's status.
-  else if (props.store.message.value) notify(props.store.message.value, true)
+  // The store says how it went, a rename or a refusal, as a toast.
+  await props.store.renameFile(props.pageId, next)
 }
 </script>
 

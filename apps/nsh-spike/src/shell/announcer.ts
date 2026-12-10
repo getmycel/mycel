@@ -1,8 +1,8 @@
 // Messages worth hearing that nothing on screen says as it happens (main's
-// `useAnnouncer.ts`): going offline and back. The rest already reach screen
-// readers: a toast (`notify`) is an alert, read as it shows; the sidebar's
-// status line (moves, renames) is a polite live region. Routine progress
-// ("Compiled in 6 ms") is never announced.
+// `useAnnouncer.ts`): going offline and back, and a new page or folder made
+// in the sidebar (its row appears, opened; main says nothing). The rest already
+// reach screen readers: a toast (`notify`) is an alert, read as it shows.
+// Routine progress ("Compiled in 6 ms") is never announced.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { announce } from "nsh"

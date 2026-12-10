@@ -4,16 +4,18 @@
 // of them. One store per window, made from a `WorkspaceBackend`; components
 // get it as a prop (nsh-vue has no provide/inject).
 //
-// Every action catches its own failure and says it in `message`: a facade
-// function Rust doesn't have yet (`NotNative`) is a quiet "isn't available
-// yet", never an exception in a handler.
+// Every action catches its own failure and says it (`say`: a toast, as main's
+// `notify`, and `message`): a facade function Rust doesn't have yet
+// (`NotNative`) is a quiet "isn't available yet", never an exception in a handler.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { Storage } from "nsh"
 import { computed, ref, shallowRef } from "nsh-vue"
+import { notify } from "../dialogs/toasts"
 import { isNotNative } from "../native/not-native"
 import type { FolderProject } from "../native/project"
 import type { NodeKind, PageMeta, WorkspaceEntry, WorkspaceSettings } from "../native/workspace"
+import { announceText } from "../shell/announcer"
 import type { WorkspaceBackend } from "./backend"
 import { ImportError, entryOf, importedMessage, readImport, type ImportEntry, type ImportKind, type ImportedPage } from "./importFiles"
 import { pickImportFiles } from "./pickImport"
@@ -81,13 +83,24 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   const projects = shallowRef<readonly FolderProject[]>([])
   const projectStatus = shallowRef<FolderStatus>("idle")
   const projectError = ref("")
-  /** The last thing the user should hear (the sidebar shows it in a live region). */
+  /** The last thing the store said. */
   const message = ref("")
   /** The row being renamed. */
   const renaming = ref<string | null>(null)
 
-  const say = (text: string) => {
+  /**
+   * Says `text` as main's `notify` does a workspace action's outcome: a toast
+   * (an alert, read as it shows), longer for an `"error"`. A new page or
+   * folder is only announced: its row appearing, opened, is what the eye
+   * needs (main says nothing of it). A background read that failed (the
+   * pages, the workspaces) is only logged: nobody asked for it, and a toast at
+   * startup would cover the header.
+   */
+  const say = (text: string, how: "toast" | "error" | "announce" | "log" = "toast") => {
     message.value = text
+    if (how === "announce") announceText(text)
+    else if (how === "log") console.warn(text)
+    else notify(text, how === "error")
   }
 
   /** Runs `action`, saying its failure instead of throwing it; `undefined` when it failed. */
@@ -96,7 +109,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
       return await action()
     } catch (error) {
       if (quietWhenNotNative && isNotNative(error)) return undefined
-      say(isNotNative(error) ? `${capital(what)} isn't available yet` : `Couldn't ${what}: ${String(error)}`)
+      say(isNotNative(error) ? `${capital(what)} isn't available yet` : `Couldn't ${what}: ${String(error)}`, "error")
       return undefined
     }
   }
@@ -120,7 +133,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
       pages.value = await backend.listPages()
     } catch (error) {
       pages.value = []
-      say(`Couldn't read the pages: ${String(error)}`)
+      say(`Couldn't read the pages: ${String(error)}`, "log")
     }
   }
 
@@ -173,7 +186,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     if (id === undefined) return undefined
     if (parentId !== null && !expanded.value.has(parentId)) toggle(parentId)
     await refresh()
-    say(kind === "folder" ? "New folder" : "New page")
+    say(kind === "folder" ? "New folder" : "New page", "announce")
     if (kind === "page") hooks.open?.(id)
     return id
   }
@@ -191,7 +204,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     const moved = await attempt("move it", () => backend.movePage(id, parentId, beforeId))
     if (moved === undefined) return false
     if (!moved) {
-      say(`Can't move ${node.title} into itself`)
+      say(`Can't move ${node.title} into itself`, "error")
       return false
     }
     await refresh()
@@ -323,7 +336,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     try {
       page = await readImport(entries, backend.convertDocument, preferred)
     } catch (error) {
-      say(error instanceof ImportError ? error.message : `Couldn't import that: ${String(error)}`)
+      say(error instanceof ImportError ? error.message : `Couldn't import that: ${String(error)}`, "error")
       return undefined
     }
     const id = await attempt("import the files", () => backend.importPage(page.title, page.source, page.files))
@@ -349,7 +362,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     const files = await attempt(action, () => backend.readDroppedFiles(paths))
     if (!files) return undefined
     if (!files.length) {
-      say(`Nothing to import from ${from}: links, .git and files over 25 MB are left out`)
+      say(`Nothing to import from ${from}: links, .git and files over 25 MB are left out`, "error")
       return undefined
     }
     return importEntries(files.map((f) => entryOf(f.path, f.data)))
@@ -461,7 +474,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
       settings.value = await backend.workspaceSettings()
     } catch (error) {
       // One workspace in the app's data folder: no switcher entries until Rust lists them.
-      if (!isNotNative(error)) say(`Couldn't read the workspaces: ${String(error)}`)
+      if (!isNotNative(error)) say(`Couldn't read the workspaces: ${String(error)}`, "log")
     }
   }
 

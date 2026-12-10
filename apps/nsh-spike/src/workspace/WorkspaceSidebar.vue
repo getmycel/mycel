@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // What fills the shell's sidebar: the space switcher, then what the shown space
 // holds (the page tree with New page, New folder, Starred and Recent; the open
-// files; or a local folder's documents), and at the bottom the "Mycel" menu,
-// what was last said (in a live region) and the workspace's settings cog.
+// files; or a local folder's documents), and at the bottom the "Mycel" menu
+// and the workspace's settings cog, as main's footer. What the store says
+// comes as a toast (main's `notify`), not a line here.
 import { Text, View, type ScrollRef, type ViewProps } from "nsh"
 import { Scroll } from "nsh"
 import { computed, onUnmounted, ref, watch } from "vue"
@@ -198,9 +199,7 @@ onUnmounted(dragEnd)
 
     <View class="min-h-11 flex-row items-center gap-1 border-t border-border px-2 py-1">
       <ActionMenu v-if="appItems.length" testID="mycel-menu" :label="appLabel" text="Mycel" icon="workspace" :items="appItems" @select="(id) => run(id as CommandId)" />
-      <View class="flex-1">
-        <Text testID="sidebar-status" accessibilityLiveRegion="polite" class="text-xs text-muted-foreground">{{ store.message.value }}</Text>
-      </View>
+      <View class="flex-1" />
       <IconButton v-if="store.entry.value" testID="workspace-settings" icon="settings" label="Workspace settings" @press="() => (store.dialog.value = { kind: 'settings' })" />
     </View>
 
