@@ -10,6 +10,7 @@
 import { Application } from "nsh/desktop"
 import { Files, Pages, type ConvertedDocument as NativeConverted, type Opened, type Recent } from "mycel-native"
 import type { EngineId } from "./engine"
+import { notNative } from "./not-native"
 import { toPageMeta, type PageMeta } from "./workspace"
 
 export type { Opened, Recent }
@@ -279,6 +280,23 @@ export async function importDialog(): Promise<ConvertedDocument | null> {
  */
 export async function convertDocument(name: string, bytes: Uint8Array, present?: readonly string[]): Promise<ConvertedDocument> {
   return converted(await Files.convert(name, bytes, present ? [...present] : null))
+}
+
+/** A file read for an import, its path relative to what was dropped (a folder's files start with its name). */
+export interface DroppedFile {
+  path: string
+  data: Uint8Array
+}
+
+/**
+ * Reads files and folders the user dropped on the app (`paths`, absolute, from
+ * `onFileDrop`'s `file:` URLs) for an import, folders walked: `.git`,
+ * `node_modules`, `__MACOSX`, `.DS_Store` and links left out, files over 25 MB
+ * left out, and nothing past 200 MB in all. Nothing is opened or linked.
+ */
+export function readDroppedFiles(paths: readonly string[]): Promise<DroppedFile[]> {
+  void paths
+  return notNative("files.readDroppedFiles")
 }
 
 /**

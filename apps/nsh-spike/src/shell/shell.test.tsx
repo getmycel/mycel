@@ -3,7 +3,7 @@
 // made while all that changes, the File menu through the registry, and the
 // colour theme from storage and the system's appearance.
 import { expect, open, test } from "nsh/test"
-import { LAYOUT_KEY } from "./layout"
+import { LAYOUT_KEY, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from "./layout"
 import { THEME_KEY } from "./theme"
 
 const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
@@ -185,6 +185,26 @@ test("the divider between the editor and the preview is dragged, remembered and 
   expect(Math.abs(widthOf(again, "id:pane:a:editor") - after)).toBeLessThan(2)
 })
 
+test("the sidebar is as wide as its edge is dragged, within main's range, and remembered", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("Sidebar content")
+  expect(Math.abs(widthOf(app, "id:sidebar") - SIDEBAR_DEFAULT)).toBeLessThan(2)
+  // The first handle is the sidebar's edge.
+  await app.drag("label:Resize >> nth=0", { x: 80, y: 0 })
+  const after = widthOf(app, "id:sidebar")
+  expect(after).toBeGreaterThan(SIDEBAR_DEFAULT + 60)
+  expect(JSON.parse(app.storage()[LAYOUT_KEY] ?? "{}").sidebarWidth).toBe(Math.round(after))
+
+  await app.drag("label:Resize >> nth=0", { x: 2000, y: 0 })
+  expect(widthOf(app, "id:sidebar")).toBeLessThanOrEqual(SIDEBAR_MAX + 1)
+  await app.drag("label:Resize >> nth=0", { x: -2000, y: 0 })
+  expect(widthOf(app, "id:sidebar")).toBeGreaterThanOrEqual(SIDEBAR_MIN - 1)
+
+  const again = await open("./fixture/ShellApp.tsx", { ...DESKTOP, storage: { [LAYOUT_KEY]: app.storage()[LAYOUT_KEY] ?? "" } })
+  await again.waitFor("Sidebar content")
+  expect(Math.abs(widthOf(again, "id:sidebar") - widthOf(app, "id:sidebar"))).toBeLessThan(2)
+})
+
 test("the divider stops at the sides' minimum widths", async () => {
   const app = await open("./fixture/ShellApp.tsx", DESKTOP)
   await app.waitFor("editor-a made 1")
@@ -226,6 +246,39 @@ test("a narrow window shows the focused pane alone and a switch for the other", 
   await app.press("id:toggle-split")
   await app.press("Beta")
   await app.waitFor("b split focused")
+})
+
+test("a narrow window stacks the sidebar above the workspace, and a wide one puts it back beside", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("Sidebar content")
+  const beside = app.layout("id:sidebar")!
+  expect(beside.x).toBe(0)
+  expect(beside.width).toBeLessThan(500)
+  expect(app.shows("id:sidebar-stacked")).toBe(false)
+
+  await app.setViewport(700, 820)
+  await app.waitFor("id:sidebar-stacked")
+  const sidebar = app.layout("id:sidebar")!
+  const pane = app.layout("id:pane:a")!
+  // Above the pane, as wide as the window, two fifths of the room under the header.
+  expect(sidebar.y + sidebar.height).toBeLessThanOrEqual(pane.y + 1)
+  expect(sidebar.width).toBeGreaterThan(650)
+  expect(pane.width).toBeGreaterThan(650)
+  expect(sidebar.height).toBeLessThan(pane.height)
+  expect(app.shows("Sidebar content")).toBe(true)
+  // The pane's content stays made: only the sidebar moved.
+  expect(app.shows("editor-a made 2")).toBe(false)
+
+  // Hidden in a narrow window too.
+  await app.press("id:toggle-sidebar")
+  await app.waitUntil(() => !app.shows("id:sidebar"))
+  await app.press("id:toggle-sidebar")
+  await app.waitFor("id:sidebar")
+
+  await app.setViewport(1280, 820)
+  await app.waitUntil(() => !app.shows("id:sidebar-stacked"))
+  expect(app.layout("id:sidebar")!.x).toBe(0)
+  expect(app.layout("id:sidebar")!.width).toBeLessThan(500)
 })
 
 test("a wide window shows both panes and no switch", async () => {

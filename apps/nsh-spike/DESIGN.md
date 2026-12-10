@@ -9,9 +9,10 @@ Guides and keeps the look of the desktop app on `main` (`apps/web`). Features ar
 
 - **Desktop first:** Linux, Windows, macOS. Pointer and keyboard, compact controls, the application
   menu in the system's bar on macOS and drawn in the header (`AppMenuBar`) elsewhere.
-- **Mobile later.** The shell doesn't hide anything by breakpoint, so the headless tests (phone
-  width by default) still see the whole window. Mobile's 44pt targets, sheets and back navigation
-  come with their own lane.
+- **Mobile later.** The shell hides nothing by breakpoint, so the headless tests (phone width by
+  default) still see the whole window. Below 800pt (main's shell breakpoint) it rearranges, as main
+  does: the sidebar stacks above the workspace (two fifths of the height), and two panes become one
+  with a switch. Mobile's 44pt targets, sheets and back navigation come with their own lane.
 
 ## Theme tokens
 
@@ -80,7 +81,7 @@ colours or radii.
 | `Strip` | `View` | a pane side's 32pt bar: default slot at the start, `end` slot |
 | `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model`; `disabled` dims it |
 | `CodeEditor` | `Editor` | `variant` page (line numbers, active line) or field (grows to `maxRows`); the app's highlighting as `decorations`, the built-in grammar off; hands out its `EditorRef` on `ready` |
-| `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
+| `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown; `row`: the trigger is a sidebar row (`NavRow`'s look), as Import…. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
 | `ContextMenu` | `ContextMenu` | `popupMenu()` (`menu.ts`) for the platform's own menu |
 | `Dialog` | `Dialog` | `v-model:open`, default and `footer` slots |
 | `TextField` | `Input` | label, help or error under it; `disabled` makes it read-only (`Input` has no disabled state) |
@@ -103,6 +104,7 @@ the change and checks the result; the motion itself was not watched (see the las
 | Sidebar hides or shows (header, `mod+alt+b`, View menu) | `LayoutAnimation` via `glideNextLayout()`, `base`, easeInEaseOut | instant | tested; motion not watched |
 | Second pane opens or closes (header, `mod+\`, View menu) | `LayoutAnimation`, `base` | instant | tested; motion not watched |
 | View mode (Editor / Both / Preview) | `LayoutAnimation`, `base`, for the sides; the segmented selection slides (`SLIDE`, `base`, ease-in-out) | instant | tested; motion not watched |
+| The window crosses 800pt: the sidebar moves above the workspace or back beside it | instant: the window's own resize, not something the user did in the app | — | tested |
 | Dragging a resize handle | none: the panels follow the pointer. The handle washes to `ring` and thickens (`instant`) | no wash | not tested (drag) |
 | The focused pane changes (a touch in it) | its top mark's colour washes (`instant`) | instant | tested |
 | Header buttons | wash `instant`; press scale 0.95 (icon) or 0.97 at `fast` on the settle curve | no scale | screenshots |
@@ -148,6 +150,9 @@ headless test drives the change and checks the result, not that the motion was w
 | Workspace dialog | `fade` (the `Dialog` control) | `none` | tested |
 | Rename in place | instant swap of the label for the field, focused with its text selected | — | tested |
 | The status line (the live region) changes text | instant | — | tested |
+| The Import… row's menu (Typst, Word, Markdown, Folder) | grows from the row, `slow` (`POPUP_MOTION`), leaves at `base`; the row washes as a `NavRow` (`ActionMenu` `row`) | instant | tested (open, choose); motion not watched |
+| Files dragged over the sidebar: a primary wash and a ring (as a folder row taking a drop); gone on leave or drop | background and ring, `instant` (`WASH`) | instant | the drop is tested; the drag-over is not (the test API has no drag-over); not watched |
+| An import makes its page | instant, as any added page; revealed, opened and announced in the live region | — | tested |
 
 ## Preview and panes: motion inventory
 

@@ -6,7 +6,7 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import type { FolderProject } from "../native/project"
-import type { ConvertedDocument, Opened } from "../native/files"
+import type { ConvertedDocument, DroppedFile, Opened } from "../native/files"
 import type { PageMeta, WorkspaceEntry, WorkspaceSettings } from "../native/workspace"
 import { NotNative } from "../native/not-native"
 import { isWithin, nameOf } from "./tree"
@@ -23,6 +23,12 @@ export interface MemoryOptions {
   picks?: string[]
   /** What the import dialog reads next (`null`: cancelled). */
   imports?: (ConvertedDocument | null)[]
+  /** What a drop of each path reads (`readDroppedFiles`); without it, dropping isn't native yet. */
+  dropped?: Readonly<Record<string, readonly DroppedFile[]>>
+  /** A folder project's main file (by path): its text and the files beside it it refers to, by path relative to it. */
+  projectFiles?: Readonly<Record<string, { source: string; files: Readonly<Record<string, Uint8Array>> }>>
+  /** Converts a `.docx` or Markdown document; without it, converting isn't native yet. */
+  convert?: (name: string, bytes: Uint8Array, present?: readonly string[]) => Promise<ConvertedDocument>
 }
 
 /** What a memory backend remembers of what the UI asked, for a test to read. */
@@ -32,6 +38,8 @@ export interface MemoryLog {
   copied: string[]
   /** The titles of imported pages. */
   imported: string[]
+  /** The imported pages: their title, Typst and the paths of their files. */
+  importedPages: { title: string; source: string; files: string[] }[]
   switched: string[]
   settings: WorkspaceSettings[]
 }
@@ -70,7 +78,7 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
   let folders = [...(options.folders ?? [])]
   const picks = [...(options.picks ?? [])]
   const imports = [...(options.imports ?? [])]
-  const log: MemoryLog = { revealed: [], closed: [], copied: [], imported: [], switched: [], settings: [] }
+  const log: MemoryLog = { revealed: [], closed: [], copied: [], imported: [], importedPages: [], switched: [], settings: [] }
   const changed = () => listeners.forEach((l) => l())
   const set = (next: PageMeta[]) => {
     index = next
@@ -183,8 +191,9 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
     async importDialog() {
       return imports.shift() ?? null
     },
-    async importPage(title) {
+    async importPage(title, source, files) {
       log.imported.push(title)
+      log.importedPages.push({ title, source, files: files.map((f) => f.path) })
       const created = page({ title, order: lastOrder(null) + 1 })
       set([...index, created])
       return created.id
@@ -214,7 +223,21 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
       return [...found]
     },
     async openFolderProject(path): Promise<Opened> {
-      return { path, title: nameOf(path), source: "", files: [] } as unknown as Opened
+      const project = options.projectFiles?.[path]
+      return { path, title: nameOf(path), source: project?.source ?? "", files: Object.keys(project?.files ?? {}) } as unknown as Opened
+    },
+    async readProjectFile(path, rel) {
+      const data = options.projectFiles?.[path]?.files[rel]
+      if (!data) throw new Error(`${rel}: no such file`)
+      return data
+    },
+    async readDroppedFiles(paths) {
+      if (!options.dropped) throw new NotNative("files.readDroppedFiles")
+      return paths.flatMap((path) => options.dropped?.[path] ?? [])
+    },
+    async convertDocument(name, bytes, present) {
+      if (!options.convert) throw new NotNative("files.convertDocument")
+      return options.convert(name, bytes, present)
     },
   }
 }

@@ -15,6 +15,8 @@ import { isNotNative } from "../native/not-native"
 import type { FolderProject } from "../native/project"
 import type { NodeKind, PageMeta, WorkspaceEntry, WorkspaceSettings } from "../native/workspace"
 import type { WorkspaceBackend } from "./backend"
+import { ImportError, entryOf, importedMessage, planImport, readImport, type ImportEntry, type ImportKind, type ImportedPage } from "./importFiles"
+import { pickImportFiles } from "./pickImport"
 import {
   containersOf,
   descendantCount,
@@ -310,6 +312,79 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   }
 
   /**
+   * Makes a workspace page of `entries` (picked, dropped or a folder's: zips
+   * unpacked, a `.docx` or Markdown file converted, the main document chosen as
+   * main's `planImport` does), shown; `undefined` when nothing came of it
+   * (`message` says why). `preferred` is the main document's path, when known.
+   */
+  async function importEntries(entries: readonly ImportEntry[], preferred?: string, notes: readonly string[] = []): Promise<string | undefined> {
+    if (!entries.length) return undefined
+    let page: ImportedPage
+    try {
+      page = await readImport(entries, backend.convertDocument, preferred)
+    } catch (error) {
+      say(error instanceof ImportError ? error.message : `Couldn't import that: ${String(error)}`)
+      return undefined
+    }
+    const id = await attempt("import the files", () => backend.importPage(page.title, page.source, page.files))
+    if (id === undefined) return undefined
+    await refresh()
+    reveal(id)
+    say(importedMessage({ ...page, notes: [...page.notes, ...notes] }))
+    hooks.open?.(id)
+    return id
+  }
+
+  /** Asks for files of `kind` with the system's dialog and imports them as a page. */
+  async function importPicked(kind: ImportKind): Promise<string | undefined> {
+    const entries = await attempt("import the files", () => pickImportFiles(kind))
+    return entries ? importEntries(entries) : undefined
+  }
+
+  /** Imports files and folders dropped on the sidebar (absolute paths) as a page. */
+  async function importDropped(paths: readonly string[]): Promise<string | undefined> {
+    if (!paths.length) return undefined
+    const files = await attempt("import dropped files", () => backend.readDroppedFiles(paths))
+    return files ? importEntries(files.map((f) => entryOf(f.path, f.data))) : undefined
+  }
+
+  /**
+   * Asks for a folder and imports its Typst document as a page, with the files
+   * beside it that the document refers to (its chapters, images, bibliography).
+   * The document is the one main's `planImport` would pick among the folder's
+   * projects; the page is named after the folder.
+   */
+  async function importFolder(): Promise<string | undefined> {
+    const dir = await attempt("import the folder", () => backend.pickFolder())
+    if (!dir) return undefined
+    const found = await attempt("import the folder", () => backend.scanFolder(dir))
+    if (!found) return undefined
+    const choice = planImport(found.map((p) => entryOf(p.rel, new Uint8Array())))?.main.path
+    const main = found.find((p) => p.rel === choice)
+    if (!main) {
+      say("Nothing to import: no .typ file in that folder")
+      return undefined
+    }
+    const opened = await attempt("import the folder", () => backend.openFolderProject(main.path))
+    if (!opened) return undefined
+    const top = `${nameOf(dir)}/${main.rel.includes("/") ? main.rel.slice(0, main.rel.lastIndexOf("/") + 1) : ""}`
+    const entries = [entryOf(`${top}${nameOf(main.rel)}`, new TextEncoder().encode(opened.source))]
+    const unread: string[] = []
+    for (const rel of opened.files) {
+      try {
+        entries.push(entryOf(`${top}${rel}`, await backend.readProjectFile(opened.path, rel)))
+      } catch (error) {
+        console.warn(`couldn't read ${rel} for the import:`, error)
+        unread.push(rel)
+      }
+    }
+    // Opening it for reading made Rust track the file; the page is a copy, so stop, unless a page has it open.
+    if (!pages.value.some((p) => p.file === opened.path)) await attempt("import the folder", () => backend.closeFile(opened.path))
+    const notes = unread.length ? [`${unread.join(", ")} couldn't be read`] : []
+    return importEntries(entries, entries[0]!.path, notes)
+  }
+
+  /**
    * Makes a workspace page titled `title` from Typst `source` and its `files` (a template's starter), shown;
    * `undefined` when it couldn't be made (`message` says why).
    */
@@ -507,6 +582,10 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     copyIntoWorkspace,
     renameFile,
     importDocument,
+    importEntries,
+    importPicked,
+    importDropped,
+    importFolder,
     addFromTemplate,
     show,
     addFolder,

@@ -207,3 +207,42 @@ test("a page made from a template's starter is a page of the tree, revealed, sho
   expect(store.message.value).toBe("Make the page isn't available yet")
   expect(opened.length).toBe(1)
 })
+
+test("dropped files are read and imported as a page; where drops can't be read yet, that is said", async () => {
+  const opened: string[] = []
+  const backend = memoryBackend({
+    pages: seed,
+    dropped: { "/drop/memo": [{ path: "memo/main.typ", data: new TextEncoder().encode("= Memo") }] },
+  })
+  const store = createWorkspaceStore(backend, { open: (id) => opened.push(id) })
+  await store.start()
+  const id = await store.importDropped(["/drop/memo"])
+  expect(backend.log.importedPages).toEqual([{ title: "memo", source: "= Memo", files: [] }])
+  expect(opened).toEqual([id!])
+  expect(store.message.value).toBe("Imported memo")
+
+  const without = memoryBackend({ pages: seed })
+  const plain = createWorkspaceStore(without)
+  await plain.start()
+  expect(await plain.importDropped(["/drop/memo"])).toBeUndefined()
+  expect(plain.message.value).toBe("Import dropped files isn't available yet")
+  expect(without.log.imported).toEqual([])
+})
+
+test("a folder's import keeps the files its document uses, and names the ones it couldn't read", async () => {
+  const backend = memoryBackend({
+    pages: seed,
+    picks: ["/home/thesis"],
+    projects: { "/home/thesis": [{ path: "/home/thesis/src/main.typ", rel: "src/main.typ", title: "main" }] },
+    projectFiles: {
+      "/home/thesis/src/main.typ": { source: "= T", files: { "ch1.typ": new TextEncoder().encode("1"), "gone.png": undefined as unknown as Uint8Array } },
+    },
+  })
+  const store = createWorkspaceStore(backend)
+  await store.start()
+  await store.importFolder()
+  expect(backend.log.importedPages).toEqual([{ title: "thesis", source: "= T", files: ["ch1.typ"] }])
+  expect(store.message.value).toBe("Imported thesis with 1 file. gone.png couldn't be read")
+  // The main file was opened only to read it: Rust stops tracking it.
+  expect(backend.log.closed).toEqual(["/home/thesis/src/main.typ"])
+})

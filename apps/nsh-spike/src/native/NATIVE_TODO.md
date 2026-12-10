@@ -119,8 +119,7 @@ Done (lane R, fourth pass): no stub is left (`grep -c 'otNative("' src/native/*.
   them. What the engines were given goes too; the next page open and compile give it again (the standalone
   document's engine gets its files back on its next open or save).
 
-Not done: folder import and file drops (lane A's `planImport`/`dropEntries` UI over `importPage`), the "current
-project" mark, and a page with child pages moved out by Save As (its children stay in the tree under a page that
+Not done: a page with child pages moved out by Save As (its children stay in the tree under a page that
 left it; not checked against main).
 
 
@@ -180,10 +179,48 @@ synchronous like `Pages::edit`: the keys `template` and `defaultTemplateArgs` (o
 document's `attrs` map as main's `DocAttrsSync` writes them, `null` removes one, an equal value writes no update; it
 refuses a page not open or read-only, saves against the same snapshot check as `edit` and touches the index's
 `updatedAt` (the title stays). `edit`'s Typst then starts with the template. Tests: `workspace.rs`
-`page_attrs_should_*`. No entry is open.
+`page_attrs_should_*`.
 
 Also lane S1 (2026-12-10), with no facade change: font requests are answered from Mycel's font store
 (`ext/fontstore.rs`, from `settle.rs`), found in the bundled files' `fonts/store/`, the repo's
 `apps/web/public/fonts/store` or `MYCEL_FONT_STORE` (`Typst.compile` now takes `sys` for the bundled files' folder);
 `Files.openRecent` drops a file that is gone and says so; the first run also seeds from the old
 `eu.snoozyman.mycel` folder.
+
+## Open (2026-12-10)
+
+- **The template's title as the automatic title** (lane S2, PARITY "Automatic page title", no facade change):
+  `auto_title` in `ext/workspace.rs` takes the first heading, else the first text, as main does, but main's
+  `autoTitle` (`web/composables/useEditorSession.ts`) takes the template's `title` argument first. Once
+  `Pages::set_attrs` (above) keeps the page's `attrs.template`, `edit` and `follow_content` should title an
+  `auto` page from it: the arg of `attrs.template.args` whose `name` is `"title"`, its `value` (Typst code)
+  unwrapped as main's `unwrapContent` (`core/packages/editor/src/content.ts`: only a `[…]` content block whose
+  closing bracket ends the value, `\` escaping one character; anything else, a string included, gives nothing),
+  then `*`, `_`, `` ` `` and `\` removed, trimmed, at most 80 characters; empty → the heading as now. A
+  `set_attrs` that changes the title arg touches the title too. Test: a page with `title: [A *bold* title]`
+  and a heading `Intro` is titled "A bold title"; `title: "x"` falls back to "Intro"; a `manual` title stays.
+
+- **`files.readDroppedFiles(paths)`** (lane S2, PARITY "Drop files or folders on the sidebar") → `Files::read_dropped(paths:
+  Vec<String>) -> Result<Vec<DroppedFile>, String>` in `ext/files.rs`, async (`blocking`), with `DroppedFile { path:
+  String, data: Vec<u8> }` (the TS `DroppedFile` in `src/native/files.ts`). A desktop `onFileDrop` gives `file:` URLs
+  only (`event.files` is empty off the web); `WorkspaceSidebar.vue` turns them into absolute paths and the store's
+  `importDropped` hands them here, then runs main's import pipeline (`src/workspace/importFiles.ts`) over what comes
+  back. What it must do (main: `web/utils/dropEntries.ts`):
+  1. Each path is a file or a folder. A file comes back under its name (`/home/me/a.typ` → `a.typ`); a folder is
+     walked, its files under the folder's name (`/home/me/thesis` → `thesis/main.typ`, `thesis/img/a.png`), `/`
+     between parts on every platform.
+  2. Left out: `.git`, `node_modules`, `__MACOSX` and `.DS_Store` at any depth, symbolic links (not followed), files
+     over 25 MB (`bundle.rs` `MAX_FILE_BYTES`); stop adding files once 200 MB in all are read (the TS
+     `MAX_IMPORT_BYTES`). A relative path, or one that doesn't exist, is an `Err` with a message for people.
+  3. Nothing is opened, linked, granted or put in Recent: the bytes are copied into a new workspace page.
+  4. Trust: the paths come from TS. If NSH lets Rust see the drop itself, read only paths the last drop named;
+     otherwise this reads any path the UI hands it, as `open_path` does for `.typ`/`.mycel`, and the reviewer
+     should accept that knowingly.
+  5. Test: a temp folder with `main.typ`, `img/a.png`, `.git/HEAD`, a link and a 26 MB file → `thesis/main.typ` and
+     `thesis/img/a.png` only; a lone file comes back under its name; a relative path is an `Err`.
+  Then replace the stub body with `Files.readDropped([...paths])`. `store.test.ts` and `workspace.test.tsx` drive the
+  TS side with the memory stand-in (`memoryBackend({ dropped })`); until then a desktop drop says "Import dropped
+  files isn't available yet". Once it is native, the store's `importFolder` should become `pickFolder` →
+  `readDroppedFiles([dir])` → `importEntries`, as main's folder import: every file of the folder comes along (not
+  only those the document refers to), nothing joins Recent, and a folder holding only a `.docx` or Markdown file
+  is converted (PARITY "Folder import").
