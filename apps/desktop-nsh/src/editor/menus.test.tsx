@@ -28,6 +28,25 @@ test("/ opens the block menu; arrows and Enter insert the block", async () => {
   await app.waitUntil(() => source(app).includes("== Sub"))
 })
 
+test("a long block menu scrolls inside its popup and keeps the highlighted row in sight", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n/")
+  await app.waitFor("id:slash-menu")
+  /** Row `key` is highlighted and drawn wholly inside the menu. */
+  const shown = (key: string) => {
+    const menu = app.layout("id:slash-menu")
+    const row = app.layout(`id:option:${key}`)
+    if (app.accessibility(`id:option:${key}`)?.selected !== true || !menu || !row) return false
+    return row.y >= menu.y && row.y + row.height <= menu.y + menu.height
+  }
+  expect(shown("h1")).toBe(true)
+  // ArrowUp wraps from the first row to the last one, below the first screen.
+  await app.keyboard.press("arrowup")
+  await app.waitUntil(() => shown("image"), { timeout: 2_000 })
+  await app.keyboard.press("arrowdown")
+  await app.waitUntil(() => shown("h1"), { timeout: 2_000 })
+})
+
 test("Escape keeps the text; a press on a block menu item inserts it", async () => {
   const app = await atEnd()
   await app.type("id:editor", "\n/quo")
