@@ -33,6 +33,11 @@ fn main() {
         ),
         Err(_) => Vec::new(),
     };
+    // Without a store nothing calls `fontstore.rs`'s `store_file`: say so, so the lint expects it.
+    println!("cargo::rustc-check-cfg=cfg(mycel_no_font_store)");
+    if files.is_empty() {
+        println!("cargo::rustc-cfg=mycel_no_font_store");
+    }
     let package = std::env::var("CARGO_PKG_NAME").expect("cargo sets CARGO_PKG_NAME");
     let mut code = String::from("&[\n");
     for (name, source) in &files {

@@ -5,9 +5,16 @@
 // the second pane's own engine with open-to-side and Close.
 import { expect, open, test } from "nsh/test"
 import { KEYS } from "../pane/prefs"
+import { NARROW_SIDE } from "../pane/rail"
+
+/** The editor side's width the fixture prints ("side N"). */
+const sideWidth = (app: { texts(): string[] }): number =>
+  Number((app.texts().find((t) => t.startsWith("side ")) ?? "side 0").slice(5))
 
 const APP = "./fixture/PreviewApp.tsx"
-const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
+// Wide enough that the editor side is clearly over the rail's 520pt fold line (1280 left it at
+// 519.5pt with the sidebar and the split handle: nsh 0.9 rounds that down, 0.8 rounded it up).
+const DESKTOP = { platform: "linux", width: 1400, height: 820 } as const
 
 test("the compiled page shows, with the zoom controls once there is one", async () => {
   const app = await open(APP, DESKTOP)
@@ -140,10 +147,10 @@ test("the rail folds to a strip that opens it again, and the fold is remembered"
 test("beside a narrow editor (two panes) the rail shows folded, and opening it there is kept until the side is wide again", async () => {
   const app = await open(APP, DESKTOP)
   await app.waitFor("id:contents-list")
-  expect(app.shows("side 520")).toBe(true)
+  expect(sideWidth(app)).toBeGreaterThanOrEqual(NARROW_SIDE)
 
   await app.press("id:fx-side")
-  await app.waitFor("side 260")
+  await app.waitUntil(() => sideWidth(app) > 0 && sideWidth(app) < NARROW_SIDE)
   await app.waitFor("id:rail-open:contents")
   expect(app.shows("id:contents-list")).toBe(false)
   // Folding beside a narrow side isn't the remembered choice.

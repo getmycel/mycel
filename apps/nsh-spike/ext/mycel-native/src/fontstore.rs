@@ -32,6 +32,10 @@ const BUNDLED_STORE: &str = concat!("@", env!("CARGO_PKG_NAME"), "/fonts/store")
 /// a plain file, so the engine doesn't take the fonts for the UI's. The path
 /// is kept only where `assets!()` keeps it (development builds and the
 /// toolchain's description of the app, which `nsh package` copies from).
+#[cfg_attr(
+    mycel_no_font_store,
+    expect(dead_code, reason = "a checkout without the font store (`bun run fonts` not run) lists no files")
+)]
 const fn store_file(uri: &'static str, source: &'static str) -> AssetFile {
     AssetFile {
         uri,

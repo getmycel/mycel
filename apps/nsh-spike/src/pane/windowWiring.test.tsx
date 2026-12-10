@@ -3,7 +3,9 @@
 import { expect, open, test } from "nsh/test"
 import { fakeWorkspace } from "./fixture/fakeWorkspace"
 
-const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
+// Wide enough that the editor side is clearly over the rail's 520pt fold line (1280 left it at
+// 519.5pt with the sidebar and the split handle: nsh 0.9 rounds that down, 0.8 rounded it up).
+const DESKTOP = { platform: "linux", width: 1400, height: 820 } as const
 
 const pages = () => [
   { id: "p1", title: "Notes", source: "= Notes\n\nFirst page text." },
