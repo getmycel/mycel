@@ -62,7 +62,8 @@ const focusBody = () => body.value?.focus()
   >
     <template v-if="props.bare"><slot /></template>
     <template v-else>
-      <View ref="body" focusable class="gap-1.5 rounded-(--radius-sm) focus-visible:ring-2 focus-visible:ring-ring">
+      <!-- The ring sits outside the title's text (padding, cancelled by the margin), so the text keeps the dialog's edge. -->
+      <View ref="body" focusable class="-mx-1.5 -my-1 gap-1.5 rounded-(--radius-sm) px-1.5 py-1 focus-visible:ring-2 focus-visible:ring-ring">
         <Text role="header" class="text-base font-semibold text-popover-foreground">{{ props.title }}</Text>
         <Text v-if="props.description" class="text-sm text-muted-foreground">{{ props.description }}</Text>
       </View>
