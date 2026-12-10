@@ -79,7 +79,9 @@ export function useDocument(options: DocumentOptions = {}) {
       if (opened) await show(opened)
     })
 
-  const openRecent = (file: string) => attempt(() => show(Files.openRecent(file)))
+  // A file that is gone leaves the list in Rust, and the notice says so.
+  const openRecent = (file: string) =>
+    attempt(() => show(Files.openRecent(file))).finally(() => (recent.value = Files.recent()))
 
   const clearRecent = () => {
     Files.clearRecent()

@@ -565,13 +565,15 @@ impl Files {
             .map_err(|e| e.to_string())?
     }
 
-    /// Opens a file of the recent list.
+    /// Opens a file of the recent list. When it fails the error is a
+    /// message for people; a file that no longer exists leaves the list
+    /// (main's `recent::open_failed`).
     pub fn open_recent(path: String, sys: System) -> Result<Opened, String> {
         locate_recent(&sys);
         if !load_recent().contains(&path) {
             return Err(format!("{path} isn't in the recent list"));
         }
-        open(Path::new(&path))
+        open(Path::new(&path)).map_err(|e| recent_open_failed(&path, &e))
     }
 
     /// The recent list, most recent first.
@@ -590,7 +592,10 @@ impl Files {
     /// Empties the recent list.
     pub fn clear_recent(sys: System) {
         locate_recent(&sys);
-        save_recent(&[]);
+        update_recent(|list| {
+            list.clear();
+            true
+        });
     }
 
     /// Saves `source` to opened file `path`: `"saved"`, or `"changed"` when
@@ -1274,13 +1279,51 @@ fn save_recent(list: &[String]) {
     }
 }
 
+/// Changes the recent list with `change`, which says whether it changed
+/// it; one change at a time, so two calls never lose each other's.
+fn update_recent(change: impl FnOnce(&mut Vec<String>) -> bool) -> bool {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    let _changing = lock(&CHANGING);
+    let mut list = load_recent();
+    let changed = change(&mut list);
+    if changed {
+        save_recent(&list);
+    }
+    changed
+}
+
 /// Puts `path` first in the recent list.
 fn remember(path: &str) {
-    let mut list = load_recent();
-    list.retain(|p| p != path);
-    list.insert(0, path.to_owned());
-    list.truncate(MAX_RECENT);
-    save_recent(&list);
+    update_recent(|list| {
+        list.retain(|p| p != path);
+        list.insert(0, path.to_owned());
+        list.truncate(MAX_RECENT);
+        true
+    });
+}
+
+/// Opening recent file `path` failed with `error`: what to tell the user.
+/// A file that no longer exists leaves the recent list, and the message
+/// says so (main's `recent::open_failed`).
+fn recent_open_failed(path: &str, error: &str) -> String {
+    let file = Path::new(path);
+    let name = file
+        .file_name()
+        .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned());
+    if file.exists() {
+        return format!("Couldn't open {name}: {error}");
+    }
+    let removed = update_recent(|list| {
+        let before = list.len();
+        list.retain(|known| known != path);
+        list.len() != before
+    });
+    let tail = if removed {
+        " It was removed from Open Recent."
+    } else {
+        ""
+    };
+    format!("{name} doesn't exist any more.{tail}")
 }
 
 /// The list's text for `path`: its name, then its folder with the home
@@ -1614,5 +1657,34 @@ mod tests {
             ),
             "notes.typ — …/reports/q3"
         );
+    }
+}
+
+#[cfg(test)]
+mod recent_tests {
+    use super::*;
+
+    #[test]
+    fn a_recent_file_that_is_gone_should_leave_the_list_and_say_so() {
+        let dir = std::env::temp_dir().join(format!("mycel-native-gone-{}", std::process::id()));
+        let gone = dir.join("gone-recent.typ").display().to_string();
+        remember(&gone);
+        assert_eq!(
+            recent_open_failed(&gone, "No such file"),
+            "gone-recent.typ doesn't exist any more. It was removed from Open Recent."
+        );
+        assert!(!load_recent().contains(&gone));
+        assert_eq!(
+            recent_open_failed(&gone, "No such file"),
+            "gone-recent.typ doesn't exist any more."
+        );
+    }
+
+    #[test]
+    fn a_recent_file_that_exists_but_fails_should_stay_listed() {
+        let here = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        remember(here);
+        assert_eq!(recent_open_failed(here, "bad"), "Couldn't open Cargo.toml: bad");
+        assert!(load_recent().contains(&here.to_owned()));
     }
 }
