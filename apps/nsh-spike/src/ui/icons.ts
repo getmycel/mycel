@@ -6,6 +6,7 @@
 const PATHS = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   chevron: "M9 6l6 6-6 6",
+  "chevron-left": "M15 6l-6 6 6 6",
   "chevron-down": "M6 9l6 6 6-6",
   close: "M6 6l12 12M18 6L6 18",
   code: "M9 7l-5 5 5 5M15 7l5 5-5 5",

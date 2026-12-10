@@ -13,6 +13,7 @@ import { computed } from "vue"
 import Strip from "../ui/Strip.vue"
 import { focusPane, layout, paneContext, setEditorWidth, type PaneContext, type PaneKey } from "./layout"
 import { reportEditorSide } from "./sizes"
+import { railSide } from "../pane/prefs"
 
 const props = defineProps<{
   paneKey: PaneKey
@@ -27,6 +28,9 @@ const mode = computed(() => layout.value.panes[props.paneKey].mode)
 const blank = computed(() => props.blank?.(pane) ?? false)
 const showsEditor = computed(() => blank.value || mode.value !== "preview")
 const showsPreview = computed(() => !blank.value && mode.value !== "edit")
+/** The rail on the editor's left (Settings › Layout). */
+const railLeft = computed(() => railSide.get() === "left")
+void railSide.load()
 /** The editor's stored width while both sides show; otherwise it fills the pane. */
 const editorWidth = computed(() => (showsEditor.value && showsPreview.value ? layout.value.panes[props.paneKey].editorWidth : null))
 /** Marks the pane commands act on, while there are two. */
@@ -51,11 +55,13 @@ const frame = computed(
             <slot name="editorStrip" :pane="pane" />
             <template #end><slot name="editorStripEnd" :pane="pane" /></template>
           </Strip>
+          <!-- The rail (contents, files) is on the side Settings names: left by default; main has it on the right. -->
           <View class="flex-1 flex-row">
+            <template v-if="railLeft"><slot name="rail" :pane="pane" /></template>
             <View class="flex-1">
               <slot name="editor" :pane="pane" />
             </View>
-            <slot name="rail" :pane="pane" />
+            <template v-if="!railLeft"><slot name="rail" :pane="pane" /></template>
           </View>
         </View>
       </ResizablePanel>

@@ -16,7 +16,7 @@ import { fileGroups, unusedRows } from "./fileGroups"
 import type { PickedBytes } from "../library/pick"
 import type { PageFileEntry } from "./pageFiles"
 import type { OutlineEntry } from "./outline"
-import { railTab, railWidth, type RailTab } from "./prefs"
+import { railSide, railTab, railWidth, type RailTab } from "./prefs"
 
 const props = defineProps<{
   /** The headings, numbered as Typst prints them; a list of fewer than two isn't offered. */
@@ -62,13 +62,15 @@ const choose = (next: RailTab) => {
   railTab.set(next)
   emit("fold", false)
 }
+/** The border on the side that faces the editor. */
+const edge = computed(() => (railSide.get() === "left" ? "border-r" : "border-l"))
 </script>
 
 <template>
   <!-- A root of its own: a root `v-if` is evaluated by the slot that made the rail, which would make it again at every change of its tabs. -->
   <View class="flex-row">
   <!-- Folded: one button per tab opens the rail there. -->
-  <View v-if="tabs.length && props.folded" testID="rail" accessibilityLabel="Document" class="w-9 items-center gap-1 border-l border-border bg-card py-1">
+  <View v-if="tabs.length && props.folded" testID="rail" accessibilityLabel="Document" :class="`w-9 items-center gap-1 ${edge} border-border bg-card py-1`">
     <View v-for="t in tabs" :key="t.id" class="relative">
       <IconButton
         :testID="`rail-open:${t.id}`"
@@ -84,7 +86,7 @@ const choose = (next: RailTab) => {
     v-else-if="tabs.length"
     testID="rail"
     accessibilityLabel="Document"
-    class="border-l border-border bg-card"
+    :class="`${edge} border-border bg-card`"
     :style="{ width: railWidth.get() }"
   >
     <View class="h-8 flex-row items-center gap-1 border-b border-border pl-1 pr-0.5">
@@ -100,7 +102,7 @@ const choose = (next: RailTab) => {
       <Text v-else class="px-2 text-xs font-semibold text-muted-foreground">{{ tabs[0]?.label }}</Text>
       <Chip v-if="unused && hasFiles" testID="unused-badge" :label="`${unused} unused`" tone="warn" />
       <View class="flex-1" />
-      <IconButton testID="rail-fold" icon="chevron" size="sm" label="Fold contents and files" @press="() => emit('fold', true)" />
+      <IconButton testID="rail-fold" :icon="railSide.get() === 'left' ? 'chevron-left' : 'chevron'" size="sm" label="Fold contents and files" @press="() => emit('fold', true)" />
     </View>
     <ContentsList v-if="tab === 'contents'" :entries="props.outline" :active="props.active" @jump="(entry) => emit('jump', entry)" />
     <FilesList

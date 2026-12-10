@@ -13,8 +13,16 @@ import Select from "../ui/Select.vue"
 import Slider from "../ui/Slider.vue"
 import { hideDialog, isDialogOpen } from "./dialogs"
 import { dimReading, families, schemeOptions, systemOption, themeOptions } from "./settings"
+import { railSide } from "../pane/prefs"
+import type { RadioOption } from "../ui/types"
 
 const open = computed(() => isDialogOpen("settings"))
+/** Which side of the editor the contents and files rail is on. */
+const railSides: readonly RadioOption[] = [
+  { value: "left", label: "Left of the editor" },
+  { value: "right", label: "Right of the editor" },
+]
+void railSide.load()
 const choice = computed(() => themeChoice.value)
 const system = computed(() => choice.value.mode === "system")
 const matchSystem = computed(() => [systemOption(choice.value.light, choice.value.dark)])
@@ -71,6 +79,18 @@ function set(next: Partial<ThemeChoice>) {
             @update:modelValue="(v) => set({ previewDim: v })"
           />
           <Text class="text-xs text-muted-foreground">Turns the white paper grey, easier on the eyes at night. Light themes and exports keep the real colours.</Text>
+        </View>
+        <View class="gap-3">
+          <Text role="header" class="text-sm font-semibold text-muted-foreground">Layout</Text>
+          <Text class="text-sm font-medium text-foreground">Contents and files</Text>
+          <RadioList
+            testID="rail-side"
+            :options="railSides"
+            :modelValue="railSide.get()"
+            accessibilityLabel="Contents and files"
+            columns
+            @update:modelValue="(v) => railSide.set(v === 'right' ? 'right' : 'left')"
+          />
         </View>
       </View>
     </Scroll>

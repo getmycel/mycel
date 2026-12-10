@@ -37,6 +37,11 @@ export const parseFolded = (raw: string | null): boolean | null => (raw === "1" 
 
 export const RAIL_WIDTH = { initial: 224, min: 160, max: 480 } as const
 
+export type RailSide = "left" | "right"
+
+/** The rail's side of the editor: the stored one, else left (main has it on the right; Settings offers both). */
+export const parseRailSide = (raw: string | null): RailSide => (raw === "right" ? "right" : "left")
+
 /** A stored rail width, kept within its range. */
 export function parseRailWidth(raw: string | null): number {
   const value = Number(raw)
@@ -90,6 +95,8 @@ export const KEYS = {
   railFolded: "mycel:files-rail",
   railTab: "mycel:rail-tab",
   railWidth: "mycel:files-rail-width",
+  /** The NSH app's own: the web app has no such choice. */
+  railSide: "mycel-nsh:rail-side",
 } as const
 
 /** The preview's zoom as a scale of the pages' natural size, or `null` to fit the pane. */
@@ -107,7 +114,10 @@ export const railTab = stored<RailTab>(KEYS.railTab, "contents", parseRailTab, (
 
 export const railWidth = stored<number>(KEYS.railWidth, RAIL_WIDTH.initial, parseRailWidth, String)
 
+/** Which side of the editor the rail (contents, files) is on. */
+export const railSide = stored<RailSide>(KEYS.railSide, "left", parseRailSide, (side) => side)
+
 /** Reads every remembered choice, once. */
 export function startPanePrefs(): Promise<void> {
-  return Promise.all([previewZoom.load(), previewFollow.load(), railFolded.load(), railTab.load(), railWidth.load()]).then(() => undefined)
+  return Promise.all([previewZoom.load(), previewFollow.load(), railFolded.load(), railTab.load(), railWidth.load(), railSide.load()]).then(() => undefined)
 }

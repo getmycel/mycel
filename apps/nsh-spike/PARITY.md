@@ -8,6 +8,7 @@ Decisions (2026-12-09):
 - **Updater**: NSH's own (`nsh/updater`, its own `latest.json` and key), set up in lane P; cutover from Tauri installs comes after parity.
 - **One menu model**: the shell's command registry (`src/shell/commands.ts`) builds the application menu; lane E gives it main's full layout from `tauri/menu.rs`.
 - `webkit.rs` and mobile-only `export.rs` paths are not ported.
+- **Contents and files rail on the left by default** (the user's choice, 2026-12-10): Settings › Layout offers left or right (main has it on the right only). Stored under `mycel-nsh:rail-side`, NSH only.
 
 Line format: `- [ ] feature — where it lives on main — acceptance`. `[x]` done (PORT.md "Done" or spike code), `[~]` partly done (the line says what is missing), `[ ]` not started.
 
