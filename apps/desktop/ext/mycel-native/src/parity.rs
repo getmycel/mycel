@@ -37,7 +37,7 @@ fn parity_with_the_web_app() {
     };
     let out = std::path::PathBuf::from(out);
     std::fs::create_dir_all(&out).unwrap();
-    let store = Store::open(std::path::Path::new(&db), None).unwrap();
+    let store = Store::open(std::path::Path::new(&db)).unwrap();
     let mut report = Vec::new();
     for name in store.names().unwrap() {
         if !name.starts_with("mycel-page-") {
@@ -102,7 +102,7 @@ fn parity_with_the_web_app() {
 #[ignore = "needs a workspace database: MYCEL_PARITY_DB"]
 fn every_page_opens() {
     let db = std::env::var("MYCEL_PARITY_DB").expect("set MYCEL_PARITY_DB");
-    let store = Store::open(std::path::Path::new(&db), None).unwrap();
+    let store = Store::open(std::path::Path::new(&db)).unwrap();
     let mut failed = Vec::new();
     for name in store.names().unwrap() {
         let Some(id) = name.strip_prefix("mycel-page-") else {
@@ -130,7 +130,7 @@ fn every_page_opens() {
 #[ignore = "needs a workspace database: MYCEL_PARITY_DB"]
 fn every_page_checks() {
     let db = std::env::var("MYCEL_PARITY_DB").expect("set MYCEL_PARITY_DB");
-    let store = Store::open(std::path::Path::new(&db), None).unwrap();
+    let store = Store::open(std::path::Path::new(&db)).unwrap();
     for name in store.names().unwrap() {
         if !name.starts_with("mycel-page-") {
             continue;

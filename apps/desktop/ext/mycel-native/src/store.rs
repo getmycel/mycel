@@ -5,15 +5,14 @@
 //! applies them all; a document with more than [`COMPACT_AFTER`] is then
 //! replaced by one snapshot, as the web app's `native-store.ts` does.
 //!
-//! This app keeps a database of its own (`mycel.sqlite` in its data folder),
-//! made on first run as a copy of the desktop app's: until the two apps
-//! write each other's pages correctly in every case, the desktop app's
-//! workspace is only read.
+//! The database is `mycel.sqlite` in the app's data folder. This app took
+//! over the Tauri desktop app's identifier (`dev.getmycel.mycel`), so it is
+//! the same file the Tauri app kept.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use yrs::updates::decoder::Decode as _;
 use yrs::{Doc, ReadTxn as _, StateVector, Transact as _, Update};
 
@@ -46,42 +45,17 @@ const MIGRATIONS: &[&str] = &[
 /// (the web app's `COMPACT_AFTER`).
 const COMPACT_AFTER: usize = 64;
 
-/// The desktop app's identifiers, newest first. Its folders were named
-/// after `eu.snoozyman.mycel` before; it moves them to the new name when it
-/// starts (main's `migrate.rs`), so a Linux install that never ran a newer
-/// build still has only the old one. This app reads it there and moves
-/// nothing.
-const DESKTOP_IDS: [&str; 2] = ["dev.getmycel.mycel", "eu.snoozyman.mycel"];
-
-/// The desktop app's database (Tauri's `app_data_dir`), next to this app's
-/// data folder: under its identifier, else under its old one.
-pub(crate) fn desktop_database(own_data_dir: &Path) -> Option<PathBuf> {
-    let base = own_data_dir.parent()?;
-    DESKTOP_IDS
-        .iter()
-        .map(|id| base.join(id).join("mycel.sqlite"))
-        .find(|path| path.is_file())
-}
-
 /// The SQLite database behind a mutex (one connection is plenty here).
 pub(crate) struct Store(Mutex<Connection>);
 
 impl Store {
-    /// Opens (or creates) the database at `path`. A new one starts as a
-    /// copy of `seed`, made by SQLite (`VACUUM INTO`), so the copy has what
-    /// `seed`'s write-ahead log holds too.
-    pub(crate) fn open(path: &Path, seed: Option<&Path>) -> Result<Self, String> {
+    /// Opens (or creates) the database at `path`.
+    pub(crate) fn open(path: &Path) -> Result<Self, String> {
         let error = |e: rusqlite::Error| format!("{}: {e}", path.display());
-        if !path.exists() {
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            }
-            if let Some(seed) = seed {
-                let from = Connection::open_with_flags(seed, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                    .map_err(|e| format!("{}: {e}", seed.display()))?;
-                from.execute("VACUUM INTO ?1", [path.to_string_lossy()])
-                    .map_err(|e| format!("copying {}: {e}", seed.display()))?;
-            }
+        if !path.exists()
+            && let Some(dir) = path.parent()
+        {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let conn = Connection::open(path).map_err(error)?;
         conn.pragma_update(None, "journal_mode", "WAL")
@@ -321,34 +295,5 @@ mod tests {
         let again = store.load("d").unwrap();
         let t = again.get_or_insert_text("t");
         assert_eq!(t.get_string(&again.transact()), expected);
-    }
-
-    #[test]
-    fn a_new_database_starts_as_a_copy_of_the_seed() {
-        let dir = std::env::temp_dir().join(format!("mycel-store-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let seed = dir.join("seed.sqlite");
-        Store::open(&seed, None).unwrap().append("d", b"x").unwrap();
-        let copy = Store::open(&dir.join("own/mycel.sqlite"), Some(&seed)).unwrap();
-        assert_eq!(copy.updates("d").unwrap().1, [b"x".to_vec()]);
-    }
-
-    #[test]
-    fn the_desktop_database_should_be_found_under_its_identifier_else_its_old_one() {
-        let base = std::env::temp_dir().join(format!("mycel-native-ids-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let own = base.join("dev.getmycel.mycelnsh");
-        assert_eq!(desktop_database(&own), None);
-        let place = |id: &str| {
-            let dir = base.join(id);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("mycel.sqlite"), b"").unwrap();
-            dir.join("mycel.sqlite")
-        };
-        let old = place("eu.snoozyman.mycel");
-        assert_eq!(desktop_database(&own), Some(old));
-        let new = place("dev.getmycel.mycel");
-        assert_eq!(desktop_database(&own), Some(new));
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -24,9 +24,9 @@ nsh-vue test    # App.test.tsx and the other tests, headless
 
 ## The app's identity
 
-`nsh.json` holds it: name Mycel, id `dev.getmycel.mycelnsh`, version, the icon (`icon.png`, copied from the Tauri app's), the 1280x800 window, the capabilities, the file types and `singleInstance`.
+`nsh.json` holds it: name Mycel, id `dev.getmycel.mycel` (the Tauri app's, which this app replaced), version, the icon (`icon.png`, copied from the Tauri app's), the 1280x800 window, the capabilities, the file types and `singleInstance`.
 
-- The id is the app's own, so its data lives apart from the Tauri app's (`~/.local/share/dev.getmycel.mycelnsh` on Linux). On Linux it is also the GApplication id, the desktop entry's name and its `StartupWMClass`.
+- Its data lives where the Tauri app's did (`~/.local/share/dev.getmycel.mycel` on Linux), in the same `mycel.sqlite`. On Linux it is also the GApplication id, the desktop entry's name and its `StartupWMClass`.
 - **Version**: `version` in `nsh.json` is the one source. Raise `build` with it.
 - **Capabilities** are enforced, in development too. Typst `request()`s and the Universe packages go through NSH's `fetch`, so `network.hosts` is `*` (the user approves hosts per workspace, in Mycel). Also granted: `picker`, `clipboard`, `application` (menu, quit), `windows`, `openUrl` (http, https, mailto). A new feature that needs another (`share`, `notifications`...) adds it there.
 - **Files opened from outside**: `fileTypes` declares `.typ` (`text/vnd.typst`) and `.mycel` (`application/vnd.mycel+zip`), so the desktop entry's `Exec` is `Mycel %U` and the app shows in Open With. `src/files/outside.ts` hears the files the system opens it with (`Application.on("openFiles")`) and a second launch's arguments (`secondInstance`; with `singleInstance` a second `Mycel file.typ` hands its files to the running window and exits), raises the window, and opens each through `files.openPath` (a stub until lane R, see PARITY) and then `store.openFile`.
@@ -42,10 +42,10 @@ nsh-vue package --target linux                    # Mycel/ and Mycel.tar.gz, plu
 APPIMAGE_EXTRACT_AND_RUN=1 nsh-vue package --target linux --format appimage   # Mycel-x86_64.AppImage (needs appimagetool on PATH)
 nsh-vue package --target linux --format deb       # mycel_<version>_amd64.deb
 nsh-vue package --target linux --format rpm       # mycel-<version>-1.x86_64.rpm
-nsh-vue package --target linux --format flatpak   # flatpak/dev.getmycel.mycelnsh.yml; the .flatpak needs flatpak-builder
+nsh-vue package --target linux --format flatpak   # flatpak/dev.getmycel.mycel.yml; the .flatpak needs flatpak-builder
 ```
 
-Checked on Arch Linux: AppImage, deb, rpm and the update archive build, and the runner starts (a window with the workspace, `dev.getmycel.mycelnsh` on the session bus, a second launch exits at once). The deb and rpm depend on GTK 4 and WebKitGTK 6.0. Not built here: the `.flatpak` bundle (no `flatpak-builder`).
+Checked on Arch Linux: AppImage, deb, rpm and the update archive build, and the runner starts (a window with the workspace, the app id on the session bus, a second launch exits at once). The deb and rpm depend on GTK 4 and WebKitGTK 6.0. Not built here: the `.flatpak` bundle (no `flatpak-builder`).
 
 Each desktop packages only on itself; none of this was run on Windows or macOS:
 

@@ -24,7 +24,7 @@ use yrs::{
 };
 
 use crate::links;
-use crate::store::{self, Store};
+use crate::store::Store;
 use crate::ydoc;
 
 /// The name of the index document of the workspace whose storage names
@@ -83,10 +83,9 @@ pub(crate) type Handle = Arc<Mutex<Opened>>;
 
 static WORKSPACE: Mutex<Option<Handle>> = Mutex::new(None);
 
-/// This app's database, `mycel.sqlite` in its data folder; a new one starts
-/// as a copy of the desktop app's (`store::desktop_database`).
+/// This app's database, `mycel.sqlite` in its data folder.
 fn open_store(dir: &std::path::Path) -> Result<Store, String> {
-    Store::open(&dir.join("mycel.sqlite"), store::desktop_database(dir).as_deref())
+    Store::open(&dir.join("mycel.sqlite"))
 }
 
 /// The workspace, opened on first use: the one chosen last
