@@ -43,6 +43,7 @@ import {
   fontFaces,
   pageOfPath,
   linkPage,
+  writePageAttrs,
   openPath,
   serialize,
   locateDiagnostics,
@@ -312,4 +313,12 @@ test("previewMain gives the main file the last compile ran, around the page", as
   expect(out.ok).toBe(true)
   expect(await previewMain(93)).toContain('#include "/doc.typ"')
   await closeEngine(93)
+})
+
+test("a page's attributes are refused while it isn't open", async () => {
+  const refused = await writePageAttrs("never-opened", { template: null }).then(
+    () => "written",
+    (e: unknown) => String(e),
+  )
+  expect(refused).toContain("isn't open")
 })

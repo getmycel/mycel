@@ -2890,7 +2890,7 @@ mod tests {
     #[test]
     fn page_attrs_should_be_kept_across_a_reopen_and_removed_by_null() {
         let opened = opened_page_p(true);
-        let args = json!({ "title": "Notes", "columns": 2 });
+        let args = json!([{ "name": "title", "value": "\"Notes\"" }, { "name": "columns", "value": "2" }]);
         set_page_attrs(&opened, "p", &json!({ "template": ieee(), "defaultTemplateArgs": args, "other": 1 })).unwrap();
         let attrs = reopened_attrs(&opened);
         assert_eq!((&attrs["template"], &attrs["defaultTemplateArgs"]), (&ieee(), &args));

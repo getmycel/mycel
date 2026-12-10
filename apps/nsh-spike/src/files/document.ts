@@ -4,6 +4,7 @@
 import { Files, Samples, type Opened, type Recent } from "mycel-native"
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { computed, ref, type Ref } from "nsh-vue"
+import { notify } from "../dialogs/toasts"
 
 /** The engine the preview compiles in, given the document's files. */
 export const ENGINE = 1
@@ -79,9 +80,17 @@ export function useDocument(options: DocumentOptions = {}) {
       if (opened) await show(opened)
     })
 
-  // A file that is gone leaves the list in Rust, and the notice says so.
-  const openRecent = (file: string) =>
-    attempt(() => show(Files.openRecent(file))).finally(() => (recent.value = Files.recent()))
+  // A file that is gone leaves the list in Rust; a toast says so (main's
+  // `notify`), as a file bar notice isn't shown over a workspace page.
+  const openRecent = async (file: string) => {
+    try {
+      await show(Files.openRecent(file))
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e))
+    } finally {
+      recent.value = Files.recent()
+    }
+  }
 
   const clearRecent = () => {
     Files.clearRecent()
