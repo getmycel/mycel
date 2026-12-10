@@ -194,3 +194,18 @@ Open:
      `blocks` carries `attrs.template`; set `null` → gone after reopening; an unchanged value → `save` returns false.
   Then replace the stub body with `Pages.setAttrs(id, JSON.stringify(attrs))`. `pages.test.ts` drives the TS side
   with a fake; until then the attributes stay in the editor (one `console.warn` per run, no error shown).
+- `workspace.editPageFile(id, path, edit)` (lane S4, `src/pane/fileViews.ts: createFileWriter` calls it for each pause
+  in typing in a text file view, falling back to `writePageFile` while it is a stub) → `Pages::edit_file(id: String,
+  path: String, from: u32, to: u32, insert: String, sys: System) -> Result<(), String>` in `ext/workspace.rs`
+  (`async`, as `write_file`). Main: `web/components/pane/SourceFileView.vue` (typing is one delete and one insert of
+  what changed in the file's `Y.Text`). Today `write_page_file` replaces the whole `Y.Text`
+  (`TextPrelim::new`), so a collaborator's edit made meanwhile is lost. What it must do:
+  1. `from`/`to` are UTF-16 offsets (JavaScript string indices): convert them for the `Y.Text` (yrs counts bytes unless
+     the doc uses `OffsetKind::Utf16`), then `remove_range(from, to - from)` and `insert(from, insert)` in one
+     transaction, through `change_page` (saved and the index touched as `write_file`).
+  2. `Err` when `sources[path]` isn't a `Y.Text` (an asset, a chapter kept as blocks, no such file) or the offsets are
+     past its end; the view then writes the whole text.
+  3. Give the engine showing the page the new text (`files::give_one`, as `write_file`).
+  4. Test: write `a.bib`, edit `{from: 1, to: 1, insert: "x"}` → reads back with it; an emoji before the range keeps
+     the offsets right; an edit on an asset is an `Err`.
+  Then replace the stub body with `Pages.editFile(id, path, edit.from, edit.to, edit.insert)`.

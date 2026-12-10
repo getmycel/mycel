@@ -62,3 +62,7 @@ target/
 /src/workspace/fixture/LinkedNoticeFixture.tsx
 /src/editor/fixture/LooksFixture.tsx
 /src/editor/EditorZoomBar.tsx
+/src/pane/AssetFileView.tsx
+/src/pane/ChapterView.tsx
+/src/pane/PaneFileView.tsx
+/src/pane/SourceFileView.tsx

@@ -170,6 +170,9 @@ headless test drives the change and checks the result; no motion was watched in 
 | Rail tab changes (Contents, Files) | the segmented selection slides (`ui` `Segmented`, `SLIDE`) | instant | tested |
 | Current heading mark moves while scrolling | row wash `instant` | instant | tested (the mark follows the scroll) |
 | Second pane opens, closes (open to the side, Close) | the shell's `LayoutAnimation` (`setSplit`) | instant | tested |
+| A file of the page replaces the editor (a Files row, Back to main.typ, main.typ) | instant swap: the rail row's wash marks the choice, and the editor kept underneath returns as it was | — | tested (`pane/fileViews.test.tsx`) |
+| A .bib's entry list follows the typing | instant, 200 ms after the typing pauses (a large file isn't parsed per key) | — | tested |
+| An image asset's picture loads | instant at its own size, narrower when the pane is; "Loading…" before | — | tested (it shows); not looked at |
 
 ## Lanes: where features plug in
 

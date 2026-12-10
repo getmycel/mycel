@@ -40,6 +40,8 @@ import PaneBar from "./src/pane/PaneBar.vue"
 import PaneRail from "./src/pane/PaneRail.vue"
 import { usePaneCommands } from "./src/pane/paneCommands"
 import { loadPageFiles, type PageFileEntry } from "./src/pane/pageFiles"
+import PaneFileView from "./src/pane/PaneFileView.vue"
+import { showFile, shownPath } from "./src/pane/shownFile"
 import { closePane, openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
 import { layout } from "./src/shell/layout"
 import { startPanePrefs } from "./src/pane/prefs"
@@ -315,13 +317,24 @@ const sourceB = sourceModeOf("b")
           <SourceSwitch :pane="pane" />
         </View>
       </template>
-      <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" :pageId="filesPageOf(pane.key)" @changed="reloadFiles" /></template>
+      <template #rail="{ pane }">
+        <PaneRail
+          :pane="pane"
+          :files="pane.key === 'b' ? filesB : filesA"
+          :pageId="filesPageOf(pane.key)"
+          :current="shownPath(pane.key)"
+          @show="(path) => showFile(pane.key, path)"
+          @changed="reloadFiles"
+        />
+      </template>
       <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
       <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
       <template #editor="{ pane }">
         <!-- Each pane with a page has source mode (`src/source/`): its Typst over its block editor, which stays mounted. -->
+        <!-- A page's other files show over its editor (`PaneFileView.vue`), which then takes no source mode. -->
         <View v-if="pane.key === 'a'" class="flex-1">
-          <SourcePane :pane="pane" :editable="page ? readOnly === null : true" :name="page?.title ?? doc.title.value">
+        <PaneFileView :pane="pane" :pageId="filesPageOf('a')" :files="filesA" :source="page ? pages.source.value : ''">
+          <SourcePane :pane="pane" :editable="(page ? readOnly === null : true) && shownPath('a') === null" :name="page?.title ?? doc.title.value">
             <!-- A page: its editor writes to Yjs once checked. -->
             <View v-if="page" class="flex-1">
               <View v-if="notice" testID="read-only" class="border-b border-border bg-muted px-4 py-2">
@@ -352,10 +365,12 @@ const sourceB = sourceModeOf("b")
               />
             </View>
           </SourcePane>
+        </PaneFileView>
         </View>
         <!-- A page opened to the side: the first pane's page (edits are carried between the two editors, `sync.ts`) or its own. -->
         <View v-else-if="showsPage(pane.key)" testID="side-page" class="flex-1">
-          <SourcePane :pane="pane" :editable="sideEditable" :name="pageOf('b')?.title ?? ''">
+          <PaneFileView :pane="pane" :pageId="filesPageOf('b')" :files="filesB" :source="sourceOfB">
+          <SourcePane :pane="pane" :editable="sideEditable && shownPath('b') === null" :name="pageOf('b')?.title ?? ''">
             <Editor
               v-for="generation in [ownSide ? pagesB.generation.value : pages.generation.value]"
               :key="generation"
@@ -368,6 +383,7 @@ const sourceB = sourceModeOf("b")
               @change="sideChange"
             />
           </SourcePane>
+          </PaneFileView>
         </View>
         <EmptyState
           v-else

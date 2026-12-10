@@ -296,9 +296,20 @@ export function listPageFiles(id: string): Promise<PageFile[]> {
   return Pages.files(id).then((files) => files.map((file) => ({ ...file, kind: pageFileKind(file.kind) })))
 }
 
+/**
+ * `found` as bytes. Rust's are a Uint8Array already; a module stood in by a
+ * whole-window test (`pane/fixture/fakeWorkspace.ts`) hands its Uint8Array
+ * across as a plain object with numbered keys.
+ */
+function asBytes(found: Uint8Array): Uint8Array {
+  if (found instanceof Uint8Array) return found
+  const values = found as unknown as Record<string, number>
+  return Uint8Array.from({ length: Object.keys(values).length }, (_, i) => values[i] ?? 0)
+}
+
 /** File `path` of page `id`; `null` when it has none there. */
 export function readPageFile(id: string, path: string): Promise<Uint8Array | null> {
-  return Pages.readFile(id, path).then((found) => found ?? null)
+  return Pages.readFile(id, path).then((found) => (found ? asBytes(found) : null))
 }
 
 /**
@@ -307,6 +318,19 @@ export function readPageFile(id: string, path: string): Promise<Uint8Array | nul
  */
 export function writePageFile(id: string, path: string, data: Uint8Array): Promise<void> {
   return Pages.writeFile(id, path, data)
+}
+
+/**
+ * Replaces UTF-16 offsets `from`..`to` of text file `path` of page `id` with
+ * `insert`, as one delete and one insert in the file's Y.Text, so an edit made
+ * elsewhere meanwhile merges with it instead of being written over (main's
+ * `SourceFileView.vue`). Rejects when `path` isn't a text file of the page.
+ */
+export async function editPageFile(id: string, path: string, edit: { from: number; to: number; insert: string }): Promise<void> {
+  void id
+  void path
+  void edit
+  return notNative("workspace.editPageFile")
 }
 
 /** Renames file `from` of page `id` to `to`; `false` when `to` is taken. */

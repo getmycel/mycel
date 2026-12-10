@@ -25,6 +25,8 @@ const props = defineProps<{
   used: ReadonlySet<string> | null
   /** The shown file's path; `null` for the main document. */
   current: string | null
+  /** The entry count of each bibliography read so far, shown on its row. */
+  bibEntries?: ReadonlyMap<string, number>
 }>()
 const emit = defineEmits<{
   /** Show a file (`null`: the main document). */
@@ -37,7 +39,7 @@ const emit = defineEmits<{
   failed: [message: string]
 }>()
 
-const groups = computed(() => fileGroups(props.entries, props.includes, props.used))
+const groups = computed(() => fileGroups(props.entries, props.includes, props.used, props.bibEntries))
 const unusedList = computed(() => unusedRows(groups.value))
 const unused = computed(() => unusedList.value.length)
 const info = computed(() => {
