@@ -140,6 +140,9 @@ test("without a stored theme, Mycel's light and dark follow the system", async (
   await app.waitUntil(() => app.viewStyle("id:shell")?.backgroundColor === "#f6f5f2ff")
   await app.setColorScheme("dark")
   await app.waitUntil(() => app.viewStyle("id:shell")?.backgroundColor === "#17181bff")
+  // The paper stays light, and isn't dimmed unless the setting asks (main's smoke).
+  await app.waitFor("id:page-1")
+  expect(app.viewStyle("id:page-1")?.backgroundColor).toBe("#ffffffff")
 })
 
 test("a press on a control in a pane gives that pane the focus", async () => {
