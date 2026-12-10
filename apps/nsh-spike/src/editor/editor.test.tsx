@@ -34,6 +34,8 @@ test("$$ and --- make display math and a divider, $x$ inline math", async () => 
   await app.waitUntil(() => source(app).includes("#line("))
   await app.type("id:editor", "$$ ")
   await app.waitUntil(() => /#line\([^\n]*\)\n\n\$\s*\$/.test(source(app)))
+  // The new empty block's source opens at once.
+  await app.waitFor("label:Math source")
 })
 
 test("undo after a rule gives back the typed text", async () => {
@@ -146,10 +148,9 @@ test("typed styling calls become marks, other inline calls Typst atoms", async (
 
 test("Enter edits a selected atom, Ctrl+Enter finishes, Escape cancels, Backspace in it empty removes it", async () => {
   const app = await atEnd()
-  // `$$ ` makes display math, selected: Enter opens its source.
+  // `$$ ` makes display math with its source open at once (main's "starts in edit mode").
   await app.type("id:editor", "\n$$ ")
   await app.waitUntil(() => /\$\s*\$/.test(source(app)))
-  await app.keyboard.press("enter")
   await app.waitFor("label:Math source")
   await app.type("label:Math source", "x^2")
   await app.waitUntil(() => source(app).includes("$ x^2 $"))
@@ -187,6 +188,13 @@ test("inline math edits in its field key after key, and Enter writes it", async 
   await app.type("label:Math source", "+2")
   await app.keyboard.press("enter")
   await app.waitUntil(() => source(app).includes("Area $x^2+2$ done") && app.count("label:Math source") === 0)
+  // Escape closes the field and keeps the source it opened with.
+  await app.press("label:Edit $x^2+2$")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "9")
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => app.count("label:Math source") === 0)
+  expect(source(app)).toContain("Area $x^2+2$ done")
 })
 
 test("a press on a call edits it as raw Typst; Escape puts its source back", async () => {

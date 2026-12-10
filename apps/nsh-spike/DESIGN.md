@@ -246,15 +246,18 @@ desktop's dark appearance:
 - The document rail holds the chosen heading for `PIN_HOLD` (900 ms) after a
   press on it, so a scroll right after it does not move the mark. Main unpins
   on the reader's wheel or key at once. Minor; the smoke step waits it out.
-- A fresh empty math or Typst block (the `/math` item, `$$ `) does not open its
-  field; it waits for a press or Enter. Main opens it at once while the editor
-  has the keyboard (`source-view.ts`, "starts in edit mode"). Fixing it changes
-  the Enter flow two headless tests use (`editor.test.tsx`), so it is left.
+- A fresh empty math or Typst block (the `/math` item, `$$ `) did not open its
+  field; it waited for a press or Enter. Fixed: as main's `source-view.ts`
+  ("starts in edit mode"), `SourceAtom.vue` opens an empty atom's field as it
+  is made while the editor has the keyboard; `editor.test.tsx` follows main's
+  flow (no Enter after `$$ `).
 - Inline math's field closed after its first key: each key wrote the node, the
   line was laid out again and the field lost the keyboard. Fixed in
   `SourceAtom.vue` (an inline field writes as it closes), tested headless.
-- Escape in an inline math field puts the old source back but, headless, the
-  field stays open (seen while testing the fix above; not looked into).
+- Escape in an inline math field put the old source back but left the field
+  open: an `Input`'s `onKeyPress` never reports Escape (typed text, Backspace
+  and Enter only). Fixed: the inline field binds Escape (`keymap`,
+  `overFocused`) while it has the keyboard, as `SourceField` does.
 - At 1080 points with the sidebar shown, the editor side is under 520, so the
   editor's zoom controls and the rail hide; the editor's text column is narrow.
 - A press on the editor shortly after switching to Editor mode was lost twice in

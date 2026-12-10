@@ -7,7 +7,7 @@
 //
 // As main's source view (`core/packages/editor/src/source-view.ts`): a press
 // on the chip, or Enter while the atom is selected, opens its source in a
-// field. Each edit of a block's field is a change of the node's attributes
+// field; a new empty atom opens it at once. Each edit of a block's field is a change of the node's attributes
 // (one undo step each), so what shows follows the typing. An inline atom's
 // field writes once, as it closes: a change of an inline node lays its line
 // out again, which takes the keyboard from the field (it closed after the
@@ -24,10 +24,10 @@
 // image stays as the new one's placeholder, so a swap draws no blank frame.
 // A raw block that draws nothing reads as its comment or "Uses …"; the
 // compile's problems in the block show under it.
-import { Image, Text, View } from "nsh"
+import { Image, Text, View, keymap } from "nsh"
 import { Input, command, setNodeSelection, type RichNodeJSON, type RichNodeViewProps } from "nsh/base"
 import { Typst } from "mycel-native"
-import { computed, ref, shallowRef, watch } from "vue"
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue"
 import SourceField from "../source/SourceField.vue"
 import { openRequest, requestOpen, takeOpenRequest } from "./sourceOpen"
 import { isTableCall, rawConversion, tableConversion } from "./asSource"
@@ -282,6 +282,7 @@ watch(draft, (text) => {
 
 /** Escape: the source it opened with, the atom selected again. */
 function cancel() {
+  releaseEscape()
   if (!editing.value) return
   editing.value = false
   apply(original.value)
@@ -334,9 +335,30 @@ function remove() {
 
 /** The field lost the keyboard: what was typed stays (a block's is in the document already, an inline one's goes in now). */
 function blurred() {
+  releaseEscape()
   if (editing.value && inline.value) apply(draft.value)
   editing.value = false
 }
+
+// An inline field's Escape: an Input's `onKeyPress` reports typed text,
+// Backspace and Enter only, so Escape is bound while the field has the
+// keyboard, ahead of the editor's own keys (as `SourceField` binds a block's).
+let unbindEscape: (() => void) | undefined
+function inlineFocused() {
+  releaseEscape()
+  unbindEscape = keymap.bind({ escape: cancel }, { overFocused: true, when: "always" })
+}
+function releaseEscape() {
+  unbindEscape?.()
+  unbindEscape = undefined
+}
+onUnmounted(releaseEscape)
+
+// A freshly made empty atom (the `$$ ` rule, the slash menu's Math) opens its
+// field at once while the editor has the keyboard, as main's source view
+// does ("starts in edit mode"); after the transaction that made it, so the
+// selection it sets is the last.
+if (!source.value && !isImage.value && props.editor.isFocused) queueMicrotask(edit)
 </script>
 
 <template>
@@ -367,8 +389,9 @@ function blurred() {
       :accessibilityLabel="math ? 'Math source' : 'Typst source'"
       class="font-mono text-sm text-foreground"
       @submit="finish"
+      @focus="inlineFocused"
       @blur="blurred"
-      @keyPress="(e) => (e.key === 'Escape' ? cancel() : e.key === 'Backspace' && draft === '' ? remove() : undefined)"
+      @keyPress="(e) => (e.key === 'Backspace' && draft === '' ? remove() : undefined)"
     />
     <View v-else-if="crops" role="button" :accessibilityLabel="`Edit ${shown}`" class="gap-1" @press="edit">
       <View v-for="(crop, i) in crops" :key="`${crop.page}:${crop.x}:${crop.y}`" testID="block-render" class="overflow-hidden" :style="cropBox(crop)">

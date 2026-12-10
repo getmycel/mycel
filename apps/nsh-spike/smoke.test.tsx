@@ -43,11 +43,6 @@
 //   side, narrow windows, dark mode: not ported yet (the lane ran out of time);
 //   each is a `test.skip` at the end of this file. Their behaviour is tested
 //   headless (`workspace/*.test.tsx`, `pane/*.test.tsx`, `shell/shell.test.tsx`).
-// - Math editing and block sources (written below, kept as `unfinished`): in a
-//   real window `$$ ` then Enter at once did not open the new block's field,
-//   and the inline field's first try closed after one key (fixed since in
-//   `SourceAtom.vue`, not yet rerun here). A fresh empty atom also waits for a
-//   press where main opens its field at once (DESIGN.md, Screenshot review).
 import { expect, open, test, type App } from "nsh/test"
 import { PIN_HOLD } from "./src/pane/rail"
 import { realWindow } from "./src/smoke/realWindow"
@@ -76,11 +71,6 @@ function step(name: string, body: () => Promise<void>, timeout = LONG): void {
       throw error
     }
   }, timeout)
-}
-
-/** A step written but not yet passing in a real window: skipped, its body kept (see the header). */
-function unfinished(name: string, _body: () => Promise<void>): void {
-  test.skip(`${name} (unfinished in a real window)`, () => undefined)
 }
 
 // 1080 points wide: KWin puts the test window on any of the desktop's screens, and the
@@ -634,7 +624,7 @@ step("Typst typing shortcuts work (== heading, *bold*, _emph_, + list)", async (
   expect(text).not.toContain("\\*")
 })
 
-unfinished("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)", async () => {
+step("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)", async () => {
   const app = await launch()
   await notesPage(app)
   for (const piece of ["\nArea $x^2$", " done"]) await app.type("id:editor", piece)
@@ -645,11 +635,10 @@ unfinished("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)", a
   await app.type("label:Math source", "pi r^2")
   await app.keyboard.press("enter")
   await until(app, "the inline field closed", () => app.count("label:Math source") === 0)
-  // Display math: `$$ ` makes it, selected; Enter opens its source, Ctrl+Enter commits.
+  // Display math: `$$ ` makes it with its source open at once; Ctrl+Enter commits.
   await atEnd(app)
   await app.type("id:editor", "\n$$")
   await app.type("id:editor", " ")
-  await app.keyboard.press("enter")
   await app.waitFor("label:Math source")
   await app.type("label:Math source", "x^2")
   await app.keyboard.press("mod+enter")
@@ -750,10 +739,7 @@ step("slash menu works (filter, arrows, Enter, heading + math)", async () => {
   await app.keyboard.press("enter")
   await menu(app, "/math")
   await app.keyboard.press("enter")
-  // Main opens a fresh empty atom's field at once (source-view.ts, "starts in edit
-  // mode"); here it waits for a press (DESIGN.md, screenshot review).
-  await app.waitFor("id:editor >> text:$  $")
-  await app.press("id:editor >> text:$  $")
+  // The new empty block opens its field at once (main's source-view.ts, "starts in edit mode").
   await app.waitFor("label:Math source")
   await app.type("label:Math source", "e^(i pi) = -1")
   await app.keyboard.press("mod+enter")
@@ -764,15 +750,17 @@ step("slash menu works (filter, arrows, Enter, heading + math)", async () => {
   expect(app.shows("id:slash-menu")).toBe(false)
 })
 
-unfinished("block sources edit in place, and Backspace removes an empty block", async () => {
+step("block sources edit in place, and Backspace removes an empty block", async () => {
   const app = await launch()
   await notesPage(app)
   await app.type("id:editor", "\n$$")
   await app.type("id:editor", " ")
-  await app.keyboard.press("enter")
   await app.waitFor("label:Math source")
   await app.type("label:Math source", "x^2")
   await app.keyboard.press("mod+enter")
+  // Pressed once its render is drawn: a press as the chip gives way to the render can land on
+  // the view that goes (one run of five lost it).
+  await until(app, "the block's render", () => app.count("label:Math source") === 0 && app.count("id:block-render") > 0, 15_000)
   // Its source opens in its place: the chip it shows by is gone while the field is open.
   await app.press("label:Edit $ x^2 $")
   await app.waitFor("label:Math source")
@@ -784,11 +772,9 @@ unfinished("block sources edit in place, and Backspace removes an empty block", 
   await app.keyboard.press("enter")
   await menu(app, "/math")
   await app.keyboard.press("enter")
-  // Main opens a fresh empty atom's field at once (source-view.ts, "starts in edit
-  // mode"); here it waits for a press (DESIGN.md, screenshot review).
-  await app.waitFor("id:editor >> text:$  $")
-  await app.press("id:editor >> text:$  $")
+  // The new empty block opens its field at once, its source in the block's place.
   await app.waitFor("label:Math source")
+  expect(app.shows("id:editor >> text:$  $")).toBe(false)
   await app.keyboard.press("backspace")
   await until(app, "the empty block removed", () => app.count("label:Math source") === 0 && !app.shows("id:editor >> text:$  $"))
   const text = await source(app)
