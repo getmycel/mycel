@@ -1425,3 +1425,15 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **CI:** the NSH job took 27 minutes on its first, cold run (the crate path changed with the rename); it now
   has `timeout-minutes: 45`.
 - `nsh-vue test` 779: 710 passed, 0 failed, 69 skipped; clippy clean.
+
+## 2026-12-10 — Worktrees share core through a symlink, one session on core at a time
+
+- `bun run core:link` now makes `core/` a symlink to the one `mycel-core` clone (it used to make a git
+  worktree of it per app worktree). Git refuses a symlink at a submodule path ("expected submodule path
+  'core' not to be a symbolic link") until `core` is marked skip-worktree; then status is clean and
+  `git add -A` keeps the gitlink. `git update-index --cacheinfo` drops that flag, so `core:pin` sets it
+  again. A `reset --hard` (and a merge that moves the pointer) puts an empty `core/` back: run
+  `core:link` again. Checked: `git worktree remove --force` deletes the link, never the clone's files;
+  `bun install` links `@mycel/*` into the clone.
+- Since every worktree now sees one core checkout, `core:claim` / `core:release` keep a claim in the
+  clone's git dir (`mycel-app-claim.json`); a claim whose worktree is gone counts as free.
