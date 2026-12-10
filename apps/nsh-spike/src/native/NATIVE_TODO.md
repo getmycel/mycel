@@ -161,7 +161,7 @@ counterpart on NSH.
 | `project_save_file`, `project_note_files`, `project_changed_files`, `folder_pick_dialog`, `folder_scan`, `folder_open`, `folder_write_new` | ✔ `project.*` (`Projects`, `ext/project.rs`) |
 | `update_check`, `update_download`, `update_install` | ✔ `app.checkUpdate` / `downloadUpdate` / `installUpdate` (`nsh/updater`) |
 | `menu_bar_show` | ✔ `app.setMenuBarHidden(false)` |
-| `menu_bar_peek`, `menu_bar_end_peek` | open: `Menu.setMenuBar("autoHide")` peeks on Alt only for a bar NSH draws itself; the app draws its own `AppMenuBar`, so Alt peek needs a header hook (PARITY "Menu bar hide, show, peek") |
+| `menu_bar_peek`, `menu_bar_end_peek` | open: `Menu.setMenuBar("autoHide")` peeks on Alt only for a bar NSH draws itself, and a view's `onKeyDown`/`onKeyUp` hear Alt alone only while no native input (both editors' caret sinks) has the keyboard, so nothing in nsh 0.8.1 sees Alt alone while typing; not wired (PARITY "Menu bar hide, show, peek") |
 
 Other native code on main: `menu.rs` → ✔ `app.applicationMenu` / `onMenuCommand`; `recent.rs` → ✔ `Files.recent`;
 `watch.rs` → ✔ `Files.on`; `thumbnail.rs` → `ext/thumbnail.rs` (`--thumbnail`, run from `native()` before the platform starts; `bundle.rs` writes the PNG); `migrate.rs` (IndexedDB copy), `webkit.rs`, `ipc.rs`,

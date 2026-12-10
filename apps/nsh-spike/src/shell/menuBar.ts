@@ -4,7 +4,10 @@
 // the menu's items keep working, because the registry binds them itself.
 //
 // `src/shell/AppHeader.vue` draws the bar unless `menuBarHidden()`. Alt alone
-// showing it once is not here: `keymap` can't bind a modifier alone.
+// showing it once is not here: `keymap` can't bind a modifier alone, and a
+// view's `onKeyDown`/`onKeyUp`, which do hear Alt alone, hear nothing while a
+// native input has the keyboard (both editors type through one), so it would
+// work only outside every editor (PARITY "Menu bar hide, show, peek").
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { platform } from "nsh"
