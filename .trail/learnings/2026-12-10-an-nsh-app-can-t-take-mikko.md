@@ -1,5 +1,5 @@
 ---
-title: "an NSH app can't take a --thumbnail command-line mode"
+title: "a command-line mode in an NSH app runs from the native module; the test runner has no data folder"
 author: Mikko
 date: 2026-12-10
 branch: port/nsh-native
@@ -9,15 +9,15 @@ status: active
 src: agent
 touches:
   - apps/nsh-spike/PARITY.md
-  - apps/nsh-spike/ext/mycel-native/src/bundle.rs
+  - apps/nsh-spike/ext/mycel-native/src/thumbnail.rs
+  - apps/nsh-spike/ext/mycel-native/src/lib.rs
   - apps/nsh-spike/src/native/native.test.ts
   - apps/nsh-spike/ext/mycel-native/src/workspace.rs
 ---
 
-## Ruled out
-Main's `mycel-app --thumbnail <in> <out> [size]` (thumbnail.rs) has no NSH counterpart: the packaged binary's `main` is NSH's runner (`nsh-linux-app` `main` -> `setup` -> `run_app`), which reads `nsh/app.json` and starts GTK without handing argv to app code. With `singleInstance` a second launch is passed to the running app (`Application.on("secondInstance")`), and a first launch's arguments reach JS only as `openFiles` paths, with the window opening. JS's `process` module has no argv either.
 
-Why it matters little: the .mycel files the NSH app writes already carry `.mycel/thumbnail.png` stored (bundle.rs `THUMBNAIL`), which is all main's thumbnailer reads, so main's installed thumbnailer works on them. A real mode needs an NSH hook for a headless command-line run, or a separate small binary plus a `.thumbnailer` file NSH packages don't ship.
+## How it works here
+NSH has no command-line hook, and the packaged binary's `main` is generated (`.nsh/rust/linux-app/main.rs`): it calls `set_ui_sets(vec![nsh_base::registry(), set_app_mycel_native()])` and only then `nsh_linux_app::main()`, which starts GTK and does the `singleInstance` hand-over. `set_app_mycel_native()` runs the crate's `#[native_module] fn native` at once (nsh-macros `native_module.rs`). So `native()` is the one place a command-line mode can run before any window opens and before a second launch is passed to a running Mycel: `thumbnail::run_if_asked()` (main's `--thumbnail <in> <out> [size]`) checks `args_os`, does its work and calls `process::exit`. JS can't do it: the `process` module has no argv, and a first launch's arguments reach JS only as `openFiles` paths. The headless test runner builds the set the same way, so `target/debug/nsh-app-mycel-native-test --thumbnail a.mycel a.png` tries it without packaging.
 
 ## Watch out
-In `nsh-vue test` the `System` handed to a Rust module call has `data_dir: None`, so anything that opens the workspace (`workspace(&sys)` in ext/workspace.rs: `Pages.*`, the stores, the recent list file) is refused with "this app has no data folder" before reaching its own checks. A TS test of such a call can only prove the facade reaches Rust (not NotNative); test the behaviour in Rust on an `Opened` built from `Store::in_memory()` (`empty_workspace()` in workspace.rs tests), as `set_page_attrs`/`edit_page` are.
+In `nsh-vue test` the `System` handed to a Rust module call has `data_dir: None`, so a call that opens the workspace (`workspace(&sys)` in ext/workspace.rs: `Pages.*`, the workspaces) is refused with "this app has no data folder" before reaching its own checks. A TS test of such a call can only prove the facade reaches Rust (not NotNative); test the behaviour in Rust on an `Opened` built from `Store::in_memory()` (`empty_workspace()` in workspace.rs tests), as `set_page_attrs`/`edit_page` are. (The recent list isn't refused: without a data folder it is kept in memory.)

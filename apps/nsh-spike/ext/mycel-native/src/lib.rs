@@ -29,6 +29,7 @@ mod parity;
 mod preview;
 mod settle;
 mod store;
+mod thumbnail;
 mod workspace;
 mod workspaces;
 mod ydoc;
@@ -38,6 +39,10 @@ use nsh_core::prelude::*;
 
 #[native_module("mycel-native")]
 fn native(registry: &mut Registry) {
+    // NSH's generated `main` builds this set before it starts the platform:
+    // `Mycel --thumbnail <in> <out>` does its work and exits here, with no
+    // window and without reaching a running Mycel.
+    thumbnail::run_if_asked();
     registry
         .module::<Typst>()
         .module::<Samples>()
