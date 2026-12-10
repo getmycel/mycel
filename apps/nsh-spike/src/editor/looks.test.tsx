@@ -50,3 +50,23 @@ test("a failed compile's error shows under the ordinary block it is in, with roo
   }
   await app.waitUntil(below)
 })
+
+test("a rendered call edits as raw Typst with its render above, live, and Escape puts it back", async () => {
+  const app = await open("./fixture/LooksApp.tsx", DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.press("id:editor >> text:More text.")
+  await app.keyboard.press("mod+end")
+  await app.type("id:editor", "\n")
+  await app.paste("id:editor", { text: "#line(length: 40%)\n\nAfter" })
+  await app.waitFor("id:block-render", { timeout: 10_000 })
+  await app.press("label:Edit #line(length: 40%)")
+  await app.waitFor("label:Typst source")
+  // The render stays above the field while it is open.
+  await app.waitFor("id:block-render-editing")
+  await app.type("label:Typst source", "#v(1pt)\n")
+  await app.waitUntil(() => app.texts().some((t) => t.includes("#v(1pt)\n#line(length: 40%)")))
+  expect(app.shows("label:Typst source")).toBe(true)
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => app.count("label:Typst source") === 0 && !app.texts().some((t) => t.includes("#v(1pt)")))
+  await app.waitFor("id:block-render")
+})

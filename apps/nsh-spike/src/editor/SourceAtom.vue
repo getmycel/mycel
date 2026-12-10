@@ -22,11 +22,12 @@
 // A raw block that draws nothing reads as its comment or "Uses …"; the
 // compile's problems in the block show under it.
 import { Image, Text, View } from "nsh"
-import { Input, command, setNodeSelection, type RichNodeViewProps } from "nsh/base"
+import { Input, command, setNodeSelection, type RichNodeJSON, type RichNodeViewProps } from "nsh/base"
 import { Typst } from "mycel-native"
 import { computed, ref, shallowRef, watch } from "vue"
 import SourceField from "../source/SourceField.vue"
-import { openRequest } from "./sourceOpen"
+import { openRequest, requestOpen, takeOpenRequest } from "./sourceOpen"
+import { isTableCall, rawConversion, tableConversion } from "./asSource"
 import { replaceStep } from "./typing"
 import { contextOf } from "./editorContext"
 import { atomSource, rawDisplay, type BlockCrop, type BlockLook, type BlockProblem } from "./looks"
@@ -125,12 +126,15 @@ const look = shallowRef<BlockLook | null>(null)
 /** The look before it, whose images stand in while the new ones load. */
 const before = shallowRef<BlockLook | null>(null)
 const problems = shallowRef<readonly BlockProblem[]>([])
+/** The last compile's look at this place, whatever source it was for: what a call just turned into raw Typst drew. */
+const atPlace = shallowRef<BlockLook | null>(null)
 watch(
   () => [contextOf(props)?.looks.value, atomSource(props.node)] as const,
   ([looks, own]) => {
     const pos = props.getPos()
     if (!looks || pos === null || pos === undefined) return
     const found = looks.blocks.get(pos)
+    atPlace.value = found ?? null
     if (found && found.source === own && found !== look.value) {
       before.value = look.value
       look.value = found
@@ -141,6 +145,12 @@ watch(
 )
 /** The crops to show, while the field is closed. */
 const crops = computed(() => (!editing.value && look.value?.crops.length ? look.value.crops : null))
+/** While a block's field is open, the render stays above it, to look at (main's source view): the latest one, live as it compiles. */
+const editCrops = computed(() => {
+  if (!editing.value || inline.value) return null
+  const shown = look.value ?? atPlace.value
+  return shown?.crops.length ? shown.crops : null
+})
 /** A raw block that draws nothing: how it reads. */
 const note = computed(() => (props.node.type === "rawTypst" && !crops.value ? rawDisplay(source.value) : undefined))
 const noteClass = computed(() => (note.value?.kind === "import" ? "text-sm text-muted-foreground" : "text-sm italic text-muted-foreground"))
@@ -188,15 +198,48 @@ function open() {
   editing.value = true
 }
 
-/** Enter on this atom while it is selected (`sourceOpen.ts`). */
-watch(openRequest, (request) => {
-  if (request && !editing.value && props.selected && props.editor.isFocused && request.pos === props.getPos()) open()
-})
+/**
+ * Enter on this atom while it is selected (`sourceOpen.ts`), or a press on
+ * the call this atom replaced: at once, as the request may come before this
+ * view exists.
+ */
+watch(
+  openRequest,
+  (request) => {
+    if (!request || editing.value || request.pos !== props.getPos()) return
+    // A pressed request is for the raw block that replaced a call, never for that call.
+    if (request.pressed ? props.node.type === "functionCall" : !(props.selected && props.editor.isFocused)) return
+    takeOpenRequest()
+    if (request.pressed) open()
+    else edit()
+  },
+  { immediate: true },
+)
 
-/** A press on the chip: the atom selected, its field open. */
-function pressed() {
+/**
+ * A press on the chip or the render, or Enter on the atom: its field open. A
+ * `#table(..)` the table block holds opens as that table instead; any other
+ * call becomes raw Typst first (main's `editAsSource`), so its field takes
+ * any Typst and the call's render stays above it.
+ */
+function edit() {
   const pos = props.getPos()
   if (pos === null || pos === undefined) return
+  const node = props.node as RichNodeJSON
+  const call = node.type === "functionCall" || (node.type === "rawTypst" && isTableCall(source.value))
+  if (call && props.editor.isEditable) {
+    const table = tableConversion(pos, node, source.value, Typst.toBlocks)
+    if (table) {
+      props.editor.dispatch(table)
+      props.editor.focus()
+      return
+    }
+    if (node.type === "functionCall") {
+      props.editor.dispatch(rawConversion(pos, node, source.value))
+      requestOpen(pos, true)
+      return
+    }
+  }
   props.editor.run(setNodeSelection(pos))
   open()
 }
@@ -291,6 +334,12 @@ function blurred() {
 
 <template>
   <View :class="frame" @layout="(e) => (room = e.bounds.size.width)">
+    <!-- While its field is open, a block's render stays above it, only to look at. -->
+    <View v-if="editCrops" testID="block-render-editing" class="mb-2 gap-1" accessibilityLabel="Rendered">
+      <View v-for="crop in editCrops" :key="`${crop.page}:${crop.x}:${crop.y}`" testID="block-render" class="overflow-hidden" :style="cropBox(crop)">
+        <Image :src="crop.image" :fadeDuration="0" accessibilityLabel="" class="absolute" :style="pageBox(crop)" />
+      </View>
+    </View>
     <!-- A block's source: a code field with Typst's highlighting (src/source/SourceField.vue). -->
     <SourceField
       v-if="editing && !inline"
@@ -314,7 +363,7 @@ function blurred() {
       @blur="blurred"
       @keyPress="(e) => (e.key === 'Escape' ? cancel() : e.key === 'Backspace' && draft === '' ? remove() : undefined)"
     />
-    <View v-else-if="crops" role="button" :accessibilityLabel="`Edit ${shown}`" class="gap-1" @press="pressed">
+    <View v-else-if="crops" role="button" :accessibilityLabel="`Edit ${shown}`" class="gap-1" @press="edit">
       <View v-for="(crop, i) in crops" :key="`${crop.page}:${crop.x}:${crop.y}`" testID="block-render" class="overflow-hidden" :style="cropBox(crop)">
         <Image
           :src="crop.image"
@@ -327,7 +376,7 @@ function blurred() {
       </View>
       <Text class="absolute top-0 right-0 rounded border border-border bg-background px-1.5 text-xs text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-120 motion-reduce:transition-none">Typst · click to edit</Text>
     </View>
-    <View v-else-if="showsPicture" role="button" :accessibilityLabel="`Edit ${shown}`" @press="pressed">
+    <View v-else-if="showsPicture" role="button" :accessibilityLabel="`Edit ${shown}`" @press="edit">
       <Image
         testID="image-picture"
         :src="picture!"
@@ -336,8 +385,8 @@ function blurred() {
         @load="(e) => (natural = { width: e.size.width, height: e.size.height })"
       />
     </View>
-    <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" @edit="pressed" />
-    <View v-else role="button" :accessibilityLabel="`Edit ${shown}`" @press="pressed">
+    <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" @edit="edit" />
+    <View v-else role="button" :accessibilityLabel="`Edit ${shown}`" @press="edit">
       <Text v-if="note" testID="raw-note" :class="noteClass">{{ note?.text }}</Text>
       <Text v-else class="font-mono text-sm text-foreground">{{ shown }}</Text>
     </View>

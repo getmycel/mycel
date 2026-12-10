@@ -205,5 +205,7 @@ the palette's.
 | --- | --- | --- | --- |
 | A block the preview revealed (a click in the preview) | node decoration: lit at `bg-primary/25`, held 1.2 s, then `REVEAL_FADE` (colour, `slow`, ease-out) | the fade is cut (`motion-reduce:transition-none`); the highlight still holds and goes | tested (decorations as data); fade not watched |
 | An atom's source field opens (Enter, a press) or closes (Escape, Ctrl+Enter) | instant swap of the chip and the field | — | tested (`editor.test.tsx`) |
+| A rendered call or raw block opens its field | the render stays where it was, the field appears under it at once; the render swaps to the typed source's as it compiles, the old image as placeholder | — | tested (`looks.test.tsx`); swap not watched |
+| A rendered `#table(..)` opens as a table | instant replace, caret in its first cell | — | tested (`editor.test.tsx`) |
 | Alt+F10 puts the keys on a bubble's buttons; arrows move the mark | the marked button's ring (`MARKED`, `ring-2 ring-ring`) moves at once, as the keyboard's own focus ring does | — | tested (`menus.test.tsx`: the keys act); ring not looked at |
 | Editor zoom (strip buttons, Ctrl/⌘ + − 0, Ctrl/⌘ + wheel) | instant: the text is laid out again at the new sizes, an eased scale would stretch it | — | tested (`strip.test.tsx`, `editor.test.tsx`) |
