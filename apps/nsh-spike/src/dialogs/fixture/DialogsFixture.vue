@@ -3,6 +3,7 @@
 // palette, an unsaved document for the guard and a document to export. The
 // page the palette opened and the guard's answer are shown for the test.
 import { Text, View } from "nsh"
+import { currentWindow } from "nsh/desktop"
 import { ref } from "vue"
 import { compile } from "../../native/engine"
 import { run, startCommands } from "../../shell/commands"
@@ -15,6 +16,8 @@ import { notify } from "../toasts"
 import { useUnsavedGuard } from "../unsaved"
 
 startCommands()
+// Read while rendering: a press's handler can't ask which window it is in.
+const own = currentWindow()
 
 const SOURCE = "= Thesis\n\nHello world."
 // What the export acts on is a compiled document (PDF and HTML are the last compile's).
@@ -57,7 +60,7 @@ const exportWithFiles = () =>
     <Button testID="toast" label="Toast" @press="() => notify('Exported PDF')" />
     <Button testID="export" label="Export…" @press="() => run('export')" />
     <Button testID="export-zip" label="Export with files" @press="exportWithFiles" />
-    <Button testID="close" label="Close window" @press="() => void closeWindow()" />
+    <Button testID="close" label="Close window" @press="() => void closeWindow(own)" />
     <DialogHost />
   </View>
 </template>

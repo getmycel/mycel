@@ -341,14 +341,16 @@ export const isReserved = (error: unknown): boolean => String(error).includes("c
 export function startCommands(): void {
   // One binding per registered command with a key: it runs the command, or
   // does nothing while it is disabled. The binding comes before the menu's
-  // item of the same shortcut, so each key has one owner.
+  // item of the same shortcut, so each key has one owner. `overFocused`: the
+  // app's shortcuts win over a focused editor, which otherwise takes them all
+  // (main's window listener runs whatever the editor did with the key).
   effect(() => {
     const removers: (() => void)[] = []
     for (const id of registered.value.keys()) {
       const keys: string | undefined = (COMMANDS[id] as CommandSpec).keys
       if (!keys) continue
       try {
-        removers.push(keymap.bind(keys, () => void run(id)))
+        removers.push(keymap.bind(keys, () => void run(id), { overFocused: true }))
       } catch (error) {
         // A keystroke the platform keeps for itself (Ctrl+Q, ⌘M on macOS) is left unbound
         // without a word: the menu still has the command. NSH names those ("cannot be

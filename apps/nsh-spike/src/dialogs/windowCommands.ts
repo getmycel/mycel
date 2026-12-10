@@ -7,12 +7,16 @@
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { cleanup, platform } from "nsh"
-import { Application, currentWindow } from "nsh/desktop"
+import { Application, currentWindow, type WindowRef } from "nsh/desktop"
 import { register } from "../shell/commands"
 import { guarded } from "./unsaved"
 
-/** Closes the window, once nothing unsaved is lost or the user agrees. */
-export const closeWindow = (): Promise<void> => guarded("Close", () => currentWindow().close())
+/**
+ * Closes `win`, once nothing unsaved is lost or the user agrees. The window is
+ * the one a component read while rendering (`currentWindow()` throws later, in
+ * a key's or a button's handler).
+ */
+export const closeWindow = (win: WindowRef): Promise<void> => guarded("Close", () => win.close())
 
 /** Quits the app, once nothing unsaved is lost or the user agrees. */
 export const quitApp = (): Promise<void> => guarded("Quit", () => Application.quit())
@@ -26,14 +30,14 @@ export const quitApp = (): Promise<void> => guarded("Quit", () => Application.qu
 export function useWindowCommands(): void {
   if (!platform.desktop) return
   const stops: (() => void)[] = []
-  if (platform.os !== "macos") {
-    stops.push(register("close-window", closeWindow), register("quit", quitApp))
-  }
+  const system = platform.os === "macos"
+  if (!system) stops.push(register("quit", quitApp))
+  stops.push(Application.on("quitRequest", () => void quitApp()))
   try {
     const win = currentWindow()
+    if (!system) stops.push(register("close-window", () => closeWindow(win)))
     win.set({ closeOnPress: false })
-    stops.push(win.on("closePress", () => void closeWindow()))
-    stops.push(Application.on("quitRequest", () => void quitApp()))
+    stops.push(win.on("closePress", () => void closeWindow(win)))
   } catch (error) {
     console.warn(`the window's close button can't ask first: ${String(error)}`)
   }

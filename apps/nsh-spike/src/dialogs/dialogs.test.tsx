@@ -110,6 +110,14 @@ test("closing with an unsaved document asks first, and Keep editing leaves the w
   expect(app.shows("id:opened")).toBe(true)
 })
 
+test("Close anyway closes the window", async () => {
+  const app = await fixture()
+  await app.press("id:close")
+  await app.waitFor("Unsaved changes")
+  await app.press("id:prompt-ok")
+  await app.waitUntil(() => !app.windowIds().includes("main"))
+})
+
 test("a toast appears over the window and Escape dismisses it", async () => {
   const app = await fixture()
   await app.press("id:toast")
