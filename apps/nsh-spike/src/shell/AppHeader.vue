@@ -22,6 +22,8 @@ import { focusedMode, layout, type ViewMode } from "./layout"
 /** macOS draws the application menu in its own bar; elsewhere it is hidden when the user chose so (Hide Menu Bar). */
 const menuBar = computed(() => platform.os !== "macos" && !menuBarHidden())
 
+// Main's view toolbar (`ViewToolbar.vue`, "View mode"), named Editor and Both rather than its Edit and
+// Split: this header also draws the menu bar, whose Edit menu sits a few points away.
 const VIEW_OPTIONS: readonly SegmentedOption[] = [
   { value: "edit", label: "Editor", tooltip: COMMANDS["view-edit"].label },
   { value: "split", label: "Both", tooltip: COMMANDS["view-split"].label },
@@ -54,7 +56,7 @@ const pageItems = computed(() => pageMenuEntries())
       <slot name="status" />
       <OfflineBadge />
     </View>
-    <Segmented testID="view-mode" v-model="viewMode" :options="VIEW_OPTIONS" accessibilityLabel="View" size="sm" />
+    <Segmented testID="view-mode" v-model="viewMode" :options="VIEW_OPTIONS" accessibilityLabel="View mode" size="sm" />
     <IconButton
       testID="toggle-split"
       icon="split"

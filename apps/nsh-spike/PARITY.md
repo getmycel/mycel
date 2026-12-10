@@ -286,7 +286,7 @@ Header and window:
 - [x] Page actions menu "Page actions" (⋯): Template options…, Files…, Export…, Export to folder…, Delete page… — `commands.ts: PAGE_MENU` — smoke: "menus work (page menu: 5 commands in 3 groups)" — sweep: `shell.test.tsx` Page actions menu: groups and enabled-only file commands
 - [x] Open-file actions menu: Template options…, Files…, Save to file, Export…, Show in folder, Copy into workspace, Close file — `commands.ts: FILE_MENU` — shown for a file page — `spike/src/shell/commands.ts`: `PAGE_MENU` and `FILE_MENU` as main's, the header's ⋯ shows the file menu while Close file can act (an open file's page), without Delete or Export to folder; `commands.test.ts` (both menus, their groups), `workspace/header.test.tsx` (the file page's menu runs Show in folder)
 - [x] Open to the side button in the header — `AppHeader.vue` — see C — sweep: `shell.test.tsx` Open to the side button
-- [ ] View toolbar in the header (Edit, Split, Preview) — `ViewToolbar.vue` — see C
+- [x] View toolbar in the header (Edit, Split, Preview) — `ViewToolbar.vue` — see C — `spike/src/shell/AppHeader.vue`: a `Segmented` (ToggleGroup, role toolbar named "View mode", as main's), labelled Editor/Both/Preview because the drawn menu bar already has an "Edit" menu — sweep: `shell.test.tsx` view toolbar (role, name, pressed states)
 
 Native menu bar (`tauri/menu.rs`):
 - [~] File: Open… Ctrl+O, Open Recent, Save Ctrl+S, Save As… Ctrl+Shift+S — `menu.rs: build` — done in `spike/src/files/FileBar.vue` via `Menu.setApplicationMenu`

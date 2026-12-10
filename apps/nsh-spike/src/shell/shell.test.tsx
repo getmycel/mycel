@@ -103,6 +103,22 @@ test("the header says Offline while there is no network, and going offline and b
   await app.waitFor("text:announced: Back online.")
 })
 
+test("the view toolbar is a toolbar named View mode, Editor, Both and Preview, the focused pane's mode pressed", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("a split focused")
+  const bar = app.accessibility("id:view-mode")
+  expect(bar?.role).toBe("toolbar")
+  expect(bar?.name).toBe("View mode")
+  expect(bar?.children.map((c) => [c.name, c.pressed])).toEqual([
+    ["Editor", "false"],
+    ["Both", "true"],
+    ["Preview", "false"],
+  ])
+  await app.press("id:view-mode:preview")
+  await app.waitFor("a preview focused")
+  expect(app.accessibility("id:view-mode")?.children.map((c) => c.pressed)).toEqual(["false", "false", "true"])
+})
+
 test("the stored theme shows at launch", async () => {
   const app = await open("../../App.tsx", { ...DESKTOP, storage: { [THEME_KEY]: JSON.stringify({ mode: "catppuccin-mocha" }) } })
   await app.waitFor("Welcome to Mycel")
