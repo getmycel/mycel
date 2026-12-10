@@ -110,7 +110,7 @@ useOpenFromOutside(
   },
   (path, error) => notify(`Couldn't open ${nameOf(path)}: ${error instanceof Error ? error.message : String(error)}`, true),
 )
-usePaneCommands({ pageOf: () => page.value?.id ?? null })
+usePaneCommands({ pageOf: () => page.value?.id ?? null, filesChanged: () => reloadFiles() })
 void startPanePrefs()
 void startPanes()
 setPreviewHooks({ openPage: (id) => void pages.open(id) })

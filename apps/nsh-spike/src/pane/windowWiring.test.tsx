@@ -74,7 +74,7 @@ test("exporting a page without files as Typst source writes the .typ as it is", 
   expect(saved).toEqual([{ name: "Notes.typ", bytes: "= Notes\n\nFirst page text." }])
 })
 
-test("Files… opens the rail on Files for a page with none, so Add files… is there; a rail with nothing in it is otherwise absent", async () => {
+test("Files… on a page with none opens the system's file picker, as main does, and adds what is picked", async () => {
   const workspace = fakeWorkspace([{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text." }])
   const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
   await app.waitFor("id:page:Notes")
@@ -82,22 +82,31 @@ test("Files… opens the rail on Files for a page with none, so Add files… is 
   await app.waitFor("First page text.")
   // One heading and no files: nothing to show in a rail.
   expect(app.shows("id:rail")).toBe(false)
-  expect(app.shows("id:rail-open:files")).toBe(false)
 
+  // Cancelling the picker changes nothing: no rail, nothing written, nothing said.
+  let picks = 0
+  app.onPick(() => {
+    picks++
+    return []
+  })
   await app.keyboard.press("mod+p")
   await app.type("label:Find a command or page", "files")
   await app.keyboard.press("enter")
-  await app.waitFor("id:add-files")
-  expect(app.shows("id:file:main.typ")).toBe(true)
+  await app.waitUntil(() => picks === 1)
+  expect(workspace.calls).toEqual([])
+  expect(app.shows("id:add-files")).toBe(false)
 
-  // It works: a file picked is added to the page and listed.
   app.onPick(() => [{ name: "extra.bib", data: new Uint8Array([1]) }])
-  await app.press("id:add-files")
-  await app.waitFor("id:file:extra.bib")
+  await app.keyboard.press("mod+p")
+  await app.type("label:Find a command or page", "files")
+  await app.keyboard.press("enter")
+  await app.waitFor("Added extra.bib")
   expect(workspace.calls).toEqual(["write p1 extra.bib"])
+  // The page has a file now, so its rail lists it.
+  await app.waitFor("id:file:extra.bib")
 })
 
-test("Files… unfolds a folded rail, and another page has no Files tab of its own until asked", async () => {
+test("Files… on a page with files unfolds a folded rail on Files; a page without any has no rail", async () => {
   const workspace = fakeWorkspace([
     { id: "p1", title: "Notes", source: "= Notes\n\nFirst page text.", files: { "refs.bib": "@book{a}" } },
     { id: "p2", title: "Draft", source: "= Draft\n\nSecond page text." },
@@ -114,7 +123,7 @@ test("Files… unfolds a folded rail, and another page has no Files tab of its o
   await app.waitFor("id:add-files")
   expect(app.shows("id:file:refs.bib")).toBe(true)
 
-  // The ask was for Notes: Draft has no files, so its rail is gone again.
+  // Draft has no files: it has no rail.
   await app.press("id:page:Draft")
   await app.waitFor("Second page text.")
   await app.waitUntil(() => !app.shows("id:add-files"))
@@ -128,8 +137,10 @@ test("the Page menu lists Template Options…, Files…, Open to the Side, Star 
   await app.waitFor("First page text.")
   await app.press("Page")
   for (const label of ["Template Options…", "Files…", "Open to the Side", "Star or Unstar", "Delete Page…"]) await app.waitFor(label)
+  app.onPick(() => [{ name: "extra.bib", data: new Uint8Array([1]) }])
   await app.press("Files…")
-  await app.waitFor("id:add-files")
+  await app.waitFor("Added extra.bib")
+  expect(workspace.calls).toEqual(["write p1 extra.bib"])
 })
 
 test("Template Options… in the Page menu opens the options of the page's template once the editor gives its source", async () => {

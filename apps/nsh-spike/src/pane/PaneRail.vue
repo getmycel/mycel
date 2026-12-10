@@ -93,9 +93,8 @@ function fold(next: boolean) {
   else railFolded.set(next)
 }
 
-// "Files…": the Files tab shows for the page it was asked for even with no files (a tab with nothing in it
-// is hidden otherwise), and the rail opens on it once per ask.
-const forceFiles = computed(() => filesAskOf(props.pane.key)?.page === props.pageId)
+// "Files…" for a page with files: the rail opens on its Files tab, once per ask (a page without files
+// gets the file picker instead, `paneCommands.ts`).
 watch(
   () => filesAskOf(props.pane.key)?.seq,
   () => {
@@ -120,7 +119,6 @@ watch(
       :used="session.compile.used.value"
       :current="props.current ?? null"
       :folded="folded"
-      :forceFiles="forceFiles"
       @jump="(entry) => void rail.jump(entry)"
       @show="(path) => emit('show', path)"
       @fold="fold"

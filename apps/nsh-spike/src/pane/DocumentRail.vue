@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // The document rail beside the editor: two tabs, Contents (the page's
 // headings) and Files (the page's files, with a badge counting the unused
-// ones). A tab shows only when it has something to show (the Files… command asks
-// for Files anyway); with neither there is no rail. Folded, the rail is a 36pt
-// strip of buttons that open it at a tab. Its tab, fold and width are one choice
-// for every pane, remembered.
+// ones). A tab shows only when it has something to show; with neither there
+// is no rail. Folded, the rail is a 36pt strip of buttons that open it at a
+// tab. Its tab, fold and width are one choice for every pane, remembered.
 import { Text, View } from "nsh"
 import { computed } from "vue"
 import Chip from "../ui/Chip.vue"
@@ -32,8 +31,6 @@ const props = defineProps<{
   current: string | null
   /** Whether it shows as its strip. */
   folded: boolean
-  /** The Files tab shows even with no files (the Files… command asked for it), so Add files… is reachable. */
-  forceFiles?: boolean
 }>()
 const emit = defineEmits<{
   jump: [entry: OutlineEntry]
@@ -45,7 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const hasContents = computed(() => props.outline.length >= 2)
-const hasFiles = computed(() => props.entries.length > 0 || props.forceFiles === true)
+const hasFiles = computed(() => props.entries.length > 0)
 /** The tab shown: the chosen one, or the other when the chosen one has nothing. */
 const tab = computed<RailTab>(() => {
   if (railTab.get() === "contents") return hasContents.value ? "contents" : "files"
