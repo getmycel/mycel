@@ -81,7 +81,7 @@ colours or radii.
 | `Strip` | `View` | a pane side's 32pt bar: default slot at the start, `end` slot |
 | `Segmented` | `ToggleGroup` + `Toggle` | one sliding selection; `v-model`; `disabled` dims it |
 | `CodeEditor` | `Editor` | `variant` page (line numbers, active line) or field (grows to `maxRows`); the app's highlighting as `decorations`, the built-in grammar off; hands out its `EditorRef` on `ready` |
-| `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
+| `ActionMenu` | `Menu` + `Submenu` | an anchored dropdown; `row`: the trigger is a sidebar row (`NavRow`'s look), as Import…. The Design Guides want `Menu` here, not `MenuButton` / `Menu.popup` |
 | `ContextMenu` | `ContextMenu` | `popupMenu()` (`menu.ts`) for the platform's own menu |
 | `Dialog` | `Dialog` | `v-model:open`, default and `footer` slots |
 | `TextField` | `Input` | label, help or error under it; `disabled` makes it read-only (`Input` has no disabled state) |
@@ -150,6 +150,9 @@ headless test drives the change and checks the result, not that the motion was w
 | Workspace dialog | `fade` (the `Dialog` control) | `none` | tested |
 | Rename in place | instant swap of the label for the field, focused with its text selected | — | tested |
 | The status line (the live region) changes text | instant | — | tested |
+| The Import… row's menu (Typst, Word, Markdown, Folder) | grows from the row, `slow` (`POPUP_MOTION`), leaves at `base`; the row washes as a `NavRow` (`ActionMenu` `row`) | instant | tested (open, choose); motion not watched |
+| Files dragged over the sidebar: a primary wash and an inset ring; gone on leave or drop | background and ring, `instant` (`WASH`) | instant | the drop is tested; the drag-over is not (the test API has no drag-over); not watched |
+| An import makes its page | instant, as any added page; revealed, opened and announced in the live region | — | tested |
 
 ## Preview and panes: motion inventory
 

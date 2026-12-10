@@ -2,6 +2,7 @@
 // (`fixture/SidebarFixture.vue`): the tree and what its rows do, the menus,
 // drag to move, the switcher, open files, local folders and the settings.
 import { expect, open, test } from "nsh/test"
+import { zipStored } from "../dialogs/zip"
 import { EXPANDED_KEY } from "./store"
 
 const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
@@ -259,4 +260,65 @@ test("a new workspace takes a name and is switched to", async () => {
   await app.waitUntil(() => app.texts().includes("Thesis"))
   // Its own pages: none yet.
   await app.waitFor("No pages yet.")
+})
+
+// ---- Import (main's Import menu and sidebar drops) -------------------------------
+
+test("Import → Typst document takes a .zip with the files the document uses: the page is named after the zip and opened", async () => {
+  const app = await launch()
+  // A zip as `.mycel` export or a file manager makes it: the files at its top.
+  const zip = zipStored([
+    { path: "main.typ", data: new TextEncoder().encode("= Paper") },
+    { path: "refs.bib", data: new TextEncoder().encode("@book{a}") },
+    { path: ".hidden", data: new Uint8Array([1]) },
+  ])
+  app.onPick(() => [{ name: "paper.zip", data: zip }])
+  await app.press("id:import")
+  await app.press("Typst document, .mycel or .zip…")
+  await app.waitFor("id:page:paper")
+  await app.waitFor("text:Imported paper with 1 file (1 left out)")
+  expect(app.texts()).not.toContain("opened: nothing")
+  // The dialog offered what main's Import offers for Typst.
+  const pick = app.picks().at(-1)!
+  expect(pick.kind).toBe("files")
+  expect(pick.multiple).toBe(true)
+  expect(pick.filters?.[0]?.extensions).toContain("mycel")
+})
+
+test("Import → Word document converts it; a cancelled dialog makes nothing", async () => {
+  const app = await launch()
+  app.onPick(() => null)
+  await app.press("id:import")
+  await app.press("Word document (.docx)…")
+  await app.wait(100)
+  expect(app.shows("id:page:report")).toBe(false)
+
+  app.onPick(() => [{ name: "report.docx", data: new Uint8Array([80, 75, 3, 4]) }])
+  await app.press("id:import")
+  await app.press("Word document (.docx)…")
+  await app.waitFor("id:page:report")
+  await app.waitFor("text:Imported report. 1 comment left out")
+})
+
+test("Import → Folder… makes a page of the folder's document and the files it uses, named after the folder", async () => {
+  const app = await launch()
+  await app.press("id:import")
+  await app.press("Folder…")
+  await app.waitFor("id:page:thesis")
+  await app.waitFor("text:Imported thesis with 2 files")
+})
+
+test("files dropped on the sidebar become a page; dropped on the page view, nothing is imported", async () => {
+  const app = await launch()
+  // No view around the page view takes file drops: they are refused (main's `useFileDropGuard`).
+  let refused = ""
+  await app.dropFiles("id:opened", ["file:///home/me/drop/memo"]).catch((error: Error) => (refused = error.message))
+  expect(refused).toContain("listens to `onFileDrop`")
+  await app.wait(100)
+  expect(app.shows("id:page:memo")).toBe(false)
+  expect(app.texts().some((t) => t.startsWith("Imported"))).toBe(false)
+
+  await app.dropFiles("id:page:Second", ["file:///home/me/drop/memo"])
+  await app.waitFor("id:page:memo")
+  await app.waitFor("text:Imported memo with 1 file")
 })

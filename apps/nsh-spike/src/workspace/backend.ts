@@ -40,6 +40,8 @@ export interface WorkspaceBackend {
   renameFile: typeof files.renameFile
   importDialog: typeof files.importDialog
   importPage: typeof workspace.importPage
+  convertDocument: typeof files.convertDocument
+  readDroppedFiles: typeof files.readDroppedFiles
   openRecent: typeof files.openRecent
   checkFile: typeof files.checkFile
   // Local folders
@@ -49,6 +51,7 @@ export interface WorkspaceBackend {
   pickFolder: typeof project.pickFolder
   scanFolder: typeof project.scanFolder
   openFolderProject: typeof project.openFolderProject
+  readProjectFile: typeof project.readProjectFile
 }
 
 /** The facade, with its listener stub that throws made quiet. */
@@ -83,6 +86,8 @@ export const nativeBackend: WorkspaceBackend = {
   renameFile: files.renameFile,
   importDialog: files.importDialog,
   importPage: workspace.importPage,
+  convertDocument: files.convertDocument,
+  readDroppedFiles: files.readDroppedFiles,
   openRecent: files.openRecent,
   checkFile: files.checkFile,
   localFolders: project.localFolders,
@@ -91,4 +96,5 @@ export const nativeBackend: WorkspaceBackend = {
   pickFolder: project.pickFolder,
   scanFolder: project.scanFolder,
   openFolderProject: project.openFolderProject,
+  readProjectFile: project.readProjectFile,
 }

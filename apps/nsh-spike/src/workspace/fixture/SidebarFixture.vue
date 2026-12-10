@@ -15,6 +15,7 @@ import { memoryBackend } from "../memory"
 import { createWorkspaceStore } from "../store"
 import WorkspaceSidebar from "../WorkspaceSidebar.vue"
 
+const bytes = (text: string) => new TextEncoder().encode(text)
 const backend = memoryBackend({
   pages: [
     { id: "notes", kind: "folder", title: "Notes", order: 1 },
@@ -36,12 +37,32 @@ const backend = memoryBackend({
   ],
   folders: ["/home/me/projects"],
   projects: {
+    "/home/me/thesis": [
+      { path: "/home/me/thesis/main.typ", rel: "main.typ", title: "main" },
+      { path: "/home/me/thesis/old/draft.typ", rel: "old/draft.typ", title: "draft" },
+    ],
     "/home/me/projects": [
       { path: "/home/me/projects/report/main.typ", rel: "report/main.typ", title: "report" },
       { path: "/home/me/projects/letter.typ", rel: "letter.typ", title: "letter" },
     ],
   },
-  picks: ["/home/me/more"],
+  // Import → Folder… picks this one: its document and the files it uses.
+  picks: ["/home/me/thesis"],
+  projectFiles: {
+    "/home/me/thesis/main.typ": {
+      source: '= Thesis\n#include "intro.typ"',
+      files: { "intro.typ": bytes("Intro"), "refs.bib": bytes("@book{a}") },
+    },
+  },
+  // What a drop on the sidebar reads, by the path dropped.
+  dropped: {
+    "/home/me/drop/memo": [
+      { path: "memo/main.typ", data: bytes("= Memo") },
+      { path: "memo/logo.svg", data: bytes("<svg/>") },
+    ],
+  },
+  // Word and Markdown, converted as `files.convertDocument` does, in brief.
+  convert: async (name) => ({ source: `= ${name}`, files: [], references: [], notes: ["1 comment left out"] }),
 })
 
 /** The page the window shows (what the sidebar asked to open last). */
