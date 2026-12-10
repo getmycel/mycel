@@ -37,12 +37,14 @@
 // - Zotero: main answers api.zotero.org inside the page; a real window has no
 //   stand-in network (`modules` and stubs are headless only) and no key.
 // - Phones get the mobile layout: out of the port's scope (desktop only).
-// - Toasts, the files rail and page files, images, front matter, references,
-//   source files, adding a source, backlinks, page links, the template gallery,
-//   the page list and tree, dragging, split view and both panes, open to the
-//   side, narrow windows, dark mode: not ported yet (the lane ran out of time);
-//   each is a `test.skip` at the end of this file. Their behaviour is tested
-//   headless (`workspace/*.test.tsx`, `pane/*.test.tsx`, `shell/shell.test.tsx`).
+// - Images by drop or the Image item, page files in the rail (used, removing
+//   unused), files dropped on the sidebar, front matter, source files (.bib),
+//   Ctrl+Alt+R for Add a source, backlinks and page links, the template
+//   gallery, dragging: not ported yet (the lanes ran out of time); each is a
+//   `test.skip` at the end of this file. Their behaviour is tested headless
+//   (`workspace/*.test.tsx`, `pane/*.test.tsx`, `editor/**/*.test.tsx`).
+// - Split view and both panes (below) fail: the second pane's editor opens
+//   empty on a page filled in since it was made (DESIGN.md, second smoke lane).
 import { expect, open, test, type App } from "nsh/test"
 import { PIN_HOLD } from "./src/pane/rail"
 import { realWindow } from "./src/smoke/realWindow"

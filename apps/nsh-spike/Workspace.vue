@@ -314,7 +314,7 @@ const sourceB = sourceModeOf("b")
 
       <template #editorStrip="{ pane }">
         <!-- The title now (`titleOf`): a page made Untitled follows its first heading. -->
-        <PaneBar :pane="pane" :title="paneTitles()[pane.key]" />
+        <PaneBar :pane="pane" :title="pane.key === 'b' ? paneTitles().b : paneTitles().a" />
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editorStripEnd="{ pane }">
