@@ -315,10 +315,13 @@ test("previewMain gives the main file the last compile ran, around the page", as
   await closeEngine(93)
 })
 
-test("a page's attributes are refused while it isn't open", async () => {
+// Reaches Rust's `Pages.setAttrs`: a refusal from there (the headless runner has
+// no data folder, an app a page not open), never the old NotNative stub.
+test("a page's attributes are written by Rust, which refuses a page it can't write", async () => {
   const refused = await writePageAttrs("never-opened", { template: null }).then(
     () => "written",
-    (e: unknown) => String(e),
+    (e: unknown) => e,
   )
-  expect(refused).toContain("isn't open")
+  expect(isNotNative(refused)).toBe(false)
+  expect(String(refused)).toMatch(/isn't open|no data folder/)
 })
