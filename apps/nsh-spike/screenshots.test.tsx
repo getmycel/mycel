@@ -4,7 +4,7 @@
 //
 //   ../../scripts/build-lock.sh nsh-vue test --target linux screenshots.test.tsx
 //
-// The pictures land in screenshots/{light,dark}/ (created before the run:
+// The pictures land in screenshots/{light,dark}/ (not committed: about 4 MB; created before the run:
 // `mkdir -p screenshots/light screenshots/dark`). Real windows only: headless
 // every test here reports skipped (`src/smoke/realWindow.ts`). Each run opens
 // the app on a fresh data folder of its own under the system's temp folder,
@@ -18,14 +18,15 @@ const declare = REAL ? test : test.skip
 const LONG = 240_000
 /** Popups grow at `slow` (360 ms) and panels glide at `base` (240 ms): let them settle before a picture. */
 const SETTLE = 700
-// 1080 points wide, as the smoke test: KWin may put the window on the desktop's
-// narrowest screen, 1080 wide, and the layout must not change between runs.
-const WINDOW = { platform: "linux", width: 1080, height: 800, network: "live" } as const
+// The window opens at nsh.json's 1280×800 whatever `open`'s size says; step 7 resizes it.
+const WINDOW = { platform: "linux", network: "live" } as const
 
 /** A page with a heading, a paragraph, a list, a table and math (inline and display). */
 const FIELD_NOTES = `= Field notes
 
 Observations from the spring survey of the north slope.
+
+== Method
 
 - Moss on the north face
 - Lichen on granite
@@ -38,6 +39,8 @@ Observations from the spring survey of the north slope.
   [B], [Lichen], [7],
   [C], [Fungi], [3],
 )
+
+== Results
 
 The growth rate is $r = (ln N_t - ln N_0) / t$, and the total:
 
@@ -130,11 +133,18 @@ function screens(scheme: ColorScheme): void {
       await compiled(app)
       await shot("06-sidebar-tree")
 
-      // 7. The page's files in the rail.
-      await app.press("id:page-actions")
-      await app.press("Files…")
-      await app.waitFor("id:add-files")
-      await shot("07-files-rail")
+      // 7. 1080 points wide with the sidebar (the smoke window): the editor side is under
+      // 520, where the rail folds (as main's) and the editor zoom stays (as main's).
+      const { width, height } = app.layout("id:shell") ?? { width: 1280, height: 800 }
+      await app.setViewport(1080, 800)
+      await shot("07-narrow-1080")
+      await app.setViewport(width, height)
+
+      // Not taken: the page's files in the rail. A page shows its Files tab only once
+      // it has a file, and Files… on a page with none opens the system's file chooser,
+      // which no test can answer. Giving the page a picture failed in a real window
+      // (nsh test 0.8.1, Linux): `paste` with `files` and `dropFiles` on the editor
+      // (`file://` + the test's `asset:` path) both added no image.
     } catch (error) {
       await app.screenshot(`${dir}/failed.png`).catch(() => undefined)
       throw error
