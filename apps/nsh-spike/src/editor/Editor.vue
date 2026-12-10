@@ -67,12 +67,16 @@ const emit = defineEmits<{
   ready: [blocks: string]
   /** The editor's session, once (source mode replaces its blocks; `src/source/`). */
   session: [editor: RichEditorSession]
+  /** The editor added files to its page (a pasted image, a source's `.bib`): the rail lists them again. */
+  filesChanged: []
 }>()
 
 // The templates', plugins', references' and page links' share of the editor (`extras.ts`).
 /** What this editor shares with its atoms' node views. */
 const shared = openEditorContext()
 onUnmounted(shared.close)
+// Its page's files changed from here (`context.files`): the parent's rail reads them again.
+watch(shared.context.files, () => emit("filesChanged"))
 // Image blocks show the page's file their `src` names (`images/imageFiles.ts`).
 shared.context.resolveImage = imageResolver(() => props.pageId ?? null)
 const extras = createEditorExtras({ pageId: () => props.pageId ?? null, editor: shared.context })

@@ -313,7 +313,8 @@ const sourceB = sourceModeOf("b")
       </template>
 
       <template #editorStrip="{ pane }">
-        <PaneBar :pane="pane" :title="pane.key === 'a' ? (page?.title ?? doc.title.value) : (pageOf('b')?.title ?? '')" />
+        <!-- The title now (`titleOf`): a page made Untitled follows its first heading. -->
+        <PaneBar :pane="pane" :title="paneTitles()[pane.key]" />
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
       <template #editorStripEnd="{ pane }">
@@ -355,6 +356,7 @@ const sourceB = sourceModeOf("b")
                 pane="a"
                 @ready="pages.ready"
                 @session="sourceA.attach"
+                @filesChanged="reloadFiles"
                 @change="(b) => relayEdit('a', b, pages.edit)"
               />
             </View>
@@ -385,6 +387,7 @@ const sourceB = sourceModeOf("b")
               pane="b"
               @ready="(b) => (ownSide ? pagesB.ready(b) : undefined)"
               @session="sourceB.attach"
+              @filesChanged="reloadFiles"
               @change="sideChange"
             />
           </SourcePane>

@@ -44,7 +44,8 @@ export interface EditorExtras {
 /** The extras of one editor. */
 export function createEditorExtras(context: ExtrasContext): EditorExtras {
   const links = createPageLinks({ pageId: context.pageId })
-  const refs = createReferences({ pageId: context.pageId })
+  // A source added writes the page's `.bib`: one of its files changed.
+  const refs = createReferences({ pageId: context.pageId, filesChanged: () => context.editor.files.value++ })
   context.editor.refs = refs
   let template: TemplateState | undefined
 

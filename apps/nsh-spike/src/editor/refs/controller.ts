@@ -61,7 +61,7 @@ export const ADD_SOURCE_ID = "ref::add-source"
 export type References = ReturnType<typeof createReferences>
 
 /** The references of one editor, for page `pageId()`. */
-export function createReferences(options: { pageId: () => string | null }) {
+export function createReferences(options: { pageId: () => string | null; /** The page's files changed (a `.bib` written). */ filesChanged?: () => void }) {
   let editor: RichEditorSession | undefined
   const citations = shallowRef<readonly ReferenceTarget[]>([])
   const labels = shallowRef<readonly ReferenceTarget[]>([])
@@ -134,6 +134,7 @@ export function createReferences(options: { pageId: () => string | null }) {
       if (isNotNative(error)) throw new Error("Adding a source isn't available in this build yet.")
       throw new Error(`Couldn't write ${file}: ${error instanceof Error ? error.message : String(error)}`)
     }
+    options.filesChanged?.()
     await loadCitations()
     return file
   }

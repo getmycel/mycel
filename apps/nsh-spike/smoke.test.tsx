@@ -824,6 +824,218 @@ step("# menu and typed calls work (undo restores the text)", async () => {
 })
 
 // ---------------------------------------------------------------------------
+// Pages: the list and the tree
+// ---------------------------------------------------------------------------
+
+/** Whether the tree marks `title`'s row as the page shown. */
+const shownInTree = (app: App, title: string) => app.accessibility(`id:page:${title}`)?.selected === true
+
+step("page list works (switch, rename, delete)", async () => {
+  const app = await launch()
+  await pageWith(app, "= First\n\nOne\n", "First")
+  await pageWith(app, "= Second\n\nTwo\n", "Second")
+  await until(app, "Second shown", () => shownInTree(app, "Second"))
+  // A press on a row opens its page.
+  await app.press("id:page:First")
+  await until(app, "First shown", () => shownInTree(app, "First") && app.shows("id:editor >> text:One"))
+  // Rename from the row's menu; a renamed title stops following the content.
+  await app.press("id:page-actions:First")
+  await app.press("Rename")
+  await app.waitFor("id:rename")
+  await app.clear("id:rename")
+  await app.type("id:rename", "Renamed page")
+  await app.submit("id:rename")
+  await app.waitFor("id:page:Renamed page")
+  expect(shownInTree(app, "Renamed page")).toBe(true)
+  // Delete asks first (the platform's alert): Keep leaves the page, Delete takes it.
+  let answer = "Keep page"
+  const asked: string[] = []
+  app.onDialog((dialog) => {
+    asked.push(dialog.title ?? "")
+    return answer
+  })
+  await app.press("id:page-actions:Renamed page")
+  await app.press("Delete page")
+  await until(app, "the delete question", () => asked.length === 1)
+  expect(asked[0]).toBe("Delete this page?")
+  await app.wait(300)
+  expect(app.shows("id:page:Renamed page")).toBe(true)
+  answer = "Delete page"
+  await app.press("id:page-actions:Renamed page")
+  await app.press("Delete page")
+  await until(app, "the page deleted", () => !app.shows("id:page:Renamed page"), 10_000)
+  expect(app.shows("id:page:Second")).toBe(true)
+})
+
+step("page tree works (folder, child page under its parent, breadcrumbs, Ctrl+Alt+B toggles the sidebar)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.press("id:new-folder")
+  await app.waitFor("id:page:New folder")
+  // A page inside the open one, from its row's menu: the header's crumbs name the parent.
+  await app.press("id:page-actions:Notes")
+  await app.press("New page inside")
+  await app.waitFor("id:page:Untitled")
+  await until(app, "the parent's crumb", () => app.shows("id:header-title >> text:Notes"))
+  const parent = app.layout("id:page:Notes")
+  const child = app.layout("id:page:Untitled")
+  expect(parent !== null && child !== null && child.y > parent.y && child.x >= parent.x).toBe(true)
+  // The crumb opens the parent.
+  await app.press("id:header-title >> text:Notes")
+  await until(app, "Notes shown again", () => shownInTree(app, "Notes"))
+  await app.keyboard.press("mod+alt+b")
+  await app.waitUntil(() => !app.shows("id:sidebar"))
+  await app.keyboard.press("mod+alt+b")
+  await app.waitFor("id:sidebar")
+})
+
+// ---------------------------------------------------------------------------
+// Two pages side by side
+// ---------------------------------------------------------------------------
+
+/** Whether pane `key`'s title names `title`. */
+const paneTitled = (app: App, key: "a" | "b", title: string) => app.shows(`id:pane-title:${key} >> text:${title}`)
+
+step("split view works (Ctrl+\\ splits the page onto both sides, again moves focus)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("mod+\\")
+  await until(app, "the page on both sides", () => paneTitled(app, "a", "Notes") && paneTitled(app, "b", "Notes"), 15_000)
+  // The new pane has the focus: the view mode acts on it.
+  await app.press("id:view-mode:edit")
+  await until(app, "the second pane's preview hidden", () => !app.shows("id:pane:b:preview") && app.shows("id:pane:a:preview"))
+  // Ctrl+\ again moves the focus to the other pane instead of splitting further.
+  await app.keyboard.press("mod+\\")
+  await app.press("id:view-mode:edit")
+  await until(app, "the first pane's preview hidden", () => !app.shows("id:pane:a:preview"))
+  expect(app.shows("id:pane:b")).toBe(true)
+})
+
+step("both panes edit one document (typing on either side appears in both)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("mod+\\")
+  await until(app, "two editors", () => paneTitled(app, "b", "Notes") && app.count("id:editor >> text:Hello") === 2, 15_000)
+  const both = (text: string) => app.count(`id:editor >> text:${text}`) === 2
+  await app.press("id:pane:b >> text:Hello")
+  await app.keyboard.press("end")
+  await app.type("id:pane:b >> id:editor", " right")
+  await until(app, "the right side's typing in both", () => both("Hello right"), 10_000)
+  await app.press("id:pane:a >> text:Hello right")
+  await app.keyboard.press("end")
+  await app.type("id:pane:a >> id:editor", " left")
+  await until(app, "the left side's typing in both", () => both("Hello right left"), 10_000)
+  // One pane closes; the other keeps the page.
+  await app.press("id:pane-close:b")
+  await until(app, "one pane", () => !app.shows("id:pane:b") && app.shows("id:editor >> text:Hello right left"))
+})
+
+step("open to the side works (a row's menu opens its page in the second pane)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await pageWith(app, "= Other\n\nElse\n", "Other")
+  await app.press("id:page-actions:Notes")
+  await app.press("Open to the side")
+  await until(app, "Notes beside Other", () => paneTitled(app, "b", "Notes") && paneTitled(app, "a", "Other"), 15_000)
+})
+
+step("narrow screens show one pane at a time (the switch moves the focus)", async () => {
+  const app = await launch()
+  // `open`'s width of 760 was not kept in a real window (it opened as wide as the others); a resize is.
+  await app.setViewport(760, 800)
+  await notesPage(app)
+  await app.keyboard.press("mod+\\")
+  await app.waitFor("id:pane-switch", { timeout: 15_000 })
+  await until(app, "only the new pane", () => app.shows("id:pane:b") && !app.shows("id:pane:a"))
+  await app.press("id:segment:a")
+  await until(app, "only the first pane", () => app.shows("id:pane:a") && !app.shows("id:pane:b"))
+})
+
+// ---------------------------------------------------------------------------
+// Looks, toasts, references, images and the files rail
+// ---------------------------------------------------------------------------
+
+step("dark mode: the app adapts, the paper stays light", async () => {
+  const app = await launch()
+  await app.setColorScheme("light")
+  await until(app, "Mycel's light canvas", () => app.viewStyle("id:shell")?.backgroundColor === "#f6f5f2ff")
+  await app.setColorScheme("dark")
+  await until(app, "Mycel's dark canvas", () => app.viewStyle("id:shell")?.backgroundColor === "#17181bff")
+  await app.waitFor("id:page-1")
+  expect(app.viewStyle("id:page-1")?.backgroundColor).toBe("#ffffffff")
+})
+
+step("toasts work (shown at the top, dismissed by a tap)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("enter")
+  // Allowing a blocked host says so in a toast.
+  await app.paste("id:editor", { text: '#import "@mycel/sdk:0.1.0": request\n\n#request("https://blocked.example/data").status' })
+  await app.waitFor("id:blocked-host", { timeout: 20_000 })
+  await app.press("id:blocked-host-allow")
+  const text = "Pages may fetch from blocked.example now."
+  await app.waitFor(`text:${text}`)
+  const toast = app.layout(`text:${text}`)
+  const window = app.layout("id:shell")
+  expect(toast !== null && window !== null && toast.y < window.height * 0.25).toBe(true)
+  await app.press(`text:${text}`)
+  await until(app, "the toast dismissed", () => !app.shows(`text:${text}`))
+})
+
+step("references work (labels as Typst numbers them, @ menu, heading numbers)", async () => {
+  const app = await launch()
+  await pageWith(app, '#set heading(numbering: "1.")\n\n= Introduction <intro>\n\nSee the start.\n', "Introduction")
+  await until(app, `the heading's number (${app.texts().slice(0, 30).join(" | ")})`, () => app.texts().some((t) => t.trim() === "1."), 15_000)
+  await app.press("id:editor >> text:See the start.")
+  await app.keyboard.press("end")
+  await app.type("id:editor", " And ")
+  await menu(app, "@intro")
+  await app.waitFor("id:option:ref:intro")
+  await app.keyboard.press("enter")
+  await sourceUntil(app, (t) => t.includes("And @intro"))
+  // The reference reads as what it points at.
+  await app.waitFor("id:reference", { timeout: 10_000 })
+})
+
+step("adding a source works (@ menu → Add a source…, cited, refs.bib in the files rail)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.type("id:editor", " cf. ")
+  await menu(app, "@")
+  await app.waitFor("id:option:ref::add-source")
+  await app.press("id:option:ref::add-source")
+  await app.waitFor("id:source-dialog")
+  await app.type("id:source-title", "Moss and its friends")
+  await app.type("id:source-year", "1994")
+  await app.press("id:source-add")
+  await until(app, "the dialog closed", () => !app.shows("id:source-dialog"), 10_000)
+  await sourceUntil(app, (t) => /cf\. @moss/.test(t))
+  // The new .bib is one of the page's files.
+  await app.keyboard.press("mod+alt+b")
+  await app.waitUntil(() => !app.shows("id:sidebar"))
+  await app.waitFor("id:file:refs.bib", { timeout: 10_000 })
+})
+
+step("images work (paste) and the files rail lists and opens them", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("enter")
+  await app.paste("id:editor", { files: ["icon.png"] })
+  await app.waitFor("id:image-picture", { timeout: 15_000 })
+  const text = await sourceUntil(app, (t) => t.includes("#image("))
+  const name = /#image\("([^"]+)"/.exec(text)?.[1] ?? ""
+  expect(name).not.toBe("")
+  // The files rail lists the picture; it opens as a preview, main.typ brings the editor back.
+  await app.keyboard.press("mod+alt+b")
+  await app.waitUntil(() => !app.shows("id:sidebar"))
+  await app.waitFor(`id:file:${name}`)
+  await app.press(`id:file:${name}`)
+  await app.waitFor("id:asset-preview")
+  await app.press("id:file:main.typ")
+  await app.waitFor("id:editor >> text:Hello")
+})
+
+// ---------------------------------------------------------------------------
 // Steps not run here (the header says why), under main's names
 // ---------------------------------------------------------------------------
 
@@ -845,25 +1057,14 @@ const SKIPPED: readonly [string, string][] = [
   ["the layout survives a reload", "a reload is a second launch with a fresh data folder"],
   ["Zotero works", "no stand-in network or key in a real window"],
   ["phones get the mobile layout", "out of scope: desktop only"],
-  ["toasts work (shown at the top, dismissed by a tap)", "not ported yet"],
-  ["files rail works", "not ported yet"],
   ["page files in the rail work", "not ported yet"],
   ["dropping files on the sidebar imports them", "not ported yet"],
-  ["images work (paste, drop, Image item)", "not ported yet"],
+  ["images work (drop, Image item)", "the drop and the Image item's upload come from the desktop (paste is ported)"],
   ["front matter works", "not ported yet"],
-  ["references work", "not ported yet"],
   ["source files work (.bib)", "not ported yet"],
-  ["adding a source works", "not ported yet"],
   ["Add a source heads the @ menu and opens with Ctrl+Alt+R", "not ported yet"],
   ["backlinks work ([[ page link, Ctrl-click, linked from)", "not ported yet"],
   ["template gallery works", "not ported yet"],
-  ["page list works (switch, rename, delete)", "not ported yet"],
   ["dragging works", "not ported yet"],
-  ["page tree works", "not ported yet"],
-  ["split view works", "not ported yet"],
-  ["both panes edit one document", "not ported yet"],
-  ["open to the side works", "not ported yet"],
-  ["narrow screens show one pane at a time", "not ported yet"],
-  ["dark mode: the app adapts, the paper stays light", "not ported yet"],
 ]
 for (const [name, why] of SKIPPED) test.skip(`${name} — skipped: ${why}`, () => undefined)
