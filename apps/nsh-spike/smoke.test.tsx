@@ -43,8 +43,6 @@
 //   gallery, dragging: not ported yet (the lanes ran out of time); each is a
 //   `test.skip` at the end of this file. Their behaviour is tested headless
 //   (`workspace/*.test.tsx`, `pane/*.test.tsx`, `editor/**/*.test.tsx`).
-// - Both panes (below) fails: typing in the mirrored second pane does nothing
-//   (DESIGN.md, second smoke lane).
 import { expect, open, test, type App } from "nsh/test"
 import { PIN_HOLD } from "./src/pane/rail"
 import { realWindow } from "./src/smoke/realWindow"

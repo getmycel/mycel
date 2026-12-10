@@ -313,10 +313,15 @@ Second smoke lane (Q2, 2026-12-10), the steps ported since:
   preview showed the page. Fixed: the mirror's start (`sideBlocks` in
   `Workspace.vue`) was a `computed`, which apparently kept an older read of the first
   editor's blocks (they are not reactive); it is read as the editor is made.
-- Not fixed: typing in the mirrored second pane does nothing (no letter shows
-  on either side; seen in a real window, cause not looked into), so the "both
-  panes edit one document" smoke step fails. Main edits from either side. The
-  first place to look is `sideEditable` / `mirrors` in `Workspace.vue`.
+- Typing in the mirrored second pane did nothing (no letter on either side), so
+  the "both panes edit one document" smoke step failed. Fixed: the second
+  pane's editor is made read-only (`sideEditable` needs both editors' bridges,
+  `mirrors`, and its own registers only once it is mounted), and `Editor.vue`'s
+  watch of `editable` took its first reading after that registration, so it
+  saw `true` already and never called `setEditable`. The watch is immediate
+  now. Tested headless (`pane/windowWiring.test.tsx`: typing in either pane
+  shows in both; `pane/sync.test.ts`: each edit is written once) and in the
+  real-window smoke step, which passes.
 - The inline field's Escape binding is released whenever the field closes
   (Enter and Backspace close it without a blur of their own).
 - Not fixed: the rail's `PIN_HOLD` (not looked into beyond `rail.ts`). Main

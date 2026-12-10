@@ -206,3 +206,25 @@ test("the header names the page the window shows, with its star, instead of the 
   await app.press("id:page:Draft")
   await app.waitUntil(() => app.accessibility("id:title")?.name === "Draft")
 })
+
+test("both panes on one page: typing in either pane shows in both", async () => {
+  const workspace = fakeWorkspace(pages())
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.waitFor("First page text.")
+  await app.keyboard.press("mod+\\")
+  await app.waitFor("id:pane-title:b")
+  const both = (text: string) => app.count(`id:editor >> text:${text}`) === 2
+  await app.waitUntil(() => both("First page text."))
+
+  await app.press("id:pane:b:editor >> text:First page text.")
+  await app.keyboard.press("end")
+  await app.type("id:pane:b:editor >> id:editor", " right")
+  await app.waitUntil(() => both("First page text. right"))
+
+  await app.press("id:pane:a:editor >> text:First page text. right")
+  await app.keyboard.press("end")
+  await app.type("id:pane:a:editor >> id:editor", " left")
+  await app.waitUntil(() => both("First page text. right left"))
+})

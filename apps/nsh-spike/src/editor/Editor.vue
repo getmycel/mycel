@@ -232,9 +232,13 @@ queueMicrotask(() => {
   emit("session", editor)
   emit("ready", blocks())
 })
+// Immediate: the prop can change between the editor's creation (which read it) and this watch's first
+// reading, which runs after `onMounted`. The second pane's editor is made read-only and becomes editable
+// once its own bridge registers there (`mirrors` in Workspace.vue); without the first call it stayed read-only.
 watch(
   () => props.editable,
   (editable) => editor.setEditable(editable ?? true),
+  { immediate: true },
 )
 
 const tick = editorTick(editor)
