@@ -20,6 +20,7 @@ import SpaceSwitcher from "./SpaceSwitcher.vue"
 import type { WorkspaceStore } from "./store"
 import WorkspaceDialog from "./WorkspaceDialog.vue"
 import type { PageMeta } from "../native/workspace"
+import { appVersion } from "../native/app"
 
 const props = defineProps<{
   store: WorkspaceStore
@@ -36,6 +37,9 @@ const space = computed(() => store.space.value)
 // ---- The "Mycel" menu ---------------------------------------------------------
 
 const APP_COMMANDS: readonly CommandId[] = ["library", "settings", "shortcuts", "show-menu-bar", "about"]
+/** The menu button's name and tooltip carry the version, as main's footer tooltip (`SidebarFooter.vue`). */
+const version = appVersion()
+const appLabel = `Mycel ${version.version ?? "development"}${version.build !== null ? ` (${version.build})` : ""}`
 const appItems = computed<MenuEntry[]>(() =>
   APP_COMMANDS.filter((id) => isRegistered(id)).map((id) => ({
     id,
@@ -140,7 +144,7 @@ onUnmounted(dragEnd)
     </Scroll>
 
     <View class="min-h-11 flex-row items-center gap-1 border-t border-border px-2 py-1">
-      <ActionMenu v-if="appItems.length" testID="mycel-menu" label="Mycel" text="Mycel" icon="workspace" :items="appItems" @select="(id) => run(id as CommandId)" />
+      <ActionMenu v-if="appItems.length" testID="mycel-menu" :label="appLabel" text="Mycel" icon="workspace" :items="appItems" @select="(id) => run(id as CommandId)" />
       <View class="flex-1">
         <Text testID="sidebar-status" accessibilityLiveRegion="polite" class="text-xs text-muted-foreground">{{ store.message.value }}</Text>
       </View>
