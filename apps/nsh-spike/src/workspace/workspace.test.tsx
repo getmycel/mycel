@@ -300,7 +300,7 @@ test("Import → Word document converts it; a cancelled dialog makes nothing", a
   await app.waitFor("text:Imported report. 1 comment left out")
 })
 
-test("Import → Folder… makes a page of the folder's document and the files it uses, named after the folder", async () => {
+test("Import → Folder… makes a page of the folder's document with every file beside it, named after the folder", async () => {
   const app = await launch()
   await app.press("id:import")
   await app.press("Folder…")

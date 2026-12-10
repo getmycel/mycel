@@ -10,11 +10,13 @@
 //!
 //! The UI never names a path of its own. Paths come from a native dialog or
 //! the recent list, and Rust remembers them: an opened file may be saved and
-//! have the files it refers to read, nothing else.
+//! have the files it refers to read, nothing else. One exception: the files
+//! and folders dropped on the app for an import (`Files::read_dropped`) are
+//! paths the UI names, read for a copy and not remembered.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -361,6 +363,119 @@ pub struct DocumentFile {
     pub data: Vec<u8>,
 }
 
+/// A file dropped on the app, or found in a dropped folder.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct DroppedFile {
+    /// Its name, or its path from the dropped folder's name on
+    /// (`thesis/img/a.png`), `/` between parts.
+    pub path: String,
+    pub data: Vec<u8>,
+}
+
+/// What a dropped folder's walk leaves out, at any depth.
+const DROP_SKIPPED: [&str; 4] = [".git", "node_modules", "__MACOSX", ".DS_Store"];
+
+/// The most a drop reads in all (the TS `MAX_IMPORT_BYTES`).
+const MAX_DROP_BYTES: u64 = 200 * 1024 * 1024;
+
+/// [`Files::read_dropped`]: `paths`' files, folders walked.
+fn read_dropped_paths(paths: &[String]) -> Result<Vec<DroppedFile>, String> {
+    let mut dropped = Dropped::default();
+    for path in paths {
+        let root = Path::new(path);
+        if !root.is_absolute() {
+            return Err(format!("“{path}” isn't a full path, so it can't be imported."));
+        }
+        let Some(name) = root.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            return Err(format!("“{path}” can't be imported."));
+        };
+        // Followed when it is a link: the user named it (links inside a folder aren't).
+        let meta = std::fs::metadata(root).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!("{name} doesn't exist any more."),
+            _ => format!("Couldn't read {name}: {e}"),
+        })?;
+        if DROP_SKIPPED.contains(&name.as_str()) {
+            continue;
+        }
+        if meta.is_dir() {
+            dropped.walk(root, &name);
+        } else if meta.is_file() {
+            let data = dropped.read(root, meta.len()).map_err(|e| format!("Couldn't read {name}: {e}"))?;
+            if let Some(data) = data {
+                dropped.found.push(DroppedFile { path: name, data });
+            }
+        }
+        if dropped.full {
+            break;
+        }
+    }
+    Ok(dropped.found)
+}
+
+/// The files read so far for one [`Files::read_dropped`].
+#[derive(Default)]
+struct Dropped {
+    found: Vec<DroppedFile>,
+    total: u64,
+    /// A file didn't fit in [`MAX_DROP_BYTES`]: nothing more is added.
+    full: bool,
+}
+
+impl Dropped {
+    /// Adds the files of folder `dir`, shown as `shown`, in name order.
+    /// A folder or file inside it that can't be read is left out.
+    fn walk(&mut self, dir: &Path, shown: &str) {
+        let Ok(listing) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<std::fs::DirEntry> = listing.flatten().collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            if self.full {
+                return;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // `file_type` doesn't follow links: a link is neither a file nor a folder here.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if DROP_SKIPPED.contains(&name.as_str()) || kind.is_symlink() {
+                continue;
+            }
+            let path = format!("{shown}/{name}");
+            if kind.is_dir() {
+                self.walk(&entry.path(), &path);
+            } else if kind.is_file() {
+                let size = entry.metadata().map_or(u64::MAX, |m| m.len());
+                if let Ok(Some(data)) = self.read(&entry.path(), size) {
+                    self.found.push(DroppedFile { path, data });
+                }
+            }
+        }
+    }
+
+    /// File `file`'s bytes, its size `size` on disk, counted in the total;
+    /// `None` when it is over [`MAX_FILE_BYTES`] or doesn't fit in
+    /// [`MAX_DROP_BYTES`] any more (then the drop is full).
+    fn read(&mut self, file: &Path, size: u64) -> std::io::Result<Option<Vec<u8>>> {
+        if size > MAX_FILE_BYTES {
+            return Ok(None);
+        }
+        if self.total.saturating_add(size) > MAX_DROP_BYTES {
+            self.full = true;
+            return Ok(None);
+        }
+        let mut data = Vec::new();
+        // A file that grew since `size` was taken is still held to the limit.
+        std::fs::File::open(file)?.take(MAX_FILE_BYTES + 1).read_to_end(&mut data)?;
+        if data.len() as u64 > MAX_FILE_BYTES {
+            return Ok(None);
+        }
+        self.total += data.len() as u64;
+        Ok(Some(data))
+    }
+}
+
 /// A document converted from another format (`.docx`, Markdown) or read
 /// for an import, ready to become a page.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -546,6 +661,26 @@ impl Files {
         present: Option<Vec<String>>,
     ) -> Result<ConvertedDocument, String> {
         blocking(move || convert_bytes(&name, &data, present.as_deref()))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+
+    /// Reads the files and folders dropped on the app (absolute `paths`)
+    /// for an import, as main's `dropEntries`: a file under its name, a
+    /// folder's files under the folder's name (`thesis/img/a.png`). Left
+    /// out at any depth: `.git`, `node_modules`, `__MACOSX`, `.DS_Store`,
+    /// files over 25 MB and, inside a folder, symbolic links (a dropped path
+    /// that is a link is followed: the user named it); reading stops at
+    /// 200 MB in all. Nothing is opened, linked, granted or put in Recent:
+    /// the bytes are for a copy. An error, with a message for people, for a
+    /// relative path or one that doesn't exist.
+    ///
+    /// The paths are the UI's, the one exception to the module header's rule:
+    /// NSH hands a drop to the view that listens (`onFileDrop`, here the TS
+    /// sidebar), and nsh-core 0.8.1 shows no hook for a module to see it, so
+    /// this reads any absolute path it is handed.
+    pub async fn read_dropped(paths: Vec<String>) -> Result<Vec<DroppedFile>, String> {
+        blocking(move || read_dropped_paths(&paths))
             .await
             .map_err(|e| e.to_string())?
     }
@@ -1360,6 +1495,82 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn paths(found: &[DroppedFile]) -> Vec<&str> {
+        found.iter().map(|f| f.path.as_str()).collect()
+    }
+
+    #[test]
+    fn a_dropped_folder_should_come_under_its_name_without_git_links_or_big_files() {
+        let dir = folder("drop-folder");
+        let thesis = dir.join("thesis");
+        std::fs::create_dir_all(thesis.join("img")).unwrap();
+        std::fs::create_dir_all(thesis.join(".git")).unwrap();
+        std::fs::create_dir_all(thesis.join("node_modules/pkg")).unwrap();
+        std::fs::write(thesis.join("main.typ"), "= Thesis").unwrap();
+        std::fs::write(thesis.join("img/a.png"), [0x89, b'P']).unwrap();
+        std::fs::write(thesis.join(".git/HEAD"), "ref: refs/heads/main").unwrap();
+        std::fs::write(thesis.join("node_modules/pkg/x.typ"), "no").unwrap();
+        std::fs::write(thesis.join(".DS_Store"), "no").unwrap();
+        std::fs::write(dir.join("outside.typ"), "secret").unwrap();
+        std::os::unix::fs::symlink(dir.join("outside.typ"), thesis.join("link.typ")).unwrap();
+        std::os::unix::fs::symlink(&dir, thesis.join("up")).unwrap();
+        let big = std::fs::File::create(thesis.join("big.pdf")).unwrap();
+        big.set_len(26 * 1024 * 1024).unwrap();
+
+        let found = read_dropped_paths(&[thesis.to_string_lossy().into_owned()]).unwrap();
+        assert_eq!(paths(&found), ["thesis/img/a.png", "thesis/main.typ"]);
+        assert_eq!(found[1].data, b"= Thesis");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_dropped_file_or_link_should_come_under_its_own_name() {
+        let dir = folder("drop-file");
+        std::fs::write(dir.join("notes.md"), "# Notes").unwrap();
+        std::fs::create_dir_all(dir.join("real/sub")).unwrap();
+        std::fs::write(dir.join("real/sub/a.typ"), "= A").unwrap();
+        // Links the user dropped (or picked) are followed; those inside a folder aren't.
+        std::os::unix::fs::symlink(dir.join("notes.md"), dir.join("link.md")).unwrap();
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("shortcut")).unwrap();
+        let found = read_dropped_paths(&[
+            dir.join("notes.md").to_string_lossy().into_owned(),
+            dir.join("link.md").to_string_lossy().into_owned(),
+            dir.join("shortcut").to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+        assert_eq!(paths(&found), ["notes.md", "link.md", "shortcut/sub/a.typ"]);
+        assert_eq!(found[1].data, b"# Notes");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_dropped_path_should_be_refused_when_relative_or_gone() {
+        let relative = read_dropped_paths(&["thesis/main.typ".into()]).unwrap_err();
+        assert!(relative.contains("isn't a full path"), "{relative}");
+        let dir = folder("drop-gone");
+        let gone = read_dropped_paths(&[dir.join("gone.typ").to_string_lossy().into_owned()]).unwrap_err();
+        assert_eq!(gone, "gone.typ doesn't exist any more.");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_drop_should_stop_adding_files_once_the_total_is_reached() {
+        let mut dropped = Dropped {
+            total: MAX_DROP_BYTES - 4,
+            ..Dropped::default()
+        };
+        let dir = folder("drop-full");
+        std::fs::write(dir.join("a.typ"), "four").unwrap();
+        std::fs::create_dir_all(dir.join("b")).unwrap();
+        std::fs::write(dir.join("b/b.typ"), "x").unwrap();
+        std::fs::write(dir.join("c.typ"), "").unwrap();
+        dropped.walk(&dir, "d");
+        // a.typ fills the total exactly; b.typ doesn't fit, and nothing after it is added.
+        assert_eq!(paths(&dropped.found), ["d/a.typ"]);
+        assert!(dropped.full);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

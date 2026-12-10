@@ -3,14 +3,14 @@
 // other formats, and opening files the system hands the app.
 //
 // Files are keyed by their absolute path, which Rust only accepts for files it
-// opened (the UI never names a path of its own). As in main (`link_*`), an
+// opened (the UI never names a path of its own, except the files and folders
+// dropped on the app for an import: `readDroppedFiles`). As in main (`link_*`), an
 // opened file can also be a workspace page linked to its path (`linkOpened`,
 // `linkOf`, `pageOfPath`, `openedPages`); `copyIntoWorkspace` makes an
 // unlinked page from it.
 import { Application } from "nsh/desktop"
 import { Files, Pages, type ConvertedDocument as NativeConverted, type Opened, type Recent } from "mycel-native"
 import type { EngineId } from "./engine"
-import { notNative } from "./not-native"
 import { toPageMeta, type PageMeta } from "./workspace"
 
 export type { Opened, Recent }
@@ -291,12 +291,14 @@ export interface DroppedFile {
 /**
  * Reads files and folders the user dropped on the app (`paths`, absolute, from
  * `onFileDrop`'s `file:` URLs) for an import, folders walked: `.git`,
- * `node_modules`, `__MACOSX`, `.DS_Store` and links left out, files over 25 MB
- * left out, and nothing past 200 MB in all. Nothing is opened or linked.
+ * `node_modules`, `__MACOSX`, `.DS_Store` and links inside a folder left out
+ * (a dropped link is followed), files over 25 MB
+ * left out, and nothing past 200 MB in all. Nothing is opened, linked or put
+ * in Recent. Rejects, with a message for people, a relative path or one that
+ * doesn't exist. The folder import reads its picked folder the same way.
  */
 export function readDroppedFiles(paths: readonly string[]): Promise<DroppedFile[]> {
-  void paths
-  return notNative("files.readDroppedFiles")
+  return Files.readDropped([...paths])
 }
 
 /**

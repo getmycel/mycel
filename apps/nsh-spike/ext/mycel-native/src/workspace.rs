@@ -374,9 +374,67 @@ pub(crate) fn would_change(doc: &Doc, blocks: &Value) -> Option<String> {
     Some(first_difference(&was, &now, "").unwrap_or_else(|| "its structure".into()))
 }
 
+/// The title page document `doc` with content `blocks` gets while it isn't
+/// named by hand (the web app's `autoTitle`): its template's `title`
+/// ([`template_title`]), else [`auto_title`].
+fn page_title(doc: &Doc, blocks: &Value) -> Option<String> {
+    template_title(doc).or_else(|| auto_title(blocks))
+}
+
+/// The `title` argument of page document `doc`'s template, when it is a
+/// content block (`[A *bold* title]`), as plain text: `*`, `_`, `` ` `` and
+/// `\` removed, trimmed, at most 80 characters. Anything else (a string, a
+/// variable, no template) gives `None`, as the web app's `autoTitle`.
+fn template_title(doc: &Doc) -> Option<String> {
+    let txn = doc.transact();
+    let Some(Out::Any(template)) = txn.get_map("attrs")?.get(&txn, "template") else {
+        return None;
+    };
+    let template = ydoc::any_to_json(&template);
+    let value = template["args"]
+        .as_array()?
+        .iter()
+        .find(|arg| arg["name"] == "title")?["value"]
+        .as_str()?;
+    let title: String = unwrap_content(value)?
+        .chars()
+        .filter(|c| !matches!(c, '*' | '_' | '`' | '\\'))
+        .collect();
+    let title: String = title.trim().chars().take(80).collect();
+    (!title.is_empty()).then_some(title)
+}
+
+/// The markup inside Typst `code` when it is one content block whose closing
+/// bracket ends it (`[a]`, not `[a] + [b]`), `\` escaping the next
+/// character: the editor's `unwrapContent`.
+fn unwrap_content(code: &str) -> Option<&str> {
+    let text = code.trim();
+    if !text.starts_with('[') {
+        return None;
+    }
+    let mut depth = 0_usize;
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return (at == text.len() - 1).then(|| &text[1..at]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The title Mycel gives a page from its content: its first heading, else
 /// its first text, at most 80 characters (the web app's `autoTitle`,
-/// without the template's `title`).
+/// without the template's `title`: [`page_title`] adds it).
 fn auto_title(blocks: &Value) -> Option<String> {
     fn text(node: &Value) -> String {
         match node["text"].as_str() {
@@ -446,7 +504,7 @@ fn edit_page(opened: &Opened, id: &str, blocks: &str) -> Result<String, String> 
     let fragment = doc.get_or_insert_xml_fragment("default");
     ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json);
     if save(&opened.store, &opened.page_name(id), doc, &before)? {
-        touch(opened, id, auto_title(&json))?;
+        touch(opened, id, page_title(doc, &json))?;
         record_links(opened, id, page_links_in(&json))?;
     }
     typst_of(&page_node(doc)?)
@@ -458,12 +516,14 @@ const DOC_ATTR_KEYS: [&str; 2] = ["template", "defaultTemplateArgs"];
 
 /// [`Pages::set_attrs`]: writes `attrs`' document attributes into opened
 /// page `id`'s `attrs` map (`null` removes one, an equal value is left
-/// alone); returns whether anything was saved.
+/// alone); returns whether anything was saved. A change of the template's
+/// `title` retitles a page not named by hand ([`page_title`]).
 fn set_page_attrs(opened: &Opened, id: &str, attrs: &Value) -> Result<bool, String> {
     let attrs = attrs
         .as_object()
         .ok_or("the page's attributes aren't an object")?;
     let doc = writable_page(opened, id)?;
+    let titled = template_title(doc);
     let before = doc.transact().snapshot();
     let map = doc.get_or_insert_map("attrs");
     {
@@ -489,7 +549,12 @@ fn set_page_attrs(opened: &Opened, id: &str, attrs: &Value) -> Result<bool, Stri
     }
     let saved = save(&opened.store, &opened.page_name(id), doc, &before)?;
     if saved {
-        touch(opened, id, None)?;
+        let title = if template_title(doc) == titled {
+            None
+        } else {
+            content_title(doc)
+        };
+        touch(opened, id, title)?;
     }
     Ok(saved)
 }
@@ -1344,8 +1409,8 @@ impl Pages {
         .map_err(|e| e.to_string())?
     }
 
-    /// Lets page `id`'s title follow its content again: its first heading,
-    /// else its first text, else `auto_title`, else "Untitled".
+    /// Lets page `id`'s title follow its content again: its template's `title`,
+    /// else its first heading or text, else `auto_title`, else "Untitled".
     pub async fn follow_content(
         id: String,
         auto_title: Option<String>,
@@ -1997,8 +2062,12 @@ fn sweep_assets(
     Ok(deleted)
 }
 
-/// The title page document `doc`'s content gives it ([`auto_title`]).
+/// The title page document `doc` gives itself ([`page_title`]): its
+/// template's `title`, else its first heading or text.
 fn content_title(doc: &Doc) -> Option<String> {
+    if let Some(title) = template_title(doc) {
+        return Some(title);
+    }
     let txn = doc.transact();
     let blocks = txn.get_xml_fragment("default")?;
     auto_title(&ydoc::fragment_to_json(&blocks, &txn))
@@ -2927,5 +2996,55 @@ mod tests {
         assert!(set_page_attrs(&opened, "q", &attrs).unwrap_err().contains("isn't open"));
         assert!(set_page_attrs(&opened, "p", &json!([1])).is_err());
         assert!(reopened_attrs(&opened).get("template").is_none());
+    }
+
+    const INTRO: &str = r#"{"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Intro"}]}]}"#;
+
+    fn titled(value: &str) -> Value {
+        json!({ "template": { "package": IEEE, "items": ["ieee"], "name": "ieee", "args": [{ "name": "title", "value": value }] } })
+    }
+
+    fn title_of(opened: &Opened) -> String {
+        info(&tree_entry(&opened.index, "p")).title
+    }
+
+    #[test]
+    fn unwrap_content_should_take_only_one_whole_content_block() {
+        assert_eq!(unwrap_content(" [A *b* [c]] "), Some("A *b* [c]"));
+        assert_eq!(unwrap_content(r"[a \] b]"), Some(r"a \] b"));
+        assert_eq!(unwrap_content("[a] + [b]"), None);
+        assert_eq!(unwrap_content("\"x\""), None);
+        assert_eq!(unwrap_content("[open"), None);
+        assert_eq!(unwrap_content("[ü]"), Some("ü"));
+    }
+
+    #[test]
+    fn the_template_s_title_should_be_the_automatic_title_before_the_heading() {
+        let opened = opened_page_p(true);
+        // Set before any edit: the title changes with it.
+        set_page_attrs(&opened, "p", &titled("[A *bold* title]")).unwrap();
+        assert_eq!(title_of(&opened), "A bold title");
+        edit_page(&opened, "p", INTRO).unwrap();
+        assert_eq!(title_of(&opened), "A bold title");
+        // A string isn't taken: the heading is.
+        set_page_attrs(&opened, "p", &titled("\"x\"")).unwrap();
+        assert_eq!(title_of(&opened), "Intro");
+        set_page_attrs(&opened, "p", &titled(r"[ `Code`\_name ]")).unwrap();
+        assert_eq!(title_of(&opened), "Codename");
+        // Removing the template gives the heading back.
+        set_page_attrs(&opened, "p", &json!({ "template": null })).unwrap();
+        assert_eq!(title_of(&opened), "Intro");
+    }
+
+    #[test]
+    fn the_template_s_title_should_be_taken_on_following_content_but_not_over_a_manual_title() {
+        let opened = opened_page_p(true);
+        tree::rename(&opened.index, "p", "Mine", 2).unwrap();
+        set_page_attrs(&opened, "p", &titled("[Paper]")).unwrap();
+        edit_page(&opened, "p", INTRO).unwrap();
+        assert_eq!(title_of(&opened), "Mine");
+        let (doc, _) = &opened.pages["p"];
+        tree::follow_content(&opened.index, "p", &content_title(doc).unwrap(), 3).unwrap();
+        assert_eq!(title_of(&opened), "Paper");
     }
 }

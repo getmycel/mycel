@@ -189,41 +189,27 @@ Also lane S1 (2026-12-10), with no facade change: font requests are answered fro
 
 ## Open (2026-12-10)
 
-- **The template's title as the automatic title** (lane S2, PARITY "Automatic page title", no facade change):
-  `auto_title` in `ext/workspace.rs` takes the first heading, else the first text, as main does, but main's
-  `autoTitle` (`web/composables/useEditorSession.ts`) takes the template's `title` argument first. Once
-  `Pages::set_attrs` (above) keeps the page's `attrs.template`, `edit` and `follow_content` should title an
-  `auto` page from it: the arg of `attrs.template.args` whose `name` is `"title"`, its `value` (Typst code)
-  unwrapped as main's `unwrapContent` (`core/packages/editor/src/content.ts`: only a `[…]` content block whose
-  closing bracket ends the value, `\` escaping one character; anything else, a string included, gives nothing),
-  then `*`, `_`, `` ` `` and `\` removed, trimmed, at most 80 characters; empty → the heading as now. A
-  `set_attrs` that changes the title arg touches the title too. Test: a page with `title: [A *bold* title]`
-  and a heading `Intro` is titled "A bold title"; `title: "x"` falls back to "Intro"; a `manual` title stays.
+Done (lane S1, 2026-12-10), no facade change: the template's title is the automatic title. `page_title` in
+`ext/workspace.rs` takes `template_title` (the `attrs.template` arg named `"title"`, its value unwrapped as the
+editor's `unwrapContent` by `unwrap_content`, then `*`, `_`, `` ` `` and `\` removed, trimmed, at most 80
+characters; a string or anything else gives nothing) before `auto_title`'s heading or text. `Pages::edit` and
+`followContent` (`content_title`) use it; `Pages::set_attrs` retitles a page not named by hand when the template's
+title changes, removed included. Tests: `workspace.rs` `unwrap_content_should_*`, `the_template_s_title_should_*`.
 
-- **`files.readDroppedFiles(paths)`** (lane S2, PARITY "Drop files or folders on the sidebar") → `Files::read_dropped(paths:
-  Vec<String>) -> Result<Vec<DroppedFile>, String>` in `ext/files.rs`, async (`blocking`), with `DroppedFile { path:
-  String, data: Vec<u8> }` (the TS `DroppedFile` in `src/native/files.ts`). A desktop `onFileDrop` gives `file:` URLs
-  only (`event.files` is empty off the web); `WorkspaceSidebar.vue` turns them into absolute paths and the store's
-  `importDropped` hands them here, then runs main's import pipeline (`src/workspace/importFiles.ts`) over what comes
-  back. What it must do (main: `web/utils/dropEntries.ts`):
-  1. Each path is a file or a folder. A file comes back under its name (`/home/me/a.typ` → `a.typ`); a folder is
-     walked, its files under the folder's name (`/home/me/thesis` → `thesis/main.typ`, `thesis/img/a.png`), `/`
-     between parts on every platform.
-  2. Left out: `.git`, `node_modules`, `__MACOSX` and `.DS_Store` at any depth, symbolic links (not followed), files
-     over 25 MB (`bundle.rs` `MAX_FILE_BYTES`); stop adding files once 200 MB in all are read (the TS
-     `MAX_IMPORT_BYTES`). A relative path, or one that doesn't exist, is an `Err` with a message for people.
-  3. Nothing is opened, linked, granted or put in Recent: the bytes are copied into a new workspace page.
-  4. Trust: the paths come from TS. If NSH lets Rust see the drop itself, read only paths the last drop named;
-     otherwise this reads any path the UI hands it, as `open_path` does for `.typ`/`.mycel`, and the reviewer
-     should accept that knowingly.
-  5. Test: a temp folder with `main.typ`, `img/a.png`, `.git/HEAD`, a link and a 26 MB file → `thesis/main.typ` and
-     `thesis/img/a.png` only; a lone file comes back under its name; a relative path is an `Err`.
-  Then replace the stub body with `Files.readDropped([...paths])`. `store.test.ts` and `workspace.test.tsx` drive the
-  TS side with the memory stand-in (`memoryBackend({ dropped })`); until then a desktop drop says "Import dropped
-  files isn't available yet". Once it is native, the store's `importFolder` should become `pickFolder` →
-  `readDroppedFiles([dir])` → `importEntries`, as main's folder import: every file of the folder comes along (not
-  only those the document refers to), nothing joins Recent, and a folder holding only a `.docx` or Markdown file
-  is converted (PARITY "Folder import").
+Done (lane S1, 2026-12-10): `files.readDroppedFiles(paths)` → `Files::read_dropped(paths)` in `ext/files.rs`, async,
+`DroppedFile { path, data }`. A file comes back under its name, a folder's files under the folder's name with `/`
+between parts, in name order. Left out at any depth: `.git`, `node_modules`, `__MACOSX`, `.DS_Store` and files over
+25 MB; symbolic links inside a folder aren't followed, but a dropped or picked path that is a link is (the user named
+it). Once a file doesn't fit in 200 MB in all, nothing more is added. A relative path, one that is gone or a top-level
+file that can't be read is an error for people (`“a.typ” isn't a full path, so it can't be imported.`, `a.typ
+doesn't exist any more.`); an unreadable file or folder inside a dropped folder is left out. Nothing is opened,
+linked, granted or put in Recent. **Trust, for review:** NSH hands a drop to the view that listens (`onFileDrop`, here
+the TS sidebar), and nsh-core 0.8.1's sources show no hook for a module to see it, so this reads any absolute path TS
+hands it; the module headers of `ext/files.rs` and `src/native/files.ts` name it as the one exception to "the UI never
+names a path". The store's `importFolder` is now `pickFolder` → `readDroppedFiles([dir])` → `importEntries`, as
+main's: every file comes along, nothing joins Recent, a lone `.docx` or Markdown file is converted; a folder or drop
+that reads nothing says so. Tests: `files.rs` `a_dropped_*`, `a_drop_should_stop_*`; `native.test.ts`;
+`store.test.ts` "a folder's import takes every file…" and the drop test.
 
 - `workspace.editPageFile(id, path, edit)` (lane S4, `src/pane/fileViews.ts: createFileWriter` calls it for each pause
   in typing in a text file view, falling back to `writePageFile` while it is a stub) → `Pages::edit_file(id: String,

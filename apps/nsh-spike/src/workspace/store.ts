@@ -15,7 +15,7 @@ import { isNotNative } from "../native/not-native"
 import type { FolderProject } from "../native/project"
 import type { NodeKind, PageMeta, WorkspaceEntry, WorkspaceSettings } from "../native/workspace"
 import type { WorkspaceBackend } from "./backend"
-import { ImportError, entryOf, importedMessage, planImport, readImport, type ImportEntry, type ImportKind, type ImportedPage } from "./importFiles"
+import { ImportError, entryOf, importedMessage, readImport, type ImportEntry, type ImportKind, type ImportedPage } from "./importFiles"
 import { pickImportFiles } from "./pickImport"
 import {
   containersOf,
@@ -341,47 +341,35 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     return entries ? importEntries(entries) : undefined
   }
 
+  /**
+   * Imports what `readDroppedFiles` gives for `paths` as a page; when it gives
+   * nothing (empty folders, only files left out), says so.
+   */
+  async function importRead(paths: readonly string[], action: string, from: string): Promise<string | undefined> {
+    const files = await attempt(action, () => backend.readDroppedFiles(paths))
+    if (!files) return undefined
+    if (!files.length) {
+      say(`Nothing to import from ${from}: links, .git and files over 25 MB are left out`)
+      return undefined
+    }
+    return importEntries(files.map((f) => entryOf(f.path, f.data)))
+  }
+
   /** Imports files and folders dropped on the sidebar (absolute paths) as a page. */
   async function importDropped(paths: readonly string[]): Promise<string | undefined> {
     if (!paths.length) return undefined
-    const files = await attempt("import dropped files", () => backend.readDroppedFiles(paths))
-    return files ? importEntries(files.map((f) => entryOf(f.path, f.data))) : undefined
+    return importRead(paths, "import dropped files", "what was dropped")
   }
 
   /**
-   * Asks for a folder and imports its Typst document as a page, with the files
-   * beside it that the document refers to (its chapters, images, bibliography).
-   * The document is the one main's `planImport` would pick among the folder's
-   * projects; the page is named after the folder.
+   * Asks for a folder and imports it as a page, as main's folder import does:
+   * every file in it comes along (a drop's limits, `readDroppedFiles`), its
+   * Typst document chosen as main's `planImport` does, or a lone `.docx` or
+   * Markdown file converted. Nothing is opened or put in Recent.
    */
   async function importFolder(): Promise<string | undefined> {
     const dir = await attempt("import the folder", () => backend.pickFolder())
-    if (!dir) return undefined
-    const found = await attempt("import the folder", () => backend.scanFolder(dir))
-    if (!found) return undefined
-    const choice = planImport(found.map((p) => entryOf(p.rel, new Uint8Array())))?.main.path
-    const main = found.find((p) => p.rel === choice)
-    if (!main) {
-      say("Nothing to import: no .typ file in that folder")
-      return undefined
-    }
-    const opened = await attempt("import the folder", () => backend.openFolderProject(main.path))
-    if (!opened) return undefined
-    const top = `${nameOf(dir)}/${main.rel.includes("/") ? main.rel.slice(0, main.rel.lastIndexOf("/") + 1) : ""}`
-    const entries = [entryOf(`${top}${nameOf(main.rel)}`, new TextEncoder().encode(opened.source))]
-    const unread: string[] = []
-    for (const rel of opened.files) {
-      try {
-        entries.push(entryOf(`${top}${rel}`, await backend.readProjectFile(opened.path, rel)))
-      } catch (error) {
-        console.warn(`couldn't read ${rel} for the import:`, error)
-        unread.push(rel)
-      }
-    }
-    // Opening it for reading made Rust track the file; the page is a copy, so stop, unless a page has it open.
-    if (!pages.value.some((p) => p.file === opened.path)) await attempt("import the folder", () => backend.closeFile(opened.path))
-    const notes = unread.length ? [`${unread.join(", ")} couldn't be read`] : []
-    return importEntries(entries, entries[0]!.path, notes)
+    return dir ? importRead([dir], "import the folder", "that folder") : undefined
   }
 
   /**

@@ -220,6 +220,9 @@ test("dropped files are read and imported as a page; where drops can't be read y
   expect(backend.log.importedPages).toEqual([{ title: "memo", source: "= Memo", files: [] }])
   expect(opened).toEqual([id!])
   expect(store.message.value).toBe("Imported memo")
+  // A drop that reads nothing (only big files or links) says so.
+  expect(await store.importDropped(["/drop/big.mp4"])).toBeUndefined()
+  expect(store.message.value).toBe("Nothing to import from what was dropped: links, .git and files over 25 MB are left out")
 
   const without = memoryBackend({ pages: seed })
   const plain = createWorkspaceStore(without)
@@ -229,20 +232,35 @@ test("dropped files are read and imported as a page; where drops can't be read y
   expect(without.log.imported).toEqual([])
 })
 
-test("a folder's import keeps the files its document uses, and names the ones it couldn't read", async () => {
+test("a folder's import takes every file in it, opens nothing, and converts a lone Word document", async () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
   const backend = memoryBackend({
     pages: seed,
-    picks: ["/home/thesis"],
-    projects: { "/home/thesis": [{ path: "/home/thesis/src/main.typ", rel: "src/main.typ", title: "main" }] },
-    projectFiles: {
-      "/home/thesis/src/main.typ": { source: "= T", files: { "ch1.typ": new TextEncoder().encode("1"), "gone.png": undefined as unknown as Uint8Array } },
+    picks: ["/home/thesis", "/home/memo", "/home/empty"],
+    dropped: {
+      "/home/thesis": [
+        { path: "thesis/img/a.png", data: bytes("png") },
+        { path: "thesis/main.typ", data: bytes("= T") },
+        { path: "thesis/notes.txt", data: bytes("unused") },
+      ],
+      "/home/memo": [{ path: "memo/memo.docx", data: bytes("PK") }],
+      "/home/empty": [],
     },
+    convert: async (name) => ({ source: `= ${name}`, files: [], references: [], notes: [] }),
   })
   const store = createWorkspaceStore(backend)
   await store.start()
   await store.importFolder()
-  expect(backend.log.importedPages).toEqual([{ title: "thesis", source: "= T", files: ["ch1.typ"] }])
-  expect(store.message.value).toBe("Imported thesis with 1 file. gone.png couldn't be read")
-  // The main file was opened only to read it: Rust stops tracking it.
-  expect(backend.log.closed).toEqual(["/home/thesis/src/main.typ"])
+  // Main's folder import: the files the document doesn't name come along too.
+  expect(backend.log.importedPages).toEqual([{ title: "thesis", source: "= T", files: ["img/a.png", "notes.txt"] }])
+  expect(store.message.value).toBe("Imported thesis with 2 files")
+  // Nothing was opened to read it, so there is nothing to close.
+  expect(backend.log.closed).toEqual([])
+
+  await store.importFolder()
+  expect(backend.log.importedPages.at(-1)).toEqual({ title: "memo", source: "= memo.docx", files: [] })
+
+  expect(await store.importFolder()).toBeUndefined()
+  expect(store.message.value).toBe("Nothing to import from that folder: links, .git and files over 25 MB are left out")
+  expect(backend.log.imported).toEqual(["thesis", "memo"])
 })
