@@ -29,6 +29,30 @@ test("the tree shows the top level, folders open and close, and pressing a page 
   await app.waitUntil(() => !app.shows("id:page:Chapter 1"))
 })
 
+test("opening a page in a closed folder opens the folder to show its row; closing it again stays closed", async () => {
+  const app = await launch()
+  // Sketch, starred from its row, then its folder closed again.
+  await app.press("id:page:Ideas:toggle")
+  await app.press("id:page-actions:Sketch")
+  await app.press("Add to starred")
+  await app.waitFor("id:starred:Sketch")
+  await app.press("id:page:Ideas:toggle")
+  await app.waitUntil(() => !app.shows("id:page:Sketch"))
+
+  // Opened from Starred, as from the palette or a link: its row shows, marked.
+  await app.press("id:starred:Sketch")
+  await app.waitFor("text:opened: sketch")
+  await app.waitFor("id:page:Sketch")
+  expect(app.accessibility("id:page:Sketch")?.selected).toBe(true)
+  expect(JSON.parse(app.storage()[`${EXPANDED_KEY}:`] ?? "[]")).toContain("ideas")
+
+  // The user closes the folder around the open page: it stays closed.
+  await app.press("id:page:Ideas:toggle")
+  await app.waitUntil(() => !app.shows("id:page:Sketch"))
+  await app.wait(100)
+  expect(app.shows("id:page:Sketch")).toBe(false)
+})
+
 test("Ctrl-click opens a page beside, and Recent lists the latest once the tree is long", async () => {
   const app = await launch()
   await app.keyboard.down("mod")
@@ -161,6 +185,13 @@ test("the switcher groups Workspaces and what is on this device; switching, addi
   await app.waitFor("id:project:report")
   expect(app.shows("id:project:letter")).toBe(true)
   expect(app.shows("id:page:Second")).toBe(false)
+
+  // Opening one shows it as the page its file is linked to, and marks its row as the one open.
+  expect(app.accessibility("id:project:report")?.selected).toBe(false)
+  await app.press("id:project:report")
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("opened: p")))
+  await app.waitUntil(() => app.accessibility("id:project:report")?.selected === true)
+  expect(app.accessibility("id:project:letter")?.selected).toBe(false)
 
   await app.press("id:space-switcher")
   await app.press("Remove projects from the sidebar")

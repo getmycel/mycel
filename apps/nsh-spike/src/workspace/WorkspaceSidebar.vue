@@ -5,7 +5,7 @@
 // what was last said (in a live region) and the workspace's settings cog.
 import { Text, View, type ScrollRef } from "nsh"
 import { Scroll } from "nsh"
-import { computed, onUnmounted, ref } from "vue"
+import { computed, onUnmounted, ref, watch } from "vue"
 import PageTree from "../pages/PageTree.vue"
 import ActionMenu from "../ui/ActionMenu.vue"
 import ContextMenu from "../ui/ContextMenu.vue"
@@ -18,6 +18,7 @@ import { shortcutMenu } from "./menus"
 import OpenFiles from "./OpenFiles.vue"
 import SpaceSwitcher from "./SpaceSwitcher.vue"
 import type { WorkspaceStore } from "./store"
+import { containersOf } from "./tree"
 import WorkspaceDialog from "./WorkspaceDialog.vue"
 import type { PageMeta } from "../native/workspace"
 
@@ -32,6 +33,18 @@ const emit = defineEmits<{ open: [id: string, side: boolean] }>()
 
 const store = props.store
 const space = computed(() => store.space.value)
+
+// Reveal the open page: open every folder that contains it (main's `Sidebar.vue`). It runs when
+// the chain of containers changes (another page shown, the index read, the page moved), never
+// for a folder the user closes around the page they are on.
+const containers = computed(() => (props.selected === null ? "" : containersOf(store.pages.value, props.selected).join("/")))
+watch(
+  containers,
+  () => {
+    if (props.selected !== null) store.reveal(props.selected)
+  },
+  { immediate: true },
+)
 
 // ---- The "Mycel" menu ---------------------------------------------------------
 

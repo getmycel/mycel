@@ -97,7 +97,7 @@ Tree and pages:
 - [x] Starred section — `Sidebar.vue` — starred pages listed, right-click gives Open / Open to the side / Remove from starred
 - [x] Recent section (top 5, only past 8 pages) — `Sidebar.vue: RECENT_FROM` — appears once there are over 8 pages
 - [x] Pages section heading and tree — `Sidebar.vue` — `aria-labelledby="pages-heading"`
-- [ ] Open page's ancestors expand to reveal it — `Sidebar.vue` ("Reveal the open page") — open a nested page by palette, its row is visible
+- [x] Open page's ancestors expand to reveal it — `Sidebar.vue` ("Reveal the open page") — open a nested page by palette, its row is visible (`WorkspaceSidebar.vue` opens the folders around the shown page when its chain of containers changes, as main's watch on the path; a folder closed around the open page stays closed; `workspace.test.tsx`: a page in a closed folder opened from Starred)
 - [~] First run: sample pages and a welcome page — `useWorkspace.ts`, `lib.rs: Samples` — spike seeds a copy of the desktop database once (never written to); a fresh install has no pages
 - [ ] Automatic page title from the first heading, template's own title for the automatic title — `headingTitle.ts` — type a heading, the row title follows
 - [x] Linked from (backlinks) list under the document — `PageBacklinks.vue` — see B (`src/editor/links/Backlinks.vue` in the layer under the document, `Editor.vue`; "Linked from N pages", pressing one opens it; the model is tested in `links/backlinks.test.ts`, `workspace.linkedFrom` in `workspace.rs` tests; the list itself is not drawn in a window test: headless runs have no data folder)
@@ -128,7 +128,7 @@ Open files (single files from disk):
 Local folders:
 - [x] Add folder, project list with refresh, "Looking for Typst documents…", "No Typst documents here." — `FolderProjects.vue`, `useLocalFolders.ts` — add a folder with two projects, both listed (native: `ext/project.rs` `Projects`; Rust reads only folders picked or added; not tried by hand)
 - [x] Open a project (click), right-click Open / Show in folder — `FolderProjects.vue` — project opens as a file page (`project.openFolderProject`, then `files.linkPage`: the page holds the files the main file refers to, noted as read; not tried by hand)
-- [ ] Project in the open page is marked current — `SidebarPanel.vue` — row highlighted
+- [x] Project in the open page is marked current — `SidebarPanel.vue` — row highlighted (`FolderProjects.vue`: the row whose main file is the shown page's linked file; Rust gives both the same canonical path; `workspace.test.tsx` opens a project and reads its row as selected)
 - [x] Export to folder… (Page menu, palette) writes `<name>/main.typ` and files, "Exported to <dir>/main.typ" — `commands.ts: export-to-folder` — folder shows files (`workspace/exportFolder.ts`, registered in `Workspace.vue` while a page shows; a taken name becomes "name 2"; says "Exported to <name>/main.typ"; `exportFolder.test.ts`, not tried by hand)
 
 Import:
