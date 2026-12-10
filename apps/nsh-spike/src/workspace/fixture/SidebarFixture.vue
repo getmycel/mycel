@@ -13,6 +13,7 @@ import { askClose, confirmDelete, confirmDeleteWorkspace } from "../confirm"
 import { useWorkspaceCommands } from "../commands"
 import { memoryBackend } from "../memory"
 import { createWorkspaceStore } from "../store"
+import HeaderTitle from "../HeaderTitle.vue"
 import WorkspaceSidebar from "../WorkspaceSidebar.vue"
 
 const backend = memoryBackend({
@@ -68,6 +69,9 @@ useWorkspaceCommands(store, () => shown.value)
 <template>
   <View class="flex-1 bg-background">
     <AppShell sidebarTitle="Pages">
+      <template #title>
+        <HeaderTitle v-if="shown" :store="store" :pageId="shown ?? ''" :dirty="(id) => id === 'thesis'" @open="(id) => showPage(id, false)" />
+      </template>
       <template #sidebar>
         <WorkspaceSidebar :store="store" :selected="shown" :dirty="(id) => id === 'thesis'" @open="showPage" />
       </template>

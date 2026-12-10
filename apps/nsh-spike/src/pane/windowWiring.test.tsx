@@ -194,3 +194,15 @@ test("the Page menu opens the shown page to the side: the same page in both pane
   await app.waitFor("id:pane-title:b")
   await app.waitUntil(() => app.texts().filter((t) => t === "First page text.").length > 1)
 })
+
+test("the header names the page the window shows, with its star, instead of the document's title", async () => {
+  const workspace = fakeWorkspace(pages())
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.waitFor("First page text.")
+  await app.waitUntil(() => app.accessibility("id:title")?.name === "Notes")
+  expect(app.shows("id:star")).toBe(true)
+  await app.press("id:page:Draft")
+  await app.waitUntil(() => app.accessibility("id:title")?.name === "Draft")
+})

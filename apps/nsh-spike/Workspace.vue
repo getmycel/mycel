@@ -20,6 +20,7 @@ import { notify } from "./src/dialogs/toasts"
 import { nameOf } from "./src/workspace/tree"
 import FileNotice from "./src/files/FileNotice.vue"
 import FileTitle from "./src/files/FileTitle.vue"
+import HeaderTitle from "./src/workspace/HeaderTitle.vue"
 import { PAGE_ENGINE, usePages } from "./src/pages/pages"
 import AppShell from "./src/shell/AppShell.vue"
 import DialogHost from "./src/dialogs/DialogHost.vue"
@@ -30,7 +31,7 @@ import UpdateNotice from "./src/dialogs/UpdateNotice.vue"
 import BlockedHostPrompt from "./src/library/BlockedHostPrompt.vue"
 import MissingFontsNotice from "./src/library/MissingFontsNotice.vue"
 import { templateFiles, templateTitle, useTemplateSink } from "./src/library/newFromTemplate"
-import { COMMANDS, isEnabled, register, run, shortcutOf } from "./src/shell/commands"
+import { COMMANDS, register, run, shortcutOf } from "./src/shell/commands"
 import Button from "./src/ui/Button.vue"
 import Chip from "./src/ui/Chip.vue"
 import EmptyState from "./src/ui/EmptyState.vue"
@@ -51,7 +52,6 @@ import FollowToggle from "./src/preview/FollowToggle.vue"
 import PreviewPane from "./src/preview/PreviewPane.vue"
 import { setPreviewHooks } from "./src/preview/registry"
 import ZoomBar from "./src/preview/ZoomBar.vue"
-import IconButton from "./src/ui/IconButton.vue"
 import { nativeBackend } from "./src/workspace/backend"
 import { useWorkspaceCommands } from "./src/workspace/commands"
 import { askClose, confirmDelete, confirmDeleteWorkspace } from "./src/workspace/confirm"
@@ -256,7 +256,6 @@ const notice = computed(() => {
   return `Read-only here: the editor would change this page (at ${reason}), so edits aren't written.`
 })
 const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : !doc.dirty.value && doc.path.value !== null))
-const starred = computed(() => shown.value?.starred === true)
 /** The titles of the two panes, for the switch a narrow window shows (the title now: a rename shows at once; a pane without a page: empty). */
 const titleOf = (shownPage: { id: string; title: string } | null) => (shownPage ? (store.get(shownPage.id)?.title ?? shownPage.title) : "")
 const paneTitles = () => ({
@@ -270,17 +269,12 @@ const sourceB = sourceModeOf("b")
 <template>
   <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">
     <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)" :paneTitles="paneTitles">
-      <template #title><FileTitle :doc="doc" /></template>
+      <!-- A page: its crumbs, title, star or file badge; the document opened on its own: its title. -->
+      <template #title>
+        <HeaderTitle v-if="page" :store="store" :pageId="page?.id ?? ''" :dirty="linked.dirty" @open="(id) => showPage(id, false)" />
+        <FileTitle v-else :doc="doc" />
+      </template>
       <template #actions>
-        <IconButton
-          v-if="page && !linkedFile"
-          testID="star"
-          :icon="starred ? 'star-filled' : 'star'"
-          :label="starred ? 'Remove from starred' : 'Add to starred'"
-          :selected="starred"
-          :disabled="!isEnabled('star')"
-          @press="() => run('star')"
-        />
         <Button
           testID="save"
           :label="COMMANDS.save.menuLabel"
