@@ -398,3 +398,196 @@ step("plugins work (built-in card listed, # command inserts it, unknown host blo
   await app.waitUntil(() => !app.shows("id:host:blocked.example"))
   await app.press("id:library-close")
 })
+
+// ---------------------------------------------------------------------------
+// The IEEE sample: a Universe template, the preview and the strips
+// ---------------------------------------------------------------------------
+
+/** Main's second sample page (`apps/web/src/sample-ieee.typ`). */
+const IEEE = `#import "@preview/charged-ieee:0.1.4": ieee
+#show: ieee.with(
+  title: [Mycel: a Typst-native workspace],
+  authors: ((name: "Mycel", organization: [getmycel]),),
+  abstract: [Edit this document as blocks on the left. It is serialized to Typst and compiled by the WebAssembly engine in a worker on every change.],
+)
+
+= Introduction <intro>
+Mycel keeps documents as *blocks* and renders them with _Typst_. Inline math like $a^2 + b^2 = c^2$ works, and so does display math:
+
+$ sum_(i=1)^n i = (n (n + 1)) / 2 $
+
+== Tasks
+- [x] Typst engine in WebAssembly
+- [x] Blocks ↔ Typst round trip
+- [ ] Mobile build
+
+== A live plugin
+#import "@mycel/github-card:0.2.0": repo-card
+#repo-card("typst/typst")
+`
+/** The IEEE page's title: its template's `title`. */
+const IEEE_TITLE = "Mycel: a Typst-native workspace"
+
+/** The IEEE sample as a page, open, once its Universe template compiled. */
+async function ieeePage(app: App): Promise<void> {
+  await pageWith(app, IEEE, IEEE_TITLE)
+  await until(app, "the IEEE page compiled with its Universe template", () => app.texts().some((t) => t.startsWith("Compiled in")) && app.shows("id:page-1"), 90_000)
+}
+
+step("status: the IEEE sample compiles with its Universe template; the contents tab keeps Typst's heading numbers", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  // Main's font-store step: charged-ieee names TeX Gyre Termes, which the font store has.
+  // Nothing on screen names the face; a missing font would be offered under the preview.
+  expect(app.shows("id:missing-fonts")).toBe(false)
+  // The contents tab keeps the numbers Typst prints (the IEEE template numbers its headings).
+  await app.press("id:view-mode:edit")
+  await app.waitFor("id:contents-list")
+  await until(app, `numbered entries (${labels(app).join(" | ")})`, () => labels(app).some((l) => /^I\.? Introduction/.test(l)), 15_000)
+})
+
+step("click-to-block works", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  const before = await source(app)
+  const page = app.layout("id:page-1")
+  expect(page).not.toBe(null)
+  // A press must land on a glyph (blank paper moves nothing). At Fit in a 1080-wide window
+  // the page is small, so try points on the lines of the first paragraph and of the task list
+  // (the title comes from the template package, no block) until one lands: the caret goes
+  // there, so a typed letter shows in the source.
+  const points = [0.265, 0.287, 0.378, 0.395].flatMap((y) => [0.15, 0.2, 0.25, 0.3].map((x) => ({ x, y })))
+  let hit = false
+  for (const { x, y } of points) {
+    await app.press("id:page-1", { position: { x: (page?.width ?? 0) * x, y: (page?.height ?? 0) * y } })
+    await app.wait(300)
+    await app.keyboard.press("q")
+    await app.wait(300)
+    hit = (await source(app)) !== before
+    if (hit) break
+  }
+  expect(hit).toBe(true)
+})
+
+step("caret in the preview works (Ctrl+Alt+P marks it)", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  await app.press("id:editor >> text:Typst engine in WebAssembly")
+  await app.keyboard.press("mod+alt+p")
+  await app.waitFor("id:caret-marker")
+})
+
+step("preview zoom works (Fit → a level and back with the level's press)", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  await app.waitFor("id:zoom-bar >> text:Fit")
+  const width = () => app.layout("id:page-1")?.width ?? 0
+  const fit = width()
+  await app.press("id:zoom-in")
+  await app.press("id:zoom-in")
+  await until(app, "a zoom level", () => !app.shows("id:zoom-bar >> text:Fit"))
+  await until(app, "a wider page", () => width() > fit)
+  // Main resets with Ctrl+0. The preview hears its keys in a focusable view's
+  // onKeyDown, which `keyboard.press` does not reach (it goes to a shortcut, a
+  // menu item or a focused input; nsh/test's Keyboard.press): tried on Linux,
+  // a press on blank paper then Ctrl+0 left 67%. The zoom level's press is the
+  // same reset.
+  await app.press("id:zoom-level")
+  await until(app, "Fit again", () => app.shows("id:zoom-bar >> text:Fit") && Math.abs(width() - fit) <= 1)
+})
+
+step("editor zoom works (steps, text grows, Ctrl+0 resets)", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  // The editor strip shows the zoom only beside an editor side of 520 or more:
+  // at 1080 the sidebar makes way, as in the rail step.
+  await app.keyboard.press("mod+alt+b")
+  await app.waitUntil(() => !app.shows("id:sidebar"))
+  await app.waitFor("id:editor-zoom:a >> text:100%")
+  const size = () => app.spanStyle("id:editor >> text:Typst engine in WebAssembly").fontSize
+  const plain = size()
+  await app.press("id:editor-zoom-in")
+  await app.press("id:editor-zoom-in")
+  await until(app, "125%", () => app.shows("id:editor-zoom:a >> text:125%"))
+  await until(app, `larger text (${size()} at 100% ${plain})`, () => size() > plain * 1.2)
+  // A click lands the caret in the text, and Ctrl+0 there puts 100% back.
+  await app.press("id:editor >> text:Typst engine in WebAssembly")
+  await app.keyboard.press("mod+0")
+  await until(app, "100% again", () => app.shows("id:editor-zoom:a >> text:100%") && size() === plain)
+})
+
+step("strips work (rendered-block cue, Blocks | Typst switch, Follow on)", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  // The rendered-block cue: a rule in the margin before each rendered block, its hover tag "Typst · click to edit".
+  await until(app, "rendered blocks", () => app.count("id:block-render") > 0, 30_000)
+  expect(app.texts().filter((t) => t === "Typst · click to edit").length).toBeGreaterThan(0)
+  // A segment reports itself selected, or pressed as the string "true" (the trail learning).
+  const on = (selector: string) => {
+    const node = app.accessibility(selector)
+    return node?.selected === true || String(node?.pressed) === "true"
+  }
+  expect(on("id:source-switch:a:blocks")).toBe(true)
+  expect(on("id:source-switch:a:typst")).toBe(false)
+  await app.press("id:source-switch:a:typst")
+  await app.waitFor("id:source-editor")
+  await app.press("id:source-switch:a:blocks")
+  await app.waitUntil(() => !app.shows("id:source-editor") && app.shows("id:editor"))
+  expect(app.accessibility("id:follow-toggle")?.selected).toBe(true)
+})
+
+step("command palette works (Ctrl+P runs view commands, finds pages, Escape closes)", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  const SEARCH = "label:Find a command or page"
+  const run = async (query: string, option: string) => {
+    await app.keyboard.press("mod+p")
+    await app.waitFor("id:palette-list")
+    await app.type(SEARCH, query)
+    // Enter runs the first entry: wait until the filter has narrowed the list to it.
+    await app.waitUntil(() => app.shows(`id:palette-list >> text:${option}`) && !app.shows("id:palette-list >> text:Library…"))
+    await app.keyboard.press("enter")
+    await app.waitUntil(() => !app.shows("id:palette-list"))
+  }
+  await run("preview only", "Preview only")
+  await until(app, "preview only", () => !app.shows("id:pane:a:editor") && app.shows("id:pane:a:preview"))
+  await run("editor and preview", "Editor and preview")
+  await until(app, "both sides", () => app.shows("id:pane:a:editor") && app.shows("id:pane:a:preview"))
+  await app.keyboard.press("mod+p")
+  await app.waitFor("id:palette-list")
+  await app.type(SEARCH, "Mycel: a Typst")
+  await app.waitFor(`id:palette-list >> text:${IEEE_TITLE}`)
+  // Escape clears the query first, then closes (CommandPalette.vue; main's closes at once).
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => app.value(SEARCH) === "" && app.shows("id:palette-list"))
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !app.shows("id:palette-list"))
+})
+
+step("template options work (fields of the template, text title and code paper size saved)", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  await app.press("id:page-actions")
+  await app.press("Template options…")
+  await app.waitFor("id:option-input:title", { timeout: 15_000 })
+  for (const name of ["title", "authors", "abstract", "paper-size"]) expect(app.shows(`id:option-input:${name}`)).toBe(true)
+  // Content options are text without brackets; code options stay code.
+  expect(app.value("id:option-input:title")).toBe("Mycel: a Typst-native workspace")
+  await app.clear("id:option-input:title")
+  await app.type("id:option-input:title", "Retitled")
+  await app.type("id:option-input:paper-size", "\"a5\"")
+  await app.press("id:options-save")
+  await app.waitUntil(() => !app.shows("id:options-save"))
+  const text = await sourceUntil(app, (t) => t.includes("title: [Retitled]"))
+  expect(text).toContain("paper-size: \"a5\"")
+})
+
+step("after edit: typing in the first paragraph recompiles", async () => {
+  const app = await launch()
+  await ieeePage(app)
+  await app.press("id:editor >> text:Typst engine in WebAssembly")
+  await app.keyboard.press("end")
+  await app.type("id:editor", " Edited live!")
+  await sourceUntil(app, (t) => t.includes("Edited live!"))
+  await until(app, "compiled", () => app.texts().some((t) => t.startsWith("Compiled in")), 15_000)
+})
