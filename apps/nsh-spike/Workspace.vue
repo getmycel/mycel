@@ -230,7 +230,11 @@ onUnmounted(
 // The dialogs lane's hooks: the palette lists the workspace's pages, closing asks about an
 // unsaved file, and Export acts on what is shown (a page or the opened file).
 usePaletteSource(() => palettePagesOf(store.pages.value), (id) => showPage(id, false))
-useUnsavedGuard(() => (doc.dirty.value ? [doc.title.value] : []))
+useUnsavedGuard(() => [
+  ...(doc.dirty.value ? [doc.title.value] : []),
+  // An open file's page with edits not saved to its file (main's `unsavedPages`).
+  ...(page.value && linkedFile.value && linked.dirty(page.value.id) ? [`${shown.value?.title || "Untitled"} (${linkedFile.value.split(/[\\/]/).pop()})`] : []),
+])
 useExportTarget({
   engineId: () => (page.value ? PAGE_ENGINE : ENGINE),
   title: () => (page.value ? store.pages.value.find((p) => p.id === page.value?.id)?.title || "Untitled" : doc.title.value),
