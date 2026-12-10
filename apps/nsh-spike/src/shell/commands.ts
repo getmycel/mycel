@@ -367,25 +367,34 @@ export function startCommands(): void {
 }
 
 /**
- * The header's "Page actions" menu: main's page menu and open-file menu in one, made of the
- * commands that are registered (a page registers Delete, an opened file Save, Show in folder,
- * Copy into workspace and Close file), in groups with a line between them. Empty when no
- * document has registered any. Reactive.
+ * The header's ⋯ menu for a workspace page (main's `PAGE_MENU`): page settings, export,
+ * destructive last. Saving lives in the File menu, starring next to the title.
  */
-/** Commands of an opened file only: listed while they can act, so a workspace page's menu has none of them. */
-const FILE_ONLY: ReadonlySet<CommandId> = new Set(["save", "show-in-folder", "copy-into-workspace", "close-file"])
+export const PAGE_MENU: readonly (readonly CommandId[])[] = [["template-options", "files"], ["export", "export-to-folder"], ["delete"]]
 
+/**
+ * The ⋯ menu of an open file's page (main's `FILE_MENU`, desktop): no Delete, since closing
+ * it never touches the file.
+ */
+export const FILE_MENU: readonly (readonly CommandId[])[] = [
+  ["template-options", "files"],
+  ["save", "export"],
+  ["show-in-folder", "copy-into-workspace"],
+  ["close-file"],
+]
+
+/**
+ * The header's "Page actions" menu: `FILE_MENU` while an open file's page shows (Close file
+ * can act), `PAGE_MENU` otherwise, made of the commands that are registered, in groups with
+ * a line between them; one that can't act now is dimmed. Empty when no document has
+ * registered any. Reactive.
+ */
 export function pageMenuEntries(): MenuEntry[] {
-  const groups: CommandId[][] = [
-    ["template-options", "files"],
-    ["save", "export", "export-to-folder"],
-    ["show-in-folder", "copy-into-workspace", "close-file"],
-    ["delete"],
-  ]
+  const groups = isEnabled("close-file") ? FILE_MENU : PAGE_MENU
   const out: MenuEntry[] = []
   for (const group of groups) {
     const rows = group
-      .filter((id) => registered.value.has(id) && (!FILE_ONLY.has(id) || isEnabled(id)))
+      .filter((id) => registered.value.has(id))
       .map((id): MenuEntry => ({
         id,
         label: COMMANDS[id].label,
