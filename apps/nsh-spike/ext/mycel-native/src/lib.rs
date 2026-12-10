@@ -15,6 +15,7 @@ mod crops;
 mod details;
 mod editor_doc;
 mod files;
+mod fontstore;
 mod highlight;
 mod inspect;
 mod library;
@@ -372,8 +373,10 @@ impl Typst {
     /// open document), inside the preview's main file: the default template
     /// unless the page has its own, and task items as checkboxes. The pages
     /// are drawn `width` pixels wide, as wide as they show on the screen.
-    pub async fn compile(engine_id: u32, source: String, width: u32) -> Result<Compiled, String> {
+    pub async fn compile(engine_id: u32, source: String, width: u32, sys: System) -> Result<Compiled, String> {
         let started = Instant::now();
+        // The font store may be among the app's bundled files.
+        fontstore::locate(sys.asset_base.as_ref());
         let engine = engine(engine_id);
         {
             let engine = Arc::clone(&engine);

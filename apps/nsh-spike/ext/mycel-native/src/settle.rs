@@ -170,6 +170,23 @@ async fn resolve(
             .await?;
         }
         Request::Font { family } => {
+            // Mycel's font store first, as the web and desktop apps do.
+            let wanted = family.clone();
+            let stored = blocking(move || crate::fontstore::fonts(&wanted))
+                .await
+                .map_err(|e| e.to_string())?;
+            if let Some(fonts) = stored {
+                with(engine, move |e| {
+                    for file in &fonts.files {
+                        e.world.add_font(file.clone());
+                    }
+                    if let Some(target) = &fonts.alias {
+                        e.world.alias_family(&family, target);
+                    }
+                })
+                .await?;
+                return Ok(());
+            }
             // The warning stays when no engine font is the stand-in.
             if let Some(target) = stand_in(&family) {
                 with(engine, move |e| e.world.alias_family(&family, target)).await?;
