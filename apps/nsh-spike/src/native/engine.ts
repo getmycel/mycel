@@ -121,7 +121,12 @@ export interface TextArea {
   right: number
 }
 
-/** A page drawn for cropping blocks from, as a PNG `data:` URI. */
+/**
+ * A page drawn for cropping blocks from, as a PNG `data:` URI: without its
+ * paper when that is plain white (ink over the editor's background, made
+ * light for a dark theme), as it is when the template gives it paper of its
+ * own (main's `withoutWhitePaper` and `--render-filter`, done in Rust).
+ */
 export interface PageImage {
   page: number
   /** PNG `data:` URI, `width` pixels wide. */
@@ -132,7 +137,7 @@ export interface PageImage {
 export interface EditorRegions {
   /** Per range, as `regions` gives them. */
   rects: PageRect[][]
-  /** Pages to crop from instead of the preview's, without the boxes around cropped blocks. */
+  /** Every page a rect is on, drawn for crops (never the preview's own images), without the boxes around cropped blocks. */
   pages: PageImage[]
   /** The widest drawn area of the pages; absent when nothing is drawn. */
   textArea?: TextArea
@@ -484,21 +489,23 @@ export function regions(engineId: EngineId, path: string, ranges: Ranges, pad = 
   return Typst.regions(engineId, path, rangeList(ranges), pad).then((found) => found.map((rects) => rects.map(toRect)))
 }
 
-/** `regions`, plus pages drawn `width` pixels wide without the boxes around cropped blocks, and the text area. */
+/** `regions`, plus every page a rect is on drawn `width` pixels wide for crops (`PageImage`; light ink when `dark`), and the text area. */
 export function editorRegions(
   engineId: EngineId,
   path: string,
   ranges: Ranges,
   pad: number,
   width: number,
+  dark: boolean,
 ): Promise<EditorRegions> {
-  return Typst.editorRegions(engineId, path, rangeList(ranges), pad, width).then(toEditorRegions)
+  return Typst.editorRegions(engineId, path, rangeList(ranges), pad, width, dark).then(toEditorRegions)
 }
 
 /**
  * `editorRegions` with file `path` set to `source` and the document laid out
  * in one column by main file `main` (a block cropped from a multi-column page
- * shows at the text's full width). The engine's own files stay as they were.
+ * shows at the text's full width), its pages drawn for crops as there. The
+ * engine's own files stay as they were.
  */
 export function layoutRegions(
   engineId: EngineId,
@@ -508,8 +515,9 @@ export function layoutRegions(
   ranges: Ranges,
   pad: number,
   width: number,
+  dark: boolean,
 ): Promise<EditorRegions> {
-  return Typst.layoutRegions(engineId, main, path, source, rangeList(ranges), pad, width).then(toEditorRegions)
+  return Typst.layoutRegions(engineId, main, path, source, rangeList(ranges), pad, width, dark).then(toEditorRegions)
 }
 
 /**
@@ -522,8 +530,9 @@ export function previewMain(engineId: EngineId): Promise<string> {
 
 /**
  * Renders bytes `[start, end)` of `source` (file `path` under main file
- * `main`) on its own, as PNGs `width` pixels wide: a math, raw Typst or call
- * block before the next full compile.
+ * `main`) on its own, as PNGs `width` pixels wide drawn for crops as
+ * `editorRegions` draws them: a math, raw Typst or call block before the
+ * next full compile.
  */
 export function renderSnippet(
   engineId: EngineId,
@@ -534,8 +543,9 @@ export function renderSnippet(
   end: number,
   pad: number,
   width: number,
+  dark: boolean,
 ): Promise<SnippetPage[]> {
-  return Typst.renderSnippet(engineId, main, path, source, start, end, pad, width).then((pages) =>
+  return Typst.renderSnippet(engineId, main, path, source, start, end, pad, width, dark).then((pages) =>
     pages.map((page) => ({
       image: page.image,
       size: { width: page.size.width, height: page.size.height },
