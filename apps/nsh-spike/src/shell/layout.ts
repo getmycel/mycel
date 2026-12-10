@@ -38,9 +38,11 @@ export interface Layout {
 }
 
 export const SIDEBAR_MIN = 180
-// Main's range and default (`DesktopLayout.vue`: `useStoredWidth("mycel:sidebar-width", 256, 180, 480)`).
+// Main's range (`DesktopLayout.vue`: `useStoredWidth("mycel:sidebar-width", 256, 180, 480)`). The default stays
+// 240, not main's 256: in a 1280pt window with two sides, 256 leaves the editor side at 512pt, under the
+// rail's `NARROW_SIDE` (520, `pane/rail.ts`), and the rail would start folded there.
 export const SIDEBAR_MAX = 480
-export const SIDEBAR_DEFAULT = 256
+export const SIDEBAR_DEFAULT = 240
 
 const DEFAULT_PANE: PaneLayout = { mode: "split", editorWidth: null }
 
