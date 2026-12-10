@@ -181,3 +181,9 @@ document's `attrs` map as main's `DocAttrsSync` writes them, `null` removes one,
 refuses a page not open or read-only, saves against the same snapshot check as `edit` and touches the index's
 `updatedAt` (the title stays). `edit`'s Typst then starts with the template. Tests: `workspace.rs`
 `page_attrs_should_*`. No entry is open.
+
+Also lane S1 (2026-12-10), with no facade change: font requests are answered from Mycel's font store
+(`ext/fontstore.rs`, from `settle.rs`), found in the bundled files' `fonts/store/`, the repo's
+`apps/web/public/fonts/store` or `MYCEL_FONT_STORE` (`Typst.compile` now takes `sys` for the bundled files' folder);
+`Files.openRecent` drops a file that is gone and says so; the first run also seeds from the old
+`eu.snoozyman.mycel` folder.
