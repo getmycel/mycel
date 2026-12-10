@@ -61,3 +61,4 @@ target/
 /src/preview/fixture/PanesFixture.tsx
 /src/workspace/fixture/LinkedNoticeFixture.tsx
 /src/editor/fixture/LooksFixture.tsx
+/src/editor/EditorZoomBar.tsx

@@ -10,6 +10,7 @@ import { Text, View } from "nsh"
 import { Typst } from "mycel-native"
 import { computed, onUnmounted, shallowRef, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
+import EditorZoomBar from "./src/editor/EditorZoomBar.vue"
 import { followEditorLook } from "./src/editor/editorLook"
 import { setPageOpener } from "./src/editor/links/pages"
 import { ENGINE, useDocument } from "./src/files/document"
@@ -308,7 +309,12 @@ const sourceB = sourceModeOf("b")
         <PaneBar :pane="pane" :title="pane.key === 'a' ? (page?.title ?? doc.title.value) : (pageOf('b')?.title ?? '')" />
         <Chip v-if="pane.key === 'a' && notice" label="Read-only" tone="warn" icon="warning" />
       </template>
-      <template #editorStripEnd="{ pane }"><SourceSwitch v-if="showsPage(pane.key)" :pane="pane" /></template>
+      <template #editorStripEnd="{ pane }">
+        <View v-if="showsPage(pane.key)" class="flex-row items-center gap-2">
+          <EditorZoomBar :pane="pane" />
+          <SourceSwitch :pane="pane" />
+        </View>
+      </template>
       <template #rail="{ pane }"><PaneRail :pane="pane" :files="pane.key === 'b' ? filesB : filesA" :pageId="filesPageOf(pane.key)" @changed="reloadFiles" /></template>
       <template #previewStrip="{ pane }"><FollowToggle :pane="pane" /></template>
       <template #previewStripEnd="{ pane }"><ZoomBar :pane="pane" /></template>
