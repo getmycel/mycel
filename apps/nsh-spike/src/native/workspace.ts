@@ -8,7 +8,6 @@
 // said `null`.
 import { Pages, Workspaces, type Page, type PageInfo } from "mycel-native"
 import type { BlockJson, EngineId } from "./engine"
-import { notNative } from "./not-native"
 
 export type { Page, PageInfo }
 
@@ -272,9 +271,7 @@ export async function editPage(id: string, blocks: BlockJson): Promise<string> {
  * an edit made right after is saved with them in its Typst.
  */
 export async function writePageAttrs(id: string, attrs: Record<string, unknown>): Promise<void> {
-  void id
-  void attrs
-  return notNative("workspace.writePageAttrs")
+  Pages.setAttrs(id, JSON.stringify(attrs))
 }
 
 /** Lets open page `id` go (its edits are saved as made). */

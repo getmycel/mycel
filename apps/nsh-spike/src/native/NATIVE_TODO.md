@@ -174,23 +174,10 @@ Done (lane R, 2026-12-09): `files.linkPage`, `workspace.followContent`, `files.e
 files are those of the page open in `engineId`), `engine.previewMain` (lane B3's; `Typst::preview_main`, the engine's
 `main_text()` as `compile` set it from `preview::main`, an error before the first compile).
 
-Open:
-
-- `workspace.writePageAttrs(id, attrs)` (lane B4, `src/pages/pages.ts` calls it before each `Pages.edit` whose document
-  attributes changed) → `Pages::set_attrs(id: String, attrs: String, sys: System) -> Result<(), String>` in
-  `ext/workspace.rs`, synchronous like `Pages::edit` (the facade wraps it in its promise; the write must be done when
-  the call returns, since `Pages.edit` follows at once). Main: `store/` `OpenPage.attrs` and `core/packages/editor/src/doc-attrs.ts`
-  (`DocAttrsSync`). Today `Pages::edit` writes only the `default` fragment (`blocks_from_editor` clears the node's
-  attrs) and nothing writes the page document's `attrs` map after a page is made, so a template or option changed in
-  the editor (front matter, Template options, a template function's import) is never saved, and `edit`'s returned Typst
-  (`typst_of(page_node(doc))`) keeps the old template. What it must do:
-  1. `attrs` is a JSON object whose keys are `template` and `defaultTemplateArgs` (ignore any other key). For each:
-     `null` removes the key from the page doc's `attrs` map; another value is inserted with `ydoc::json_to_any`, only
-     when it differs from the map's value (`ydoc::any_to_json`), so an unchanged value writes no Yjs update.
-  2. `Err` when page `id` isn't open or isn't writable (the `writable` flag `check` set), as `edit` refuses.
-  3. Take `before = doc.transact().snapshot()` first and finish with `save(&opened.store, &opened.page_name(&id), doc,
-     &before)`, touching the index's `updatedAt` when it saved (as `edit`); no `auto_title`/`record_links` needed.
-  4. Test: set a template, then `edit` returns Typst that starts with its `#import`/`#show`; close and `open` again →
-     `blocks` carries `attrs.template`; set `null` → gone after reopening; an unchanged value → `save` returns false.
-  Then replace the stub body with `Pages.setAttrs(id, JSON.stringify(attrs))`. `pages.test.ts` drives the TS side
-  with a fake; until then the attributes stay in the editor (one `console.warn` per run, no error shown).
+Done (lane S1, 2026-12-10): `workspace.writePageAttrs(id, attrs)` (lane B4's, `src/pages/pages.ts` calls it before each
+`Pages.edit` whose document attributes changed) → `Pages::set_attrs(id, attrs_json)` in `ext/workspace.rs`,
+synchronous like `Pages::edit`: the keys `template` and `defaultTemplateArgs` (others ignored) go into the page
+document's `attrs` map as main's `DocAttrsSync` writes them, `null` removes one, an equal value writes no update; it
+refuses a page not open or read-only, saves against the same snapshot check as `edit` and touches the index's
+`updatedAt` (the title stays). `edit`'s Typst then starts with the template. Tests: `workspace.rs`
+`page_attrs_should_*`. No entry is open.

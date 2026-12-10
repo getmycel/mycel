@@ -425,6 +425,75 @@ fn save(store: &Store, name: &str, doc: &Doc, before: &Snapshot) -> Result<bool,
     Ok(true)
 }
 
+/// Opened page `id`'s document, when edits are written to it.
+fn writable_page<'a>(opened: &'a Opened, id: &str) -> Result<&'a Doc, String> {
+    match opened.pages.get(id) {
+        None => Err(format!("page {id} isn't open")),
+        Some((_, false)) => Err(format!("page {id} is read-only here")),
+        Some((doc, true)) => Ok(doc),
+    }
+}
+
+/// [`Pages::edit`]: writes the editor's `blocks` into opened page `id`,
+/// notes the change in the index, and returns the page's Typst.
+fn edit_page(opened: &Opened, id: &str, blocks: &str) -> Result<String, String> {
+    if !opened.pages.contains_key(id) {
+        return Err(format!("page {id} isn't open"));
+    }
+    let json = blocks_from_editor(blocks)?;
+    let doc = writable_page(opened, id)?;
+    let before = doc.transact().snapshot();
+    let fragment = doc.get_or_insert_xml_fragment("default");
+    ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json);
+    if save(&opened.store, &opened.page_name(id), doc, &before)? {
+        touch(opened, id, auto_title(&json))?;
+        record_links(opened, id, page_links_in(&json))?;
+    }
+    typst_of(&page_node(doc)?)
+}
+
+/// The document attributes the editor keeps in a page's `attrs` map
+/// (`DocAttrsSync`'s `keys`).
+const DOC_ATTR_KEYS: [&str; 2] = ["template", "defaultTemplateArgs"];
+
+/// [`Pages::set_attrs`]: writes `attrs`' document attributes into opened
+/// page `id`'s `attrs` map (`null` removes one, an equal value is left
+/// alone); returns whether anything was saved.
+fn set_page_attrs(opened: &Opened, id: &str, attrs: &Value) -> Result<bool, String> {
+    let attrs = attrs
+        .as_object()
+        .ok_or("the page's attributes aren't an object")?;
+    let doc = writable_page(opened, id)?;
+    let before = doc.transact().snapshot();
+    let map = doc.get_or_insert_map("attrs");
+    {
+        let mut txn = doc.transact_mut();
+        for key in DOC_ATTR_KEYS {
+            let Some(value) = attrs.get(key) else {
+                continue;
+            };
+            let stored = match map.get(&txn, key) {
+                Some(Out::Any(any)) => Some(ydoc::any_to_json(&any)),
+                // Not a plain value (never the editor's): replaced.
+                Some(_) => Some(Value::Null),
+                None => None,
+            };
+            if value.is_null() {
+                if stored.is_some() {
+                    map.remove(&mut txn, key);
+                }
+            } else if stored.as_ref() != Some(value) {
+                map.insert(&mut txn, key, ydoc::json_to_any(value));
+            }
+        }
+    }
+    let saved = save(&opened.store, &opened.page_name(id), doc, &before)?;
+    if saved {
+        touch(opened, id, None)?;
+    }
+    Ok(saved)
+}
+
 /// Notes in the index that page `id` changed (the store's `touch`): its
 /// time, and its title unless the user named it.
 fn touch(opened: &Opened, id: &str, title: Option<String>) -> Result<(), String> {
@@ -1007,22 +1076,22 @@ impl Pages {
     pub fn edit(id: String, blocks: String, sys: System) -> Result<String, String> {
         let workspace = workspace(&sys)?;
         let opened = lock(&workspace);
-        let (doc, writable) = opened
-            .pages
-            .get(&id)
-            .ok_or_else(|| format!("page {id} isn't open"))?;
-        let json = blocks_from_editor(&blocks)?;
-        if !*writable {
-            return Err(format!("page {id} is read-only here"));
-        }
-        let before = doc.transact().snapshot();
-        let fragment = doc.get_or_insert_xml_fragment("default");
-        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json);
-        if save(&opened.store, &opened.page_name(&id), doc, &before)? {
-            touch(&opened, &id, auto_title(&json))?;
-            record_links(&opened, &id, page_links_in(&json))?;
-        }
-        typst_of(&page_node(doc)?)
+        edit_page(&opened, &id, &blocks)
+    }
+
+    /// Writes document attributes `attrs` (a JSON object; its keys
+    /// `template` and `defaultTemplateArgs`, others ignored, `null`
+    /// removing one) into opened page `id`'s `attrs` map, beside its
+    /// blocks, as main's `DocAttrsSync` does. A value equal to the stored
+    /// one writes nothing. Refused while the page is read-only, as
+    /// [`Pages::edit`]; synchronous, so an edit made right after has them
+    /// in its Typst.
+    pub fn set_attrs(id: String, attrs: String, sys: System) -> Result<(), String> {
+        let attrs: Value =
+            serde_json::from_str(&attrs).map_err(|e| format!("the page's attributes: {e}"))?;
+        let workspace = workspace(&sys)?;
+        let opened = lock(&workspace);
+        set_page_attrs(&opened, &id, &attrs).map(drop)
     }
 
     /// Closes page `id`: its document is let go (its edits are saved as
@@ -2779,5 +2848,84 @@ mod tests {
             let back = blocks_from_editor(&blocks).unwrap();
             assert_eq!(would_change(&doc, &back), None, "{name} opens read-only");
         }
+    }
+
+    const IEEE: &str = "@preview/charged-ieee:0.1.4";
+
+    fn ieee() -> Value {
+        json!({ "package": IEEE, "items": ["ieee"], "name": "ieee", "args": [] })
+    }
+
+    /// Page `p` stored with one paragraph and opened, edits written (`writable`).
+    fn opened_page_p(writable: bool) -> Opened {
+        let mut opened = with_page_p();
+        let doc = ydoc::new_doc();
+        let before = doc.transact().snapshot();
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &blocks_from_editor(BLOCKS).unwrap());
+        save(&opened.store, &opened.page_name("p"), &doc, &before).unwrap();
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        opened.pages.insert("p".into(), (doc, writable));
+        opened
+    }
+
+    /// Page `p` read again from the store, as a reopen gives it to the editor.
+    fn reopened_attrs(opened: &Opened) -> Value {
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        let (blocks, _, _) = open_doc(&opened.store, &doc).unwrap();
+        serde_json::from_str::<Value>(&blocks).unwrap()["attrs"].clone()
+    }
+
+    const BLOCKS: &str = r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Body"}]}]}"#;
+
+    #[test]
+    fn page_attrs_should_reach_the_typst_of_the_next_edit() {
+        let opened = opened_page_p(true);
+        assert!(set_page_attrs(&opened, "p", &json!({ "template": ieee() })).unwrap());
+        let typst = edit_page(&opened, "p", BLOCKS).unwrap();
+        assert!(typst.starts_with(&format!("#import \"{IEEE}\"")), "{typst}");
+        assert!(typst.contains("Body"), "{typst}");
+    }
+
+    #[test]
+    fn page_attrs_should_be_kept_across_a_reopen_and_removed_by_null() {
+        let opened = opened_page_p(true);
+        let args = json!({ "title": "Notes", "columns": 2 });
+        set_page_attrs(&opened, "p", &json!({ "template": ieee(), "defaultTemplateArgs": args, "other": 1 })).unwrap();
+        let attrs = reopened_attrs(&opened);
+        assert_eq!((&attrs["template"], &attrs["defaultTemplateArgs"]), (&ieee(), &args));
+        assert!(attrs.get("other").is_none(), "only the editor's keys: {attrs}");
+        set_page_attrs(&opened, "p", &json!({ "template": null })).unwrap();
+        let attrs = reopened_attrs(&opened);
+        assert!(attrs.get("template").is_none(), "{attrs}");
+        assert_eq!(attrs["defaultTemplateArgs"], args, "a key not named stays");
+    }
+
+    #[test]
+    fn unchanged_page_attrs_should_write_nothing() {
+        let opened = opened_page_p(true);
+        assert!(set_page_attrs(&opened, "p", &json!({ "template": ieee() })).unwrap());
+        assert!(!set_page_attrs(&opened, "p", &json!({ "template": ieee() })).unwrap());
+        assert!(!set_page_attrs(&opened, "p", &json!({ "defaultTemplateArgs": null })).unwrap());
+        assert!(!set_page_attrs(&opened, "p", &json!({})).unwrap());
+    }
+
+    #[test]
+    fn page_attrs_should_note_the_change_in_the_index_but_keep_the_title() {
+        let opened = opened_page_p(true);
+        set_page_attrs(&opened, "p", &json!({ "template": ieee() })).unwrap();
+        let page = info(&tree_entry(&opened.index, "p"));
+        assert!(page.updated_at > 1.0, "updatedAt follows: {}", page.updated_at);
+        assert_eq!(page.title, "P");
+    }
+
+    #[test]
+    fn page_attrs_should_be_refused_on_a_page_not_open_or_read_only() {
+        let opened = opened_page_p(false);
+        let attrs = json!({ "template": ieee() });
+        assert!(set_page_attrs(&opened, "p", &attrs).unwrap_err().contains("read-only"));
+        assert!(set_page_attrs(&opened, "q", &attrs).unwrap_err().contains("isn't open"));
+        assert!(set_page_attrs(&opened, "p", &json!([1])).is_err());
+        assert!(reopened_attrs(&opened).get("template").is_none());
     }
 }
