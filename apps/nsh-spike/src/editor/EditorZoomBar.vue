@@ -2,9 +2,10 @@
 // The editor zoom's controls in the editor strip (main's `ZoomBar` with
 // `label="Editor zoom"` in `PageView.vue`): out, the level (pressing it puts
 // 100% back), in. The zoom is the window's (`zoom.ts`), so every editor
-// follows it; shown while the pane shows its blocks, not the Typst source,
-// and only beside an editor side wide enough to keep the pane's title in the
-// strip (two panes, a narrow window: the keys and Ctrl+wheel still zoom).
+// follows it; shown while the pane shows its blocks, not the Typst source.
+// Main shows it at every width. Here, while two panes show, the strip also
+// holds the pane's title and Close (`PaneBar`), so beside a narrow editor side
+// it gives the title the room (the keys and Ctrl+wheel still zoom).
 import { View } from "nsh"
 import { computed } from "vue"
 import { zoomLabel } from "../preview/zoom"
@@ -21,9 +22,9 @@ const props = defineProps<{ pane: PaneContext }>()
 const source = sourceModeOf(props.pane.key)
 const zoom = computed(() => editorZoom.get())
 const label = computed(() => zoomLabel(zoom.value))
-/** The editor side's least width that has room for the zoom beside the title and the switch. */
+/** The editor side's least width that has room for the zoom beside a pane's title, Close and the switch. */
 const ROOM = 520
-const roomy = computed(() => (editorSideWidth(props.pane.key) ?? ROOM) >= ROOM)
+const roomy = computed(() => !props.pane.split || (editorSideWidth(props.pane.key) ?? ROOM) >= ROOM)
 </script>
 
 <template>
