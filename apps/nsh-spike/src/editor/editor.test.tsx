@@ -172,6 +172,23 @@ test("Enter edits a selected atom, Ctrl+Enter finishes, Escape cancels, Backspac
   await app.waitUntil(() => !source(app).includes("$") && source(app).includes("after"))
 })
 
+test("inline math edits in its field key after key, and Enter writes it", async () => {
+  const app = await atEnd()
+  // The rule runs as its closing `$` goes in: typed in two pieces.
+  await app.type("id:editor", "\nArea $x^2$")
+  await app.type("id:editor", " done")
+  await app.press("label:Edit $x^2$")
+  await app.waitFor("label:Math source")
+  // Each key leaves the field open (a write per key laid the line out again and closed it).
+  await app.type("label:Math source", "+1")
+  await app.keyboard.press("backspace")
+  expect(app.value("label:Math source")).toBe("x^2+")
+  await app.keyboard.press("backspace")
+  await app.type("label:Math source", "+2")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => source(app).includes("Area $x^2+2$ done") && app.count("label:Math source") === 0)
+})
+
 test("a press on a call edits it as raw Typst; Escape puts its source back", async () => {
   const app = await atEnd()
   await app.type("id:editor", "\n#line(length: 30%)")
