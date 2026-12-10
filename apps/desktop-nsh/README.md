@@ -56,10 +56,10 @@ What `nsh package` cannot do yet, and Main's Tauri bundle did: ship `application
 
 ## Updates
 
-The app updates itself with `nsh/updater` (`src/native/app.ts`, `src/dialogs/updates.ts`), from its own feed, not the Tauri app's `latest.json`:
+The app updates itself with `nsh/updater` (`src/native/app.ts`, `src/dialogs/updates.ts`), from the latest published release:
 
 ```
-https://github.com/getmycel/mycel/releases/download/nsh-channel/latest.json   (and latest.json.sig beside it)
+https://github.com/getmycel/mycel/releases/latest/download/latest.json   (and latest.json.sig beside it)
 ```
 
 `updater` in `nsh.json` names that URL and the public key. The signing key is `~/.nsh/mycel-nsh.secret` on the maintainer's machine (made with `nsh keygen ~/.nsh/mycel-nsh`; it has no password). Never commit it; its content goes to the repo secret `NSH_UPDATE_KEY`. Losing it means installed apps can never update again.
@@ -68,13 +68,10 @@ https://github.com/getmycel/mycel/releases/download/nsh-channel/latest.json   (a
 
 ## Release
 
-`.github/workflows/nsh-release.yml`, on a tag `nsh-v<version>` (the version of `nsh.json`):
+`.github/workflows/release.yml`, on a tag `v<version>` (the version of `nsh.json`):
 
 1. The `linux` job builds the AppImage, deb, rpm and the update archive; `macos` and `windows` are TODO (`if: false`).
 2. The `manifest` job signs `latest.json` with `NSH_UPDATE_KEY`, with the archives' URLs under the release's own download folder.
-3. Everything lands in a **draft prerelease**. The workflow never publishes.
-4. After publishing that release by hand (keep it a prerelease: do not set it as the latest release), run the workflow by hand with `promote` set to the tag. It copies `latest.json` and its signature to the `nsh-channel` release, which installed apps read.
+3. Everything lands in a **draft release**. The workflow never publishes: publishing it as the latest release ships it to installed apps and to getmycel.dev's download links.
 
-Why a prerelease and a channel release: the Tauri app reads `releases/latest/download/latest.json`, and GitHub's "latest" is the newest published release that is not a prerelease. An NSH release published as "latest" would make that URL 404 for every installed Tauri app. And `nsh/updater` wants `latest.json` and `latest.json.sig` side by side, so the feed cannot be a differently named asset of a version release.
-
-Cutover from the Tauri app (an update that moves installs to the NSH app) comes after parity, not now.
+This app replaced the Tauri desktop app (`apps/desktop-mobile`, now kept for Android, which is not released for now).

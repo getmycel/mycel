@@ -26,7 +26,7 @@
     "minSize": { "width": 720, "height": 480 }
   },
   "updater": {
-    "url": "https://github.com/getmycel/mycel/releases/download/nsh-channel/latest.json",
+    "url": "https://github.com/getmycel/mycel/releases/latest/download/latest.json",
     "publicKey": "PC5jq4R60st9h+FxNj2K3Qk6IBgeMhZ9TTRxrIjziuA="
   },
   "store": {
