@@ -14,7 +14,8 @@ import { currentTheme, themeChoice } from "../shell/theme"
 import type { PaneContext } from "../shell/layout"
 import Button from "../ui/Button.vue"
 import { setBlockedHosts, setMissingFonts } from "../library/library"
-import { missingFonts } from "./compile"
+import { compileAsk, missingFonts } from "./compile"
+import { sourceModeOf } from "../source/sourceMode"
 import { holdPreview, previewFor, releasePreview } from "./registry"
 import { PAGE_GAP, wheelFactor, zoomKey } from "./zoom"
 
@@ -36,11 +37,22 @@ session.view.value = { scrollTo: (offset, animated) => scroller.value?.scrollTo(
 
 // ---- Compiling ----------------------------------------------------------------
 
-/** A hidden preview side has no width: nothing compiles for it until it shows. */
-const width = computed(() => (props.pane.mode === "edit" ? 0 : session.pixels.value))
+/**
+ * A hidden preview side (edit mode) still compiles, for the editor's rendered
+ * blocks, which are cut from its pages: at the width it was last shown at,
+ * after a pause in the typing (`compileAsk`). Shown again, it compiles at once.
+ */
+const shown = computed(() => props.pane.mode !== "edit")
+const sourceOpen = computed(() => sourceModeOf(props.pane.key).open.value)
+let lastShown = 0
 watch(
-  () => [props.source, width.value, props.engine] as const,
-  ([source, pixels]) => compile.request(source, pixels),
+  () => [props.source, shown.value, session.pixels.value, props.engine, sourceOpen.value] as const,
+  ([source, visible, pixels, _engine, open], before) => {
+    if (visible && pixels > 0) lastShown = pixels
+    const ask = compileAsk(visible, pixels, lastShown, open)
+    // Showing the preview: what it has waited for compiles now.
+    compile.request(source, ask.width, visible && before && !before[1] ? 0 : ask.wait)
+  },
   { immediate: true },
 )
 watch(

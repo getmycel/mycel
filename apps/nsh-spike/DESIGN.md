@@ -164,6 +164,7 @@ headless test drives the change and checks the result; no motion was watched in 
 | Errors panel appears over the pages, "Showing the last version that compiled" | instant: it is an alert about what the user just typed, and the pages under it must not move | — | tested |
 | "Compiling…" and the errors chip in the header | instant, and only after 300 ms, so a quick compile flashes nothing | — | tested |
 | "Rendering…" before the first compile | instant | — | tested |
+| The preview hidden (edit mode): the page compiles after a pause in the typing, the rendered blocks follow | the crops swap as they do while it shows (old image as placeholder) | — | tested (`preview.test.tsx`); swap not watched |
 | Follow toggle, zoom buttons, rail buttons | wash `instant`, press scale (the `ui` buttons) | no scale | screenshots not taken |
 | Rail folds to its strip or opens | `LayoutAnimation` via `glideNextLayout()`, `base` | instant | tested (state, storage); motion not watched |
 | Rail tab changes (Contents, Files) | the segmented selection slides (`ui` `Segmented`, `SLIDE`) | instant | tested |

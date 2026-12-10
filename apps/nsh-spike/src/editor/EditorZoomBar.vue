@@ -2,11 +2,14 @@
 // The editor zoom's controls in the editor strip (main's `ZoomBar` with
 // `label="Editor zoom"` in `PageView.vue`): out, the level (pressing it puts
 // 100% back), in. The zoom is the window's (`zoom.ts`), so every editor
-// follows it; shown while the pane shows its blocks, not the Typst source.
+// follows it; shown while the pane shows its blocks, not the Typst source,
+// and only beside an editor side wide enough to keep the pane's title in the
+// strip (two panes, a narrow window: the keys and Ctrl+wheel still zoom).
 import { View } from "nsh"
 import { computed } from "vue"
 import { zoomLabel } from "../preview/zoom"
 import type { PaneContext } from "../shell/layout"
+import { editorSideWidth } from "../shell/sizes"
 import { sourceModeOf } from "../source/sourceMode"
 import Button from "../ui/Button.vue"
 import IconButton from "../ui/IconButton.vue"
@@ -18,12 +21,15 @@ const props = defineProps<{ pane: PaneContext }>()
 const source = sourceModeOf(props.pane.key)
 const zoom = computed(() => editorZoom.get())
 const label = computed(() => zoomLabel(zoom.value))
+/** The editor side's least width that has room for the zoom beside the title and the switch. */
+const ROOM = 520
+const roomy = computed(() => (editorSideWidth(props.pane.key) ?? ROOM) >= ROOM)
 </script>
 
 <template>
   <!-- In a View: a root `v-if` would be evaluated by the strip's slot (see the trail learning). -->
   <View class="flex-row">
-    <View v-if="!source.open.value" :testID="`editor-zoom:${props.pane.key}`" role="toolbar" accessibilityLabel="Editor zoom" class="flex-row items-center gap-0.5">
+    <View v-if="!source.open.value && roomy" :testID="`editor-zoom:${props.pane.key}`" role="toolbar" accessibilityLabel="Editor zoom" class="flex-row items-center gap-0.5">
       <IconButton
         testID="editor-zoom-out"
         icon="minus"
