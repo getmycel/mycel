@@ -7,7 +7,7 @@ Each `X.vue` compiles to an `X.tsx` beside it, which NSH builds as ordinary TSX.
 ## Setup
 
 - nsh 0.9.0 (`nsh --version`): the release archive from `https://github.com/longbridge/nsh/releases/download/v0.9.0/nsh-<os>-<arch>.tar.gz`, or `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.9.0 sh`.
-- The nsh-vue compiler, 0.1.3: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.3 nsh-vue`.
+- The nsh-vue compiler, 0.1.4: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.4 nsh-vue`.
 - Rust, and on Linux GTK 4.14+ with its development packages (`libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev`). The `core/` submodule must be checked out (`git submodule update --init`): `ext/mycel-native` builds `mycel-world` and `mycel-doc-model` from it.
 
 CI pins the same versions (`.github/workflows/ci.yml`, job "NSH app (check + tests)").

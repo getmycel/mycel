@@ -55,7 +55,7 @@
   "dependencies": {
     "nsh-vue": {
       "github": "Snoozyman/nsh-vue",
-      "version": "^0.1.2"
+      "version": "^0.1.4"
     },
     "mycel-native": {
       "path": "ext/mycel-native"

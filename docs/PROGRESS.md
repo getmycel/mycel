@@ -16,9 +16,8 @@ Settings > Layout choice).
 
 - **State:** PARITY.md has 186 done, 80 partial and 4 open. Of the open ones, two are the deferred function blocks,
   one is "Whole document" and one is the KDE/GNOME thumbnailer. `NATIVE_TODO.md` has no open stubs.
-- **Toolchain:** nsh 0.9.0 (CI, release workflow and README updated; `mycel-native` on `nsh-core` 0.9.0) with
-  nsh-vue 0.1.3. The installed nsh-vue 0.1.4 is an untagged local build that doesn't match `nsh.lock`; when 0.1.4
-  is tagged, update `nsh.lock`, `NSH_VUE_TAG` in both workflows and the README.
+- **Toolchain:** nsh 0.9.0 and nsh-vue 0.1.4 (tag `v0.1.4`, commit 46f0330): `nsh.lock`'s runtime, `NSH_VUE_TAG` in
+  both workflows and the README all name it; `mycel-native` builds on `nsh-core` 0.9.0.
 - **Checked (2026-12-10, after the rename):** `nsh-vue check` clean; `nsh-vue test` 777: 708 passed, 0 failed,
   69 skipped; clippy `-D warnings` clean. In a real window: the smoke step "menus" passes on 0.9, and the dev app
   in dark mode shows rendered blocks with light ink and no white box.
