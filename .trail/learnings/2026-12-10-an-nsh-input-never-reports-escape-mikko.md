@@ -8,8 +8,8 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/desktop-nsh/src/editor/SourceAtom.vue
-  - apps/desktop-nsh/smoke.test.tsx
+  - apps/desktop/src/editor/SourceAtom.vue
+  - apps/desktop/smoke.test.tsx
 ---
 
 ## Watch out

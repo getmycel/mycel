@@ -8,11 +8,11 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/desktop-nsh/PARITY.md
-  - apps/desktop-nsh/ext/mycel-native/src/thumbnail.rs
-  - apps/desktop-nsh/ext/mycel-native/src/lib.rs
-  - apps/desktop-nsh/src/native/native.test.ts
-  - apps/desktop-nsh/ext/mycel-native/src/workspace.rs
+  - apps/desktop/PARITY.md
+  - apps/desktop/ext/mycel-native/src/thumbnail.rs
+  - apps/desktop/ext/mycel-native/src/lib.rs
+  - apps/desktop/src/native/native.test.ts
+  - apps/desktop/ext/mycel-native/src/workspace.rs
 ---
 
 

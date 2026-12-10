@@ -3,7 +3,7 @@
 Every facade function that throws or rejects with `NotNative("<module>.<fn>")` is listed here once, with the Rust
 `#[native_module("mycel-native")]` item that fills it and the main code it ports. Paths: `tauri/` =
 `apps/desktop-mobile/src-tauri/src/`, `web/` = `apps/web/src/`, `store/` = `core/packages/store/src/`,
-`engine/` = `core/packages/engine/src/`, `ext/` = `apps/desktop-nsh/ext/mycel-native/src/`.
+`engine/` = `core/packages/engine/src/`, `ext/` = `apps/desktop/ext/mycel-native/src/`.
 
 How to land one:
 

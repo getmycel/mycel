@@ -8,8 +8,8 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/desktop-nsh/src/shell/menuBar.ts
-  - apps/desktop-nsh/PARITY.md
+  - apps/desktop/src/shell/menuBar.ts
+  - apps/desktop/PARITY.md
 ---
 
 ## Tried and ruled out

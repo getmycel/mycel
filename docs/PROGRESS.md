@@ -8,8 +8,8 @@ changed, what's next, and gotchas found.
 
 ### NSH port: desktop app on Native Shell + nsh-vue (2026-12-10, branch `port/nsh`, committed, not pushed)
 
-Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/desktop-nsh` (renamed from `apps/nsh-spike` on 2026-12-10). The
-checklist is `apps/desktop-nsh/PARITY.md`; its Decisions block records the choices (desktop only, Android stays on
+Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/desktop` (renamed from `apps/nsh-spike`, then `apps/desktop-nsh`, on 2026-12-10). The
+checklist is `apps/desktop/PARITY.md`; its Decisions block records the choices (desktop only, Android stays on
 Tauri; its own database seeded once from Tauri's `mycel.sqlite`; function blocks with a body wait for nsh content
 node views; own updater channel and key; one menu model; the contents rail left of the editor by default, with a
 Settings > Layout choice).

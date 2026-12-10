@@ -8,16 +8,16 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/desktop-nsh/src/editor/editorContext.ts
-  - apps/desktop-nsh/src/editor/looks.ts
-  - apps/desktop-nsh/.gitignore
-  - apps/desktop-nsh/PARITY.md
-  - apps/desktop-nsh/src/editor/Editor.vue
-  - apps/desktop-nsh/src/editor/documentFonts.ts
-  - apps/desktop-nsh/src/editor/fixture/LooksApp.tsx
-  - apps/desktop-nsh/src/editor/fixture/LooksFixture.vue
-  - apps/desktop-nsh/src/editor/followLooks.ts
-  - apps/desktop-nsh/src/editor/headingLook.test.ts
+  - apps/desktop/src/editor/editorContext.ts
+  - apps/desktop/src/editor/looks.ts
+  - apps/desktop/.gitignore
+  - apps/desktop/PARITY.md
+  - apps/desktop/src/editor/Editor.vue
+  - apps/desktop/src/editor/documentFonts.ts
+  - apps/desktop/src/editor/fixture/LooksApp.tsx
+  - apps/desktop/src/editor/fixture/LooksFixture.vue
+  - apps/desktop/src/editor/followLooks.ts
+  - apps/desktop/src/editor/headingLook.test.ts
 ---
 
 ## Decided
@@ -35,9 +35,9 @@ A RichEditorPlugin capturing "Alt-F10" (or "F10") never fired: under nsh test, a
 
 ## Watch out
 nsh-vue's watch on several sources (an array of getters) runs when anything it read changed, even when each source's value is the same: compare a key yourself when "unchanged" matters (the toolbar mode left on every mark toggle until `Editor.vue` compared a string of bubble, link editing and selection).
-In the code: apps/desktop-nsh/src/editor/editorContext.ts, schema.ts mycelExtensions. Close the context on unmount (Editor.vue does).
+In the code: apps/desktop/src/editor/editorContext.ts, schema.ts mycelExtensions. Close the context on unmount (Editor.vue does).
 nsh-vue's v-for key function gets only the item, never the index: `:key="i"` compiles to `__props.i` and fails the type check. Key by the item's own fields.
-In the code: apps/desktop-nsh/src/editor/looks.ts computeLooks, followLooks.ts.
+In the code: apps/desktop/src/editor/looks.ts computeLooks, followLooks.ts.
 Setting decorations, even an empty set again, after the editor has scrolled broke the preview's Follow (panes.test.tsx "Follow lines the preview up"), so never set them on every compile unconditionally.
-In the code: apps/desktop-nsh/src/editor/headingLook.ts, headingNumbers.ts, followLooks.ts.
+In the code: apps/desktop/src/editor/headingLook.ts, headingNumbers.ts, followLooks.ts.
 In this environment a perl s/// pattern containing \| matched as alternation and inserted text at the top of the file; check heads after such edits, or use the Edit tool.

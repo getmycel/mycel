@@ -8,12 +8,12 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/desktop-nsh/PARITY.md
-  - apps/desktop-nsh/Workspace.vue
-  - apps/desktop-nsh/src/shell/AppShell.vue
-  - apps/desktop-nsh/src/shell/shell.test.tsx
-  - apps/desktop-nsh/src/pane/DocumentRail.vue
-  - apps/desktop-nsh/App.test.tsx
+  - apps/desktop/PARITY.md
+  - apps/desktop/Workspace.vue
+  - apps/desktop/src/shell/AppShell.vue
+  - apps/desktop/src/shell/shell.test.tsx
+  - apps/desktop/src/pane/DocumentRail.vue
+  - apps/desktop/App.test.tsx
 ---
 
 ## Watch out
@@ -22,4 +22,4 @@ A component whose template root is a `v-if` has that condition evaluated by the 
 ## Decided
 The headless default window is too narrow for a pane with a rail: tests that open the whole app pass a desktop size (1280x820), or the editor is squeezed to a few points.
 
-In the code: apps/desktop-nsh/src/pane/DocumentRail.vue, apps/desktop-nsh/App.test.tsx.
+In the code: apps/desktop/src/pane/DocumentRail.vue, apps/desktop/App.test.tsx.

@@ -14,7 +14,7 @@ CI pins the same versions (`.github/workflows/ci.yml`, job "NSH app (check + tes
 
 ## Commands
 
-Run them in `apps/desktop-nsh`. Wrap each in `../../scripts/build-lock.sh` when other builds may run (one heavy build at a time on the dev machine):
+Run them in `apps/desktop`. Wrap each in `../../scripts/build-lock.sh` when other builds may run (one heavy build at a time on the dev machine):
 
 ```sh
 nsh-vue dev     # the app, with hot reload; a saved .vue file reloads it

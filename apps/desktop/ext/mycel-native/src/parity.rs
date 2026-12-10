@@ -1,7 +1,7 @@
 //! Checks against the web app's own Yjs code, on a real workspace: run with
 //! `MYCEL_PARITY_DB=<copy of a mycel.sqlite> MYCEL_PARITY_OUT=<folder>
 //! cargo test parity -- --ignored`, then `bun parity.ts <folder>` with the
-//! same database (`apps/desktop-nsh/parity.ts`), which reads what this wrote
+//! same database (`apps/desktop/parity.ts`), which reads what this wrote
 //! with `yjs` and `@tiptap/y-tiptap`.
 //!
 //! For each page this writes its blocks as Rust reads them, whether writing

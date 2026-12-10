@@ -12,7 +12,7 @@ Decisions (2026-12-09):
 
 Line format: `- [ ] feature — where it lives on main — acceptance`. `[x]` done (PORT.md "Done" or spike code), `[~]` partly done (the line says what is missing), `[ ]` not started.
 
-Path shorthand: `tauri/` = `apps/desktop-mobile/src-tauri/src/`, `web/` = `apps/web/src/`, `editor/` = `core/packages/editor/src/`, `smoke` = `apps/web/e2e/smoke.ts` (step names are its `console.log` lines or the comment above the step), `spike/` = `apps/desktop-nsh/`.
+Path shorthand: `tauri/` = `apps/desktop-mobile/src-tauri/src/`, `web/` = `apps/web/src/`, `editor/` = `core/packages/editor/src/`, `smoke` = `apps/web/e2e/smoke.ts` (step names are its `console.log` lines or the comment above the step), `spike/` = `apps/desktop/`.
 
 ## R: native (Rust)
 
