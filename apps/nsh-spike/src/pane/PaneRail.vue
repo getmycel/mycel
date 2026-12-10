@@ -14,6 +14,8 @@ import { editorSideWidth } from "../shell/sizes"
 import DocumentRail from "./DocumentRail.vue"
 import { editorBridge } from "./editor-bridge"
 import { addPageFiles, removePageFiles, type PageFileEntry } from "./pageFiles"
+import { parseBibtex } from "../editor/refs/bibtex"
+import { isBibFile, readPageText } from "./fileViews"
 import { headingNumbers, withNumbers } from "./numbers"
 import { railFolded, railTab } from "./prefs"
 import { glideNextLayout } from "../ui/motion"
@@ -54,6 +56,24 @@ async function renumber() {
 }
 watch([() => session.compile.details.value, () => rail.outline.value], () => void renumber())
 const numbered = computed(() => withNumbers(rail.outline.value, numbers.value))
+
+/** The entry count of each of the page's bibliographies, read again after each compile (a .bib typed in is saved, then compiled). */
+const bibEntries = shallowRef<ReadonlyMap<string, number>>(new Map())
+let bibReads = 0
+watch(
+  () => [props.pageId, props.files, session.compile.used.value] as const,
+  async ([id, files]) => {
+    const read = ++bibReads
+    const counts = new Map<string, number>()
+    for (const file of id ? (files ?? []) : []) {
+      if (file.kind !== "source" || !isBibFile(file.path)) continue
+      const text = await readPageText(id ?? "", file.path)
+      if (text !== null) counts.set(file.path, parseBibtex(text).length)
+    }
+    if (read === bibReads) bibEntries.value = counts
+  },
+  { immediate: true },
+)
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 async function addFiles(picked: PickedBytes[]) {
@@ -119,6 +139,7 @@ watch(
       :includes="session.compile.details.value?.includes ?? []"
       :used="session.compile.used.value"
       :current="props.current ?? null"
+      :bibEntries="bibEntries"
       :folded="folded"
       :forceFiles="forceFiles"
       @jump="(entry) => void rail.jump(entry)"

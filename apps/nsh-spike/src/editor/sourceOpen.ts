@@ -10,12 +10,23 @@ import { shallowRef } from "nsh-vue"
 /** The node types `SourceAtom` shows. */
 export const SOURCE_ATOMS = new Set(["mathBlock", "mathInline", "rawTypst", "rawInline", "functionCall", "image"])
 
-/** The last request to open a field: the atom's position, and a count so the same position can ask again. */
-export const openRequest = shallowRef<{ pos: number; count: number } | null>(null)
+/**
+ * The last request to open a field: the atom's position, a count so the same
+ * position can ask again, and whether a press asked (the editor need not have
+ * the keyboard then). The node view that opens takes it (`takeOpenRequest`),
+ * so one made before that view exists (a call just turned into raw Typst)
+ * waits for it.
+ */
+export const openRequest = shallowRef<{ pos: number; count: number; pressed: boolean } | null>(null)
 
-/** Asks the source atom at `pos` to open its field. */
-export function requestOpen(pos: number): void {
-  openRequest.value = { pos, count: (openRequest.value?.count ?? 0) + 1 }
+/** Asks the source atom at `pos` to open its field (`pressed`: a press asked, not Enter). */
+export function requestOpen(pos: number, pressed = false): void {
+  openRequest.value = { pos, count: (openRequest.value?.count ?? 0) + 1, pressed }
+}
+
+/** The request was answered: no later view opens for it. */
+export function takeOpenRequest(): void {
+  openRequest.value = null
 }
 
 /** Whether `editor`'s selection is a source atom as a whole: where Enter opens it. */

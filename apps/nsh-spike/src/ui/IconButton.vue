@@ -5,7 +5,7 @@ import { Button as BaseButton } from "nsh/base"
 import { computed } from "vue"
 import Icon from "./Icon.vue"
 import type { IconName } from "./icons"
-import { ICON_BUTTON_BASE, ICON_BUTTON_FRAME, VARIANT_SURFACE, type Size } from "./styles"
+import { ICON_BUTTON_BASE, ICON_BUTTON_FRAME, MARKED, VARIANT_SURFACE, type Size } from "./styles"
 import Tooltip from "./Tooltip.vue"
 
 const props = withDefaults(
@@ -21,13 +21,15 @@ const props = withDefaults(
     /** Whether what it opens is shown. */
     expanded?: boolean
     hasPopup?: boolean
+    /** The keys act on it while the focus stays elsewhere (a bubble's buttons after Alt+F10): its ring shows. */
+    marked?: boolean
     testID?: string
   }>(),
   { size: "md" },
 )
 const emit = defineEmits<{ press: [] }>()
 
-const frame = computed(() => `${ICON_BUTTON_BASE} ${ICON_BUTTON_FRAME[props.size ?? "md"]} ${VARIANT_SURFACE.ghost}`)
+const frame = computed(() => `${ICON_BUTTON_BASE} ${ICON_BUTTON_FRAME[props.size ?? "md"]} ${VARIANT_SURFACE.ghost}${props.marked ? ` ${MARKED}` : ""}`)
 </script>
 
 <template>

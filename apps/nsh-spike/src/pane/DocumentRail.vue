@@ -30,6 +30,8 @@ const props = defineProps<{
   used: ReadonlySet<string> | null
   /** The shown file's path, `null` for the main document. */
   current: string | null
+  /** The entry count of each bibliography read so far. */
+  bibEntries?: ReadonlyMap<string, number>
   /** Whether it shows as its strip. */
   folded: boolean
   /** The Files tab shows even with no files (the Files… command asked for it), so Add files… is reachable. */
@@ -110,6 +112,7 @@ const choose = (next: RailTab) => {
       :includes="props.includes"
       :used="props.used"
       :current="props.current"
+      :bibEntries="props.bibEntries"
       @show="(path) => emit('show', path)"
       @add="(files) => emit('add', files)"
       @remove="(paths) => emit('remove', paths)"

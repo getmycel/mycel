@@ -3,7 +3,7 @@
 // while a later version fails, "Compiling…" once a compile has taken a while,
 // and nothing compiled for a preview that has no width.
 import { expect, test } from "nsh/test"
-import { createCompile, missingFonts } from "./compile"
+import { HIDDEN_PIXELS, IDLE_COMPILE_DELAY, compileAsk, createCompile, missingFonts } from "./compile"
 import { details, fakePort, sleep } from "./fake"
 import type { Compiled } from "./port"
 
@@ -183,4 +183,12 @@ test("the page's default-template options go to the engine beside its Typst", as
   await sleep(40)
   expect(seen).toEqual([args, null])
   compile.dispose()
+})
+
+test("a hidden preview still compiles, at the width it was shown at, after a longer pause", () => {
+  expect(compileAsk(true, 900, 0, false)).toEqual({ width: 900, wait: undefined })
+  expect(compileAsk(false, 0, 900, false)).toEqual({ width: 900, wait: IDLE_COMPILE_DELAY })
+  expect(compileAsk(false, 0, 0, false)).toEqual({ width: HIDDEN_PIXELS, wait: IDLE_COMPILE_DELAY })
+  // The source editor shows no rendered blocks: it compiles as typed.
+  expect(compileAsk(false, 0, 900, true)).toEqual({ width: 900, wait: undefined })
 })

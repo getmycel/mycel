@@ -169,11 +169,15 @@ headless test drives the change and checks the result; no motion was watched in 
 | Errors panel appears over the pages, "Showing the last version that compiled" | instant: it is an alert about what the user just typed, and the pages under it must not move | — | tested |
 | "Compiling…" and the errors chip in the header | instant, and only after 300 ms, so a quick compile flashes nothing | — | tested |
 | "Rendering…" before the first compile | instant | — | tested |
+| The preview hidden (edit mode): the page compiles after a pause in the typing, the rendered blocks follow | the crops swap as they do while it shows (old image as placeholder) | — | tested (`preview.test.tsx`); swap not watched |
 | Follow toggle, zoom buttons, rail buttons | wash `instant`, press scale (the `ui` buttons) | no scale | screenshots not taken |
 | Rail folds to its strip or opens | `LayoutAnimation` via `glideNextLayout()`, `base` | instant | tested (state, storage); motion not watched |
 | Rail tab changes (Contents, Files) | the segmented selection slides (`ui` `Segmented`, `SLIDE`) | instant | tested |
 | Current heading mark moves while scrolling | row wash `instant` | instant | tested (the mark follows the scroll) |
 | Second pane opens, closes (open to the side, Close) | the shell's `LayoutAnimation` (`setSplit`) | instant | tested |
+| A file of the page replaces the editor (a Files row, Back to main.typ, main.typ) | instant swap: the rail row's wash marks the choice, and the editor kept underneath returns as it was | — | tested (`pane/fileViews.test.tsx`) |
+| A .bib's entry list follows the typing | instant, 200 ms after the typing pauses (a large file isn't parsed per key) | — | tested |
+| An image asset's picture loads | instant at its own size, narrower when the pane is; "Loading…" before | — | tested (it shows); not looked at |
 
 ## Lanes: where features plug in
 
@@ -210,3 +214,7 @@ the palette's.
 | --- | --- | --- | --- |
 | A block the preview revealed (a click in the preview) | node decoration: lit at `bg-primary/25`, held 1.2 s, then `REVEAL_FADE` (colour, `slow`, ease-out) | the fade is cut (`motion-reduce:transition-none`); the highlight still holds and goes | tested (decorations as data); fade not watched |
 | An atom's source field opens (Enter, a press) or closes (Escape, Ctrl+Enter) | instant swap of the chip and the field | — | tested (`editor.test.tsx`) |
+| A rendered call or raw block opens its field | the render stays where it was, the field appears under it at once; the render swaps to the typed source's as it compiles, the old image as placeholder | — | tested (`looks.test.tsx`); swap not watched |
+| A rendered `#table(..)` opens as a table | instant replace, caret in its first cell | — | tested (`editor.test.tsx`) |
+| Alt+F10 puts the keys on a bubble's buttons; arrows move the mark | the marked button's ring (`MARKED`, `ring-2 ring-ring`) moves at once, as the keyboard's own focus ring does | — | tested (`menus.test.tsx`: the keys act); ring not looked at |
+| Editor zoom (strip buttons, Ctrl/⌘ + − 0, Ctrl/⌘ + wheel) | instant: the text is laid out again at the new sizes, an eased scale would stretch it | — | tested (`strip.test.tsx`, `editor.test.tsx`) |

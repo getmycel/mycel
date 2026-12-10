@@ -7,7 +7,9 @@
 // Around the document: the block menu under the caret (`/`, `#`), the format
 // bubble over selected text, the link bubble at a link, the context menu
 // (right click, Shift+F10, the Menu key) and the block handle beside the
-// caret's block, which opens the same menu and drags the block.
+// caret's block, which opens the same menu and drags the block. Alt+F10
+// puts the keys on the bubble's buttons, Escape gives them back to the text
+// (`toolbarKeys.ts`).
 import { Text, View, type ContextMenuEvent, type GestureResponderEvent, type ViewProps, type ViewRef } from "nsh"
 import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
@@ -22,7 +24,8 @@ import { popupMenu } from "../ui/menu"
 import { menuEntries, menuTarget, runMenuEntry } from "./blockMenu"
 import { topBlockAt } from "./blocks"
 import FormatBubble from "./FormatBubble.vue"
-import { applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
+import { FORMAT_BUTTONS, FORMAT_MARKS, LINK_BUTTONS, applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
+import { createToolbarKeys } from "./toolbarKeys"
 import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
@@ -291,6 +294,47 @@ const slashOptions = computed(() =>
   (slash.state.value?.items ?? []).map((item) => ({ key: item.id, label: item.label, hint: item.hint })),
 )
 
+// ---- Alt+F10: the keys on the bubble's buttons ------------------------------------
+
+/** The buttons of the bubble shown, in the order the keys walk them; none for the block menu or the link editor. */
+const bubbleButtons = (): readonly string[] =>
+  bubble.value === "format" ? FORMAT_BUTTONS : bubble.value === "link" && !linkEditing.value ? LINK_BUTTONS : []
+/** Bumped to open the format bubble's colour menu from the keys. */
+const colorRequest = ref(0)
+const toolbar = createToolbarKeys({
+  count: () => bubbleButtons().length,
+  // A mark toggles and the keys stay; the colour menu and the link editor take them.
+  keeps: (index) => (FORMAT_MARKS as readonly string[]).includes(bubbleButtons()[index] ?? ""),
+  press: (index) => pressBubble(bubbleButtons()[index]),
+})
+function pressBubble(button: string | undefined) {
+  if ((FORMAT_MARKS as readonly string[]).includes(button ?? "")) return toggle(button as FormatMark)
+  if (button === "color") colorRequest.value++
+  else if (button === "link" || button === "edit") startLinkEdit()
+  else if (button === "open") openLink()
+  else if (button === "remove") {
+    removeLink(editor)
+    editor.focus()
+  }
+}
+editor.on("focus", () => toolbar.focused())
+editor.on("blur", () => toolbar.blurred())
+if (editor.isFocused) toolbar.focused()
+onUnmounted(() => toolbar.dispose())
+// The selection moving or the bubble changing gives the keys back to the text.
+// Compared as a key: nsh-vue's watch may run on any change it read, even one that leaves these alone (a mark toggled).
+let toolbarPlace = ""
+watch(
+  () => `${bubble.value}:${linkEditing.value}:${(tick.value, editor.selection.anchor)}:${editor.selection.head}`,
+  (place) => {
+    if (place !== toolbarPlace) toolbar.leave()
+    toolbarPlace = place
+  },
+  { immediate: true },
+)
+/** The button the keys are on, `null` while they are the text's. */
+const marked = computed(() => toolbar.active.value)
+
 function toggle(mark: FormatMark) {
   editor.run(toggleFormat(mark))
   editor.focus()
@@ -492,13 +536,14 @@ const classes = computed(() => ({
           :href="format.href"
           :label="extras.links.label(format.href)"
           :editing="linkEditing"
+          :marked="marked"
           @open="openLink"
           @edit="linkEditing = true"
           @remove="removeLink(editor)"
           @save="saveLink"
           @cancel="cancelLink"
         />
-        <FormatBubble v-else-if="bubble === 'format'" :format="format" @toggle="toggle" @color="color" @link="startLinkEdit" />
+        <FormatBubble v-else-if="bubble === 'format'" :format="format" :marked="marked" :colorRequest="colorRequest" @toggle="toggle" @color="color" @link="startLinkEdit" />
       </template>
       <template #contentLayer>
         <View ref="marker" class="absolute left-0 size-px" :style="{ top: markerTop }" />

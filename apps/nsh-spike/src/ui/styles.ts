@@ -87,3 +87,9 @@ export const MENU_HEADING = "px-2 pb-0.5 pt-1.5 text-xs font-medium text-muted-f
 
 /** The tooltip bubble. */
 export const TOOLTIP = "flex-row items-center gap-2 rounded-(--radius-sm) bg-foreground px-2 py-1 shadow-md"
+
+/**
+ * The keyboard's ring drawn by the app, for a control the keys act on while
+ * the focus stays elsewhere (a bubble's buttons after Alt+F10 in the editor).
+ */
+export const MARKED = "ring-2 ring-ring"

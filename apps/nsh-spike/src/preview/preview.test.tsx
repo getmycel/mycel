@@ -241,3 +241,18 @@ test("Remove unused (N) asks once and removes every file nothing reads", async (
   await app.waitFor("Deleted 2 files")
   expect(pages.calls.sort()).toEqual(["remove page-1 ch1.typ", "remove page-1 spare.png"].sort())
 })
+
+test("with the preview hidden the page still compiles, after a pause in the typing", async () => {
+  const app = await open(APP, DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.press("id:view-mode:edit")
+  await app.press("id:fx-bad")
+  // Not at the usual 150 ms: the full compile waits for a pause.
+  await app.wait(500)
+  expect(app.shows("id:errors-chip")).toBe(false)
+  await app.waitFor("id:errors-chip", { timeout: 4000 })
+  // Showing the preview compiles what it waited for at once.
+  await app.press("id:fx-good")
+  await app.press("id:view-mode:split")
+  await app.waitUntil(() => !app.shows("id:errors-chip"), { timeout: 1000 })
+})

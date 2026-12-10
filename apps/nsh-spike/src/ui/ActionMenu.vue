@@ -4,12 +4,12 @@
 // submenus are `nsh/base`'s `Menu`; the trigger stays pressed while it is open.
 import { Text, View } from "nsh"
 import { Menu, MenuItem, MenuSeparator, Submenu } from "nsh/base"
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import Icon from "./Icon.vue"
 import type { IconName } from "./icons"
 import { menuRows } from "./menu"
 import { POPUP_MOTION, WASH } from "./motion"
-import { FOCUS, ICON_BUTTON_FRAME, MENU_ITEM, MENU_LABEL, MENU_HEADING, MENU_SEPARATOR, MENU_SHORTCUT, POPUP, VARIANT_SURFACE, type IconTone, type Size } from "./styles"
+import { FOCUS, ICON_BUTTON_FRAME, MARKED, MENU_ITEM, MENU_LABEL, MENU_HEADING, MENU_SEPARATOR, MENU_SHORTCUT, POPUP, VARIANT_SURFACE, type IconTone, type Size } from "./styles"
 import Tooltip from "./Tooltip.vue"
 import type { MenuEntry } from "./types"
 
@@ -28,6 +28,10 @@ const props = withDefaults(
     iconTone?: IconTone
     /** The trigger is a sidebar row (`NavRow`'s look) labelled `text`, without a chevron: an action that opens a menu (Import…). */
     row?: boolean
+    /** The keys act on it while the focus stays elsewhere (a bubble's buttons after Alt+F10): its ring shows. */
+    marked?: boolean
+    /** Bumped to open the menu from the keyboard (Enter on it in a bubble); 0 asks nothing. */
+    openRequest?: number
     testID?: string
   }>(),
   { icon: "more", size: "md" },
@@ -35,6 +39,12 @@ const props = withDefaults(
 const emit = defineEmits<{ select: [id: string] }>()
 
 const open = ref(false)
+watch(
+  () => props.openRequest,
+  (request) => {
+    if (request) open.value = true
+  },
+)
 const rows = computed(() => menuRows(props.items))
 /** The trigger's icon (a default prop isn't narrowed in the template). */
 const icon = computed<IconName>(() => props.icon ?? "more")
@@ -47,6 +57,7 @@ const trigger = computed(
         ? `h-8 flex-row items-center gap-2 rounded-(--radius) px-2 ${VARIANT_SURFACE.ghost} ${FOCUS}`
         : `items-center justify-center ${ICON_BUTTON_FRAME[props.size ?? "md"]} ${VARIANT_SURFACE.ghost} ${FOCUS}`) +
     (open.value ? " bg-foreground/10" : "") +
+    (props.marked ? ` ${MARKED}` : "") +
     (props.triggerClass && !open.value ? ` ${props.triggerClass}` : ""),
 )
 const popup = `${POPUP} ${POPUP_MOTION.base}`

@@ -172,6 +172,42 @@ test("Enter edits a selected atom, Ctrl+Enter finishes, Escape cancels, Backspac
   await app.waitUntil(() => !source(app).includes("$") && source(app).includes("after"))
 })
 
+test("a press on a call edits it as raw Typst; Escape puts its source back", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\n#line(length: 30%)")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => /\n#line\(length: 30%\)\n/.test(source(app)))
+  await app.press("label:Edit #line(length: 30%)")
+  // A raw Typst block now, its field open on the call.
+  await app.waitFor("label:Typst source")
+  expect(app.value("label:Typst source")).toBe("#line(length: 30%)")
+  // Any Typst goes in, not only a call.
+  await app.type("label:Typst source", "#v(1pt)\n")
+  await app.waitUntil(() => source(app).includes("#v(1pt)\n#line(length: 30%)"))
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !source(app).includes("#v(1pt)") && source(app).includes("#line(length: 30%)") && app.count("label:Typst source") === 0)
+})
+
+test("a press on a raw #table(..) the table block holds opens it as a table", async () => {
+  const app = await atEnd()
+  // A raw Typst block whose source is written as a table (a call turned raw, then edited).
+  await app.type("id:editor", "\n#line()")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => /\n#line\(\)\n/.test(source(app)))
+  await app.press("label:Edit #line()")
+  await app.waitFor("label:Typst source")
+  await app.clear("label:Typst source")
+  await app.type("label:Typst source", "#table(columns: 2, [a], [b])")
+  await app.keyboard.press("mod+enter")
+  await app.waitUntil(() => source(app).includes("#table(columns: 2, [a], [b])"))
+  await app.press("label:Edit #table(columns: 2, [a], [b])")
+  // A table block: its cells are text in the editor, the caret in the first.
+  await app.waitUntil(() => app.count("label:Edit #table(columns: 2, [a], [b])") === 0)
+  await app.keyboard.press("end")
+  await app.type("id:editor", "x")
+  await app.waitUntil(() => /\[ax\]/.test(source(app)))
+})
+
 test("colour, highlight and the other call marks show in the editor", async () => {
   const app = await atEnd()
   for (const piece of ["\nA #text(purple)[violet]", " B #text(rgb(\"#1e88e5\"))[sky]", " C #highlight[lit]", " D #smallcaps[caps]", " x"]) {

@@ -166,3 +166,22 @@ export function createCompile(options: CompileOptions) {
 /** The font families a compile gave up finding (`CompileDetails.unresolved` lists them as `font <family>`). */
 export const missingFonts = (unresolved: readonly string[]): string[] =>
   [...new Set(unresolved.filter((entry) => entry.startsWith("font ")).map((entry) => entry.slice(5).trim()).filter(Boolean))]
+
+/** With the preview hidden (the pane in edit mode), how long after the last change the page compiles: main's `IDLE_RENDER_MS`. */
+export const IDLE_COMPILE_DELAY = 1500
+/** The pixel width a preview that was never shown compiles at: an A4 page's 595 points at 96 dpi and 2× (its crops are only cut from it). */
+export const HIDDEN_PIXELS = 1600
+
+/**
+ * What a pane asks its compile for (main's `PageView.vue: render`). Shown,
+ * the preview compiles at its width after the usual pause. Hidden, the
+ * editor's rendered blocks still need the pages they are cut from, so the
+ * page compiles at the width it was last shown at (or `HIDDEN_PIXELS`), but
+ * only after a pause in the typing; in source mode the source editor shows
+ * no rendered blocks, so it compiles as usual.
+ */
+export function compileAsk(shown: boolean, pixels: number, lastShown: number, sourceOpen: boolean): { width: number; wait: number | undefined } {
+  if (shown) return { width: pixels, wait: undefined }
+  const width = lastShown > 0 ? lastShown : HIDDEN_PIXELS
+  return { width, wait: sourceOpen ? undefined : IDLE_COMPILE_DELAY }
+}
