@@ -10,16 +10,12 @@
 
 const repo = "https://github.com/getmycel/mycel";
 
-/** Each platform's file name, for a version. */
+/** Each platform's file name, for a version (the NSH release's names). Linux only for now:
+ *  other platforms, and anything unknown, go to the releases page. */
 const files: Record<string, (v: string) => string> = {
-  appimage: (v) => `Mycel_${v}_amd64.AppImage`,
-  deb: (v) => `Mycel_${v}_amd64.deb`,
-  rpm: (v) => `Mycel-${v}-1.x86_64.rpm`,
-  "macos-arm64": (v) => `Mycel_${v}_aarch64.dmg`,
-  "macos-x64": (v) => `Mycel_${v}_x64.dmg`,
-  "windows-setup": (v) => `Mycel_${v}_x64-setup.exe`,
-  "windows-msi": (v) => `Mycel_${v}_x64_en-US.msi`,
-  android: (v) => `Mycel_${v}_android-arm64.apk`,
+  appimage: () => "Mycel-x86_64.AppImage",
+  deb: (v) => `mycel_${v}_amd64.deb`,
+  rpm: (v) => `mycel-${v}-1.x86_64.rpm`,
 };
 
 async function latestVersion(): Promise<string | undefined> {
