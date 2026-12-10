@@ -42,6 +42,7 @@ import { usePaneCommands } from "./src/pane/paneCommands"
 import { loadPageFiles, type PageFileEntry } from "./src/pane/pageFiles"
 import { closePane, openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
 import { layout } from "./src/shell/layout"
+import { useWindowTitle } from "./src/shell/windowTitle"
 import { startPanePrefs } from "./src/pane/prefs"
 import { relayEdit } from "./src/pane/sync"
 import SourcePane from "./src/source/SourcePane.vue"
@@ -96,6 +97,12 @@ const { page, readOnly } = pages
 const blocks = computed(() => page.value?.blocks ?? "")
 const shown = computed(() => (page.value ? store.get(page.value.id) : undefined))
 const linkedFile = computed(() => shown.value?.file ?? null)
+// The window is titled after the page shown (with a dot while its file is unsaved), or the document opened on its own.
+useWindowTitle(() =>
+  page.value
+    ? { title: shown.value?.title ?? page.value.title, dirty: linkedFile.value !== null && linked.dirty(page.value.id) }
+    : { title: doc.title.value, dirty: doc.dirty.value },
+)
 
 void store.start()
 onUnmounted(() => store.dispose())
