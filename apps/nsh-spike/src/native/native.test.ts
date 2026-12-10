@@ -11,6 +11,7 @@ import {
   openFolderProject,
   writeNewInFolder,
   readProjectFile,
+  readDroppedFiles,
   exportBundle,
   convertDocument,
   removeSetting,
@@ -324,4 +325,16 @@ test("a page's attributes are written by Rust, which refuses a page it can't wri
   )
   expect(isNotNative(refused)).toBe(false)
   expect(String(refused)).toMatch(/isn't open|no data folder/)
+})
+
+test("dropped files are read by Rust, which refuses a relative path or one that is gone", async () => {
+  const refused = (paths: string[]) =>
+    readDroppedFiles(paths).then(
+      () => "read",
+      (e: unknown) => e,
+    )
+  const relative = await refused(["thesis/main.typ"])
+  expect(isNotNative(relative)).toBe(false)
+  expect(String(relative)).toContain("isn't a full path")
+  expect(String(await refused(["/no/such/mycel-drop.typ"]))).toContain("mycel-drop.typ doesn't exist any more")
 })

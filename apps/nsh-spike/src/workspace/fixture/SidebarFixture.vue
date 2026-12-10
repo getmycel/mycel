@@ -46,16 +46,15 @@ const backend = memoryBackend({
       { path: "/home/me/projects/letter.typ", rel: "letter.typ", title: "letter" },
     ],
   },
-  // Import → Folder… picks this one: its document and the files it uses.
+  // Import → Folder… picks this one and reads every file in it, as a drop does.
   picks: ["/home/me/thesis"],
-  projectFiles: {
-    "/home/me/thesis/main.typ": {
-      source: '= Thesis\n#include "intro.typ"',
-      files: { "intro.typ": bytes("Intro"), "refs.bib": bytes("@book{a}") },
-    },
-  },
-  // What a drop on the sidebar reads, by the path dropped.
+  // What a drop on the sidebar (or a picked folder) reads, by its path.
   dropped: {
+    "/home/me/thesis": [
+      { path: "thesis/intro.typ", data: bytes("Intro") },
+      { path: "thesis/main.typ", data: bytes('= Thesis\n#include "intro.typ"') },
+      { path: "thesis/refs.bib", data: bytes("@book{a}") },
+    ],
     "/home/me/drop/memo": [
       { path: "memo/main.typ", data: bytes("= Memo") },
       { path: "memo/logo.svg", data: bytes("<svg/>") },

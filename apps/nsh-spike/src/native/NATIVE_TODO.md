@@ -200,27 +200,14 @@ Also lane S1 (2026-12-10), with no facade change: font requests are answered fro
   `set_attrs` that changes the title arg touches the title too. Test: a page with `title: [A *bold* title]`
   and a heading `Intro` is titled "A bold title"; `title: "x"` falls back to "Intro"; a `manual` title stays.
 
-- **`files.readDroppedFiles(paths)`** (lane S2, PARITY "Drop files or folders on the sidebar") → `Files::read_dropped(paths:
-  Vec<String>) -> Result<Vec<DroppedFile>, String>` in `ext/files.rs`, async (`blocking`), with `DroppedFile { path:
-  String, data: Vec<u8> }` (the TS `DroppedFile` in `src/native/files.ts`). A desktop `onFileDrop` gives `file:` URLs
-  only (`event.files` is empty off the web); `WorkspaceSidebar.vue` turns them into absolute paths and the store's
-  `importDropped` hands them here, then runs main's import pipeline (`src/workspace/importFiles.ts`) over what comes
-  back. What it must do (main: `web/utils/dropEntries.ts`):
-  1. Each path is a file or a folder. A file comes back under its name (`/home/me/a.typ` → `a.typ`); a folder is
-     walked, its files under the folder's name (`/home/me/thesis` → `thesis/main.typ`, `thesis/img/a.png`), `/`
-     between parts on every platform.
-  2. Left out: `.git`, `node_modules`, `__MACOSX` and `.DS_Store` at any depth, symbolic links (not followed), files
-     over 25 MB (`bundle.rs` `MAX_FILE_BYTES`); stop adding files once 200 MB in all are read (the TS
-     `MAX_IMPORT_BYTES`). A relative path, or one that doesn't exist, is an `Err` with a message for people.
-  3. Nothing is opened, linked, granted or put in Recent: the bytes are copied into a new workspace page.
-  4. Trust: the paths come from TS. If NSH lets Rust see the drop itself, read only paths the last drop named;
-     otherwise this reads any path the UI hands it, as `open_path` does for `.typ`/`.mycel`, and the reviewer
-     should accept that knowingly.
-  5. Test: a temp folder with `main.typ`, `img/a.png`, `.git/HEAD`, a link and a 26 MB file → `thesis/main.typ` and
-     `thesis/img/a.png` only; a lone file comes back under its name; a relative path is an `Err`.
-  Then replace the stub body with `Files.readDropped([...paths])`. `store.test.ts` and `workspace.test.tsx` drive the
-  TS side with the memory stand-in (`memoryBackend({ dropped })`); until then a desktop drop says "Import dropped
-  files isn't available yet". Once it is native, the store's `importFolder` should become `pickFolder` →
-  `readDroppedFiles([dir])` → `importEntries`, as main's folder import: every file of the folder comes along (not
-  only those the document refers to), nothing joins Recent, and a folder holding only a `.docx` or Markdown file
-  is converted (PARITY "Folder import").
+Done (lane S1, 2026-12-10): `files.readDroppedFiles(paths)` → `Files::read_dropped(paths)` in `ext/files.rs`, async,
+`DroppedFile { path, data }`. A file comes back under its name, a folder's files under the folder's name with `/`
+between parts, in name order; `.git`, `node_modules`, `__MACOSX`, `.DS_Store` and symbolic links (not followed) are
+left out at any depth, so are files over 25 MB, and once a file doesn't fit in 200 MB in all nothing more is added. A
+relative path, one that is gone or a top-level file that can't be read is an error for people ("thesis isn't a full
+path…", "a.typ doesn't exist any more."); an unreadable file or folder inside a dropped folder is left out. Nothing is
+opened, linked, granted or put in Recent. **Trust:** nsh-core 0.8.1 gives Rust no drop event of its own, so this reads
+any absolute path TS hands it, as `open_path` does (for review: accept or refuse that). The store's `importFolder` is now
+`pickFolder` → `readDroppedFiles([dir])` → `importEntries`, as main's: every file comes along, nothing joins Recent,
+a lone `.docx` or Markdown file is converted, an empty folder says so. Tests: `files.rs` `a_dropped_*`,
+`a_drop_should_stop_*`; `native.test.ts`; `store.test.ts` "a folder's import takes every file…".
