@@ -1,44 +1,17 @@
 /**
- * getmycel.dev's Worker: static assets, plus `/download/<platform>`, which
- * redirects to that platform's file in the latest published release.
- *
- * Release file names carry the version, so GitHub's `releases/latest/download/`
- * can't name them. The version comes from that release's `latest.json` (the
- * updater manifest, which skips drafts like the apps do), cached for a few
- * minutes. Anything unknown or failing goes to the releases page.
+ * getmycel.dev's Worker: static assets, plus `/download/<anything>`, which
+ * redirects to the latest GitHub release's page (older links named a file per
+ * platform; the page lists every file).
  */
 
-const repo = "https://github.com/getmycel/mycel";
-
-/** Each platform's file name, for a version (the NSH release's names). Linux only for now:
- *  other platforms, and anything unknown, go to the releases page. */
-const files: Record<string, (v: string) => string> = {
-  appimage: () => "Mycel-x86_64.AppImage",
-  deb: (v) => `mycel_${v}_amd64.deb`,
-  rpm: (v) => `mycel-${v}-1.x86_64.rpm`,
-};
-
-async function latestVersion(): Promise<string | undefined> {
-  const response = await fetch(`${repo}/releases/latest/download/latest.json`, {
-    cf: { cacheTtl: 300, cacheEverything: true },
-  });
-  if (!response.ok) return undefined;
-  const { version } = (await response.json()) as { version?: unknown };
-  return typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version) ? version : undefined;
-}
-
-function redirect(location: string): Response {
-  return new Response(null, { status: 302, headers: { location, "cache-control": "public, max-age=300" } });
-}
+const releases = "https://github.com/getmycel/mycel/releases/latest";
 
 export default {
   async fetch(request: Request, env: { ASSETS: Fetcher }): Promise<Response> {
     const { pathname } = new URL(request.url);
-    const platform = pathname.match(/^\/download\/([a-z0-9-]+)$/)?.[1];
-    if (!platform) return env.ASSETS.fetch(request);
-    const file = files[platform];
-    const version = file && (await latestVersion().catch(() => undefined));
-    if (!file || !version) return redirect(`${repo}/releases/latest`);
-    return redirect(`${repo}/releases/download/v${version}/${file(version)}`);
+    if (pathname === "/download" || pathname.startsWith("/download/")) {
+      return new Response(null, { status: 302, headers: { location: releases, "cache-control": "public, max-age=300" } });
+    }
+    return env.ASSETS.fetch(request);
   },
 };
