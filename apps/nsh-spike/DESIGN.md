@@ -242,14 +242,18 @@ The main screens in a real Linux window, light and dark, are taken by
 `screenshots.test.tsx` (skipped headless) into `screenshots/{light,dark}/`:
 01 the empty workspace, 02 a page with headings, a list, a table and math in
 Both, 03 source mode, 04 the command palette, 05 Settings, 06 a nested page
-tree, 07 the window at 1080 wide with the sidebar. The window comes out at
-nsh.json's 1280×800 (scale 2 here) whatever `open`'s `width` says, headless
-too, so 07 sets the viewport to 1080. `colorScheme` in `open` does switch a
-real window to dark. The pictures (about 4 MB, 2560×1600 each) are not
-committed; run the test to make them. The files rail is not taken: a page
-shows its Files tab only once it has a file, Files… on a page without one
-opens the system's file chooser, and a picture given by `paste` or
-`dropFiles` added no image in a real window. The finishing checklist was run
+tree, 07 the window at 1080 wide with the sidebar. The window opens at
+nsh.json's 1280×800 whatever `open`'s `width` says, headless too, and
+`colorScheme` in `open` does switch a real window to dark. Under Wayland KWin
+picks the screen and the window can't move itself: on this desk's 1080-wide
+portrait screen `setViewport(1280, …)` can't widen it, so the committed
+pictures (1.3 MB, added past the root `screenshots/` ignore) are 1080×800 at
+scale 1, all seven at that size. An earlier run landed on a wide screen at 1280×800
+(scale 2, 4 MB, not kept); findings seen only there say "at 1280". The files
+rail is not taken: a page shows its Files tab only once it has a file, Files…
+on a page without one opens the system's file chooser, and a picture given by
+`paste` or `dropFiles` added no image, no Files tab and no toast in a real
+window (New from template… was not tried). The finishing checklist was run
 on them (below, "Finishing checklist").
 
 What the real-window smoke run turned up, from its failure pictures at
@@ -280,6 +284,10 @@ What the real-window smoke run turned up, from its failure pictures at
   a new page. Fixed: the store says moves, deletes, imports and failures as
   toasts and only announces a new page or folder; the footer holds the menu
   and the cog, as main's.
+- Those toasts then covered the header: the toast overlay spanned the window's
+  width and took presses beside its card. Fixed in `ToastStack.vue` (the
+  overlay lets presses through, its card takes them), tested in
+  `dialogs.test.tsx`.
 - The paper stays white in dark, as it should.
 - Real-window driving (nsh test 0.8.1 on Linux): `keyboard.press` reaches a
   shortcut, a menu item or a focused input, never a focusable view's
@@ -297,7 +305,16 @@ What the real-window smoke run turned up, from its failure pictures at
 - **Colour and surfaces:** fixed the sidebar's two headings, "Pages" above the space switcher and "PAGES"
   above the tree (01, 06): main names the sidebar only for screen readers, so the shell's `Sidebar` does
   too. Dark is balanced except the rendered blocks (below).
-- **Hover, pressed, states, motion:** not checked: still pictures do not show them (the motion inventories above say what was tested).
+- **Hover, pressed, other states, motion and sound:** not checked: still pictures do not show them (the
+  motion inventories above say what was tested). The one state the pictures show, the selected row and the
+  focused dialog title (05, 06), is distinct from the rest.
+- **The `ui` layer, component standards:** not audited in this pass; only what the pictures show was
+  judged (control heights match across the header, the strips and the dialog buttons).
+- **Accessibility and keyboard:** not checked from pictures; the headless suite drives the keyboard paths,
+  and no screen reader was tried (PARITY, "Announcer").
+- **Platforms:** the pictures hold the content area only, so the window's own title bar isn't judged here.
+- **States of content:** the empty tree says "No pages yet." (01); checked at 1080 wide (all of the
+  committed set) and at 1280 (the earlier run), not at a larger text size.
 
 Not fixed, one line each (the screenshot it shows in):
 
@@ -310,7 +327,10 @@ Not fixed, one line each (the screenshot it shows in):
   view switch with one (01 against 02): it moves.
 - Settings' scroll ends mid-way through the last theme, cutting off "Mocha" under its swatch, with nothing
   showing the pickers and the dim slider below (05).
-- The command palette's last visible row is cut by the panel's bottom edge (04); the list scrolls.
+- The command palette's last visible row is cut by the panel's bottom edge (04, at 1280); the list scrolls.
+- A failed read of the pages or the workspaces is now only logged, and the tree says "No pages yet." (01
+  shows the empty state it falls back to): the cost of dropping the footer line, which said the failure.
+  Main says it in the tree ("Couldn't read the folder", role alert, `FolderProjects.vue`); the tree here needs that state.
 - The editor's blocks have no space between a list, a table and the next paragraph (02); the preview
   spaces them. This is the template's look in the editor; not compared with main.
 - Inline math shows its source as a code chip in the editor (02): main does the same (`source-view.ts`

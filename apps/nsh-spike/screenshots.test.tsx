@@ -18,8 +18,10 @@ const declare = REAL ? test : test.skip
 const LONG = 240_000
 /** Popups grow at `slow` (360 ms) and panels glide at `base` (240 ms): let them settle before a picture. */
 const SETTLE = 700
-// The window opens at nsh.json's 1280×800 whatever `open`'s size says; step 7 resizes it.
+// The window opens at nsh.json's 1280×800 whatever `open`'s size says, but KWin may put it on
+// a 1080-wide screen (seen: a dark run came out 1080×800 at scale 1), so each run sets its size.
 const WINDOW = { platform: "linux", network: "live" } as const
+const SIZE = { width: 1280, height: 800 } as const
 
 /** A page with a heading, a paragraph, a list, a table and math (inline and display). */
 const FIELD_NOTES = `= Field notes
@@ -84,6 +86,12 @@ function screens(scheme: ColorScheme): void {
     }
     try {
       // 1. The empty workspace: no pages yet, the welcome document open.
+      await app.setViewport(SIZE.width, SIZE.height)
+      const wide = await app
+        .waitUntil(() => app.layout("id:shell")?.width === SIZE.width, { timeout: 3_000 })
+        .then(() => true, () => false)
+      // A Wayland window can't place itself: on a narrower screen the pictures come out narrower.
+      if (!wide) console.warn(`screenshots (${scheme}): the window is ${app.layout("id:shell")?.width} wide, not ${SIZE.width}`)
       await compiled(app)
       await shot("01-empty-workspace")
 
@@ -135,16 +143,17 @@ function screens(scheme: ColorScheme): void {
 
       // 7. 1080 points wide with the sidebar (the smoke window): the editor side is under
       // 520, where the rail folds (as main's) and the editor zoom stays (as main's).
-      const { width, height } = app.layout("id:shell") ?? { width: 1280, height: 800 }
-      await app.setViewport(1080, 800)
+      await app.setViewport(1080, SIZE.height)
+      await until(app, "a 1080-wide window", () => app.layout("id:shell")?.width === 1080)
       await shot("07-narrow-1080")
-      await app.setViewport(width, height)
+      await app.setViewport(SIZE.width, SIZE.height)
 
       // Not taken: the page's files in the rail. A page shows its Files tab only once
       // it has a file, and Files… on a page with none opens the system's file chooser,
       // which no test can answer. Giving the page a picture failed in a real window
       // (nsh test 0.8.1, Linux): `paste` with `files` and `dropFiles` on the editor
-      // (`file://` + the test's `asset:` path) both added no image.
+      // (`file://` + the test's `asset:` path) both resolved, and 3 s later the page
+      // showed no image, no Files tab and no toast. New from template… was not tried.
     } catch (error) {
       await app.screenshot(`${dir}/failed.png`).catch(() => undefined)
       throw error
