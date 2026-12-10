@@ -168,8 +168,8 @@ const showsPage = (key: string) => {
 }
 /** The page pane `key` shows. */
 const pageOf = (key: string) => (key === "b" && ownSide.value ? pagesB.page.value : page.value)
-/** What the second pane's editor starts from: its own page's blocks, or the first pane's as it is now. */
-const sideBlocks = computed(() => (ownSide.value ? (pagesB.page.value?.blocks ?? "") : (editorBridge("a")?.blocks() ?? blocks.value)))
+/** What the second pane's editor starts from: its own page's blocks, or the first pane's as they are now. Read when the editor is made, not cached: the bridge's blocks are not reactive, and a cached read would keep an older document. */
+const sideBlocks = () => (ownSide.value ? (pagesB.page.value?.blocks ?? "") : (editorBridge("a")?.blocks() ?? blocks.value))
 /** The second pane's page's source (the preview's). */
 const sourceOfB = computed(() => (ownSide.value ? pagesB.source.value : pages.source.value))
 /** Both editors can take another pane's edits (`setBlocks`), so a mirror may edit the page too. */
@@ -381,7 +381,7 @@ const sourceB = sourceModeOf("b")
             <Editor
               v-for="generation in [ownSide ? pagesB.generation.value : pages.generation.value]"
               :key="generation"
-              :content="sideBlocks"
+              :content="sideBlocks()"
               :pageId="pageOf('b')?.id ?? null"
               :editable="sideEditable"
               pane="b"

@@ -43,8 +43,8 @@
 //   gallery, dragging: not ported yet (the lanes ran out of time); each is a
 //   `test.skip` at the end of this file. Their behaviour is tested headless
 //   (`workspace/*.test.tsx`, `pane/*.test.tsx`, `editor/**/*.test.tsx`).
-// - Split view and both panes (below) fail: the second pane's editor opens
-//   empty on a page filled in since it was made (DESIGN.md, second smoke lane).
+// - Both panes (below) fails: typing in the mirrored second pane does nothing
+//   (DESIGN.md, second smoke lane).
 import { expect, open, test, type App } from "nsh/test"
 import { PIN_HOLD } from "./src/pane/rail"
 import { realWindow } from "./src/smoke/realWindow"
@@ -195,6 +195,15 @@ async function welcomePage(app: App): Promise<void> {
   await pageWith(app, text, "Welcome to Mycel")
 }
 
+/**
+ * The sidebar hidden, so the editor is wide enough for the welcome heading on
+ * one line: beside the sidebar it wraps after "Welcome to", and End stops there.
+ */
+async function wideEditor(app: App): Promise<void> {
+  await app.keyboard.press("mod+alt+b")
+  await app.waitUntil(() => !app.shows("id:sidebar"))
+}
+
 // ---------------------------------------------------------------------------
 // The welcome page
 // ---------------------------------------------------------------------------
@@ -318,6 +327,7 @@ step("edit mode renders an edited block on its own, before the deferred full com
 step("crops swap without flicker while typing elsewhere", async () => {
   const app = await launch()
   await welcomePage(app)
+  await wideEditor(app)
   await until(app, "the crops", () => app.count("id:block-render") >= 2, 30_000)
   const crops = app.count("id:block-render")
   await app.press("id:editor >> text:Welcome to Mycel")
@@ -380,6 +390,7 @@ step("plugins work (built-in card listed, # command inserts it, unknown host blo
   await app.press("id:library-close")
   await app.waitUntil(() => !app.shows("id:library"))
   // The # menu's plugin command inserts the import and the call.
+  await wideEditor(app)
   await app.press("id:editor >> text:Welcome to Mycel")
   await app.keyboard.press("end")
   await app.keyboard.press("enter")
@@ -397,6 +408,9 @@ step("plugins work (built-in card listed, # command inserts it, unknown host blo
   await until(app, "the prompt names the host", () => app.texts().some((t) => t.includes("blocked.example")))
   await app.press("id:blocked-host-allow")
   await app.waitUntil(() => !app.shows("id:blocked-host"))
+  // The sidebar back, for its Mycel menu.
+  await app.keyboard.press("mod+alt+b")
+  await app.waitFor("id:sidebar")
   await app.press("id:mycel-menu")
   await app.press("Library…")
   await app.press("Plugins")
@@ -761,7 +775,7 @@ step("block sources edit in place, and Backspace removes an empty block", async 
   await app.type("label:Math source", "x^2")
   await app.keyboard.press("mod+enter")
   // Pressed once its render is drawn: a press as the chip gives way to the render can land on
-  // the view that goes (one run of five lost it).
+  // the view that goes (it was lost in one of two runs).
   await until(app, "the block's render", () => app.count("label:Math source") === 0 && app.count("id:block-render") > 0, 15_000)
   // Its source opens in its place: the chip it shows by is gone while the field is open.
   await app.press("label:Edit $ x^2 $")
@@ -919,13 +933,13 @@ step("both panes edit one document (typing on either side appears in both)", asy
   await app.keyboard.press("mod+\\")
   await until(app, "two editors", () => paneTitled(app, "b", "Notes") && app.count("id:editor >> text:Hello") === 2, 15_000)
   const both = (text: string) => app.count(`id:editor >> text:${text}`) === 2
-  await app.press("id:pane:b >> text:Hello")
+  await app.press("id:pane:b:editor >> text:Hello")
   await app.keyboard.press("end")
-  await app.type("id:pane:b >> id:editor", " right")
+  await app.type("id:pane:b:editor >> id:editor", " right")
   await until(app, "the right side's typing in both", () => both("Hello right"), 10_000)
-  await app.press("id:pane:a >> text:Hello right")
+  await app.press("id:pane:a:editor >> text:Hello right")
   await app.keyboard.press("end")
-  await app.type("id:pane:a >> id:editor", " left")
+  await app.type("id:pane:a:editor >> id:editor", " left")
   await until(app, "the left side's typing in both", () => both("Hello right left"), 10_000)
   // One pane closes; the other keeps the page.
   await app.press("id:pane-close:b")

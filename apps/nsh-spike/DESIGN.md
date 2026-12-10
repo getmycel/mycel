@@ -281,15 +281,20 @@ Second smoke lane (Q2, 2026-12-10), the steps ported since:
   or a source added from the `@` menu didn't show until the page was opened
   again. Fixed: the editor emits `filesChanged` when it writes a file of its
   page, and the workspace reads them again.
-- Not fixed: Ctrl+\ on a page made with New page and filled in (its Typst
-  pasted in the Typst view) opens the second pane with an empty block editor,
-  while its preview shows the page. Main shows the page in both editors, so
-  the "split view" and "both panes" smoke steps fail. Opening another page to
-  the side works. Cause not found: the mirror's start (`sideBlocks`:
-  `editorBridge("a").blocks()`, else the page's blocks as opened) is the first
-  place to look.
-- Not fixed: the rail's `PIN_HOLD`. Main unpins on the reader's wheel or key;
-  the NSH editor's scroll events don't say who scrolled, and its keys go to the
-  native input, so the hold stays.
+- Ctrl+\ on a page made with New page and filled in (its Typst pasted in the
+  Typst view) opened the second pane with an empty block editor, while its
+  preview showed the page. Fixed: the mirror's start (`sideBlocks` in
+  `Workspace.vue`) was a `computed`, which apparently kept an older read of the first
+  editor's blocks (they are not reactive); it is read as the editor is made.
+- Not fixed: typing in the mirrored second pane does nothing (no letter shows
+  on either side; seen in a real window, cause not looked into), so the "both
+  panes edit one document" smoke step fails. Main edits from either side. The
+  first place to look is `sideEditable` / `mirrors` in `Workspace.vue`.
+- The inline field's Escape binding is released whenever the field closes
+  (Enter and Backspace close it without a blur of their own).
+- Not fixed: the rail's `PIN_HOLD` (not looked into beyond `rail.ts`). Main
+  unpins on the reader's wheel or key; `rail.ts` hears only the editor's
+  scrolls (`bridge.onScroll`), which don't say who scrolled. Telling the
+  reader's wheel apart would need the editor to report it.
 - In a real window `open`'s `width: 760` was not kept (the window opened as
   wide as the others); `app.setViewport` resizes it.

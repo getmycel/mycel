@@ -282,7 +282,6 @@ watch(draft, (text) => {
 
 /** Escape: the source it opened with, the atom selected again. */
 function cancel() {
-  releaseEscape()
   if (!editing.value) return
   editing.value = false
   apply(original.value)
@@ -335,7 +334,6 @@ function remove() {
 
 /** The field lost the keyboard: what was typed stays (a block's is in the document already, an inline one's goes in now). */
 function blurred() {
-  releaseEscape()
   if (editing.value && inline.value) apply(draft.value)
   editing.value = false
 }
@@ -352,6 +350,11 @@ function releaseEscape() {
   unbindEscape?.()
   unbindEscape = undefined
 }
+// Released whenever the field closes (Enter and Backspace close it without a
+// blur of their own), and with the atom.
+watch(editing, (open) => {
+  if (!open) releaseEscape()
+})
 onUnmounted(releaseEscape)
 
 // A freshly made empty atom (the `$$ ` rule, the slash menu's Math) opens its
