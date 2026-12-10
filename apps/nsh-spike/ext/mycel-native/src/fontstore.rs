@@ -7,20 +7,49 @@
 //!
 //! The web and desktop apps answer an engine's font request from it (the
 //! engine package's `withFontStore`); [`crate::settle`] does the same here,
-//! reading the files from disk. The store is looked for in the app's bundled
-//! files (`fonts/store/`), then (a development build) where `bun run fonts`
-//! writes it in this repository, then in `MYCEL_FONT_STORE`.
+//! reading the files from disk. The app ships it ([`SHIPPED`], listed by
+//! `build.rs`), so the store is looked for in the app's bundled files
+//! (`@mycel-native/fonts/store/`), then (a development build) where `bun run
+//! fonts` writes it in this repository, then in `MYCEL_FONT_STORE`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
+use nsh_core::element::{AssetFile, AssetKind};
 use nsh_core::image::AssetBase;
 use serde_json::Value;
 
 /// Where `bun run fonts` writes the store, from this crate's folder: looked in
 /// by development builds only, so a release binary names no build machine's path.
 const REPO_STORE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/fonts/store");
+
+/// The store's folder among the app's bundled files: where `nsh package`
+/// puts [`SHIPPED`] (`asset:/@<package>/…` is `<bundled files>/@<package>/…`).
+const BUNDLED_STORE: &str = concat!("@", env!("CARGO_PKG_NAME"), "/fonts/store");
+
+/// File `uri` of the store, `source` where it was when the crate was built:
+/// a plain file, so the engine doesn't take the fonts for the UI's. The path
+/// is kept only where `assets!()` keeps it (development builds and the
+/// toolchain's description of the app, which `nsh package` copies from).
+const fn store_file(uri: &'static str, source: &'static str) -> AssetFile {
+    AssetFile {
+        uri,
+        source: if nsh_core::element::DECLARATIONS || cfg!(debug_assertions) { Some(source) } else { None },
+        kind: AssetKind::File,
+    }
+}
+
+/// The store's files the app ships, `index.json` included: empty when the
+/// crate was built where `bun run fonts` never ran (`build.rs`).
+pub(crate) const SHIPPED: &[AssetFile] = include!(concat!(env!("OUT_DIR"), "/font_store_assets.rs"));
+
+/// The targets [`SHIPPED`] goes to: not the web, whose bundled files are
+/// URLs this module doesn't read.
+pub(crate) const SHIPPED_TO: &[nsh_core::platform::Os] = {
+    use nsh_core::platform::Os;
+    &[Os::Linux, Os::MacOs, Os::Windows, Os::Ios, Os::Android]
+};
 
 /// The app's bundled-file folders, once a call that knows them ran.
 static ASSET_DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
@@ -38,15 +67,18 @@ pub(crate) fn locate(asset_base: Option<&AssetBase>) {
 
 /// The store's folder: the first candidate that has an `index.json`.
 fn store_dir() -> Option<PathBuf> {
-    let bundled = ASSET_DIRS
-        .get()
-        .into_iter()
-        .flatten()
-        .map(|dir| dir.join("fonts").join("store"));
     let repo = cfg!(debug_assertions).then(|| PathBuf::from(REPO_STORE));
     let others = [repo, std::env::var_os("MYCEL_FONT_STORE").map(PathBuf::from)];
-    bundled
-        .chain(others.into_iter().flatten())
+    store_dir_in(ASSET_DIRS.get().map_or(&[], Vec::as_slice), others.into_iter().flatten())
+}
+
+/// The first of the bundled files' stores (each of `asset_dirs` joined
+/// with [`BUNDLED_STORE`]), then `others`, that has an `index.json`.
+fn store_dir_in(asset_dirs: &[PathBuf], others: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    asset_dirs
+        .iter()
+        .map(|dir| dir.join(BUNDLED_STORE))
+        .chain(others)
         .find(|dir| dir.join("index.json").is_file())
 }
 
@@ -199,6 +231,37 @@ mod tests {
         let dir = store_with("escape", INDEX, &[]);
         std::fs::write(dir.parent().unwrap().join("secret.otf"), b"s").unwrap();
         assert_eq!(fonts_in(&dir, &read_index(&dir), "escape"), None);
+    }
+
+    #[test]
+    fn the_store_among_the_bundled_files_should_be_found_before_the_others() {
+        // `nsh package` puts the shipped store at `<bundled files>/@mycel-native/fonts/store/`.
+        let assets = std::env::temp_dir().join(format!("mycel-native-fontstore-bundled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&assets);
+        let bundled = assets.join("@mycel-native").join("fonts").join("store");
+        std::fs::create_dir_all(&bundled).unwrap();
+        std::fs::write(bundled.join("index.json"), "{}").unwrap();
+        let other = store_with("other", "{}", &[]);
+        assert_eq!(store_dir_in(std::slice::from_ref(&assets), [other.clone()]), Some(bundled));
+        assert_eq!(store_dir_in(&[], [other.clone()]), Some(other));
+        assert_eq!(store_dir_in(&[assets.join("nothing-here")], []), None);
+    }
+
+    #[test]
+    fn the_shipped_store_should_be_plain_files_in_the_bundled_store_folder() {
+        let prefix = format!("asset:/{BUNDLED_STORE}/");
+        for file in SHIPPED {
+            assert_eq!(file.kind, AssetKind::File, "{}", file.uri);
+            assert!(file.uri.starts_with(&prefix), "{}", file.uri);
+            assert!(file.source.is_some_and(|source| Path::new(source).is_file()), "{}", file.uri);
+        }
+    }
+
+    #[test]
+    fn the_shipped_store_should_have_its_index_when_the_repository_has_the_store() {
+        let has_store = Path::new(REPO_STORE).join("index.json").is_file();
+        let shipped_index = SHIPPED.iter().any(|file| file.uri.ends_with("/fonts/store/index.json"));
+        assert_eq!(shipped_index, has_store);
     }
 
     #[test]

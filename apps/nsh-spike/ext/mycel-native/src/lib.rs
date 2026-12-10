@@ -44,6 +44,7 @@ fn native(registry: &mut Registry) {
     // window and without reaching a running Mycel.
     thumbnail::run_if_asked();
     registry
+        .assets_for(fontstore::SHIPPED_TO, fontstore::SHIPPED)
         .module::<Typst>()
         .module::<Samples>()
         .module::<files::Files>()

@@ -90,7 +90,7 @@ library's version (main's `pinLocalImports`, in `Typst.templateStarter`). Univer
 app's data folder (`packages/<namespace>/<name>-<version>.tar.gz`), so `cachedPackages` / `clearPackageCache` are real.
 Family aliases: a font request for a family Mycel can't ship is answered with `alias_family` to its stand-in
 (`scripts/font-store.ts`'s alias table, copied into `settle.rs`), which helps only where an engine has the stand-in
-(installed on the system or added to the library); the font store itself isn't shipped (PARITY "Runtime fonts").
+(installed on the system or added to the library); the package ships the font store since lane N (PARITY "Runtime fonts").
 
 The workspaces (`listWorkspaces`, `currentWorkspace`, `createWorkspace`, `renameWorkspace`, `switchWorkspace`,
 `deleteWorkspace`, `workspaceSettings`, `setWorkspaceSettings`) are done: `ext/workspaces.rs`, module `Workspaces`, keeps
@@ -182,7 +182,7 @@ refuses a page not open or read-only, saves against the same snapshot check as `
 `page_attrs_should_*`.
 
 Also lane S1 (2026-12-10), with no facade change: font requests are answered from Mycel's font store
-(`ext/fontstore.rs`, from `settle.rs`), found in the bundled files' `fonts/store/`, the repo's
+(`ext/fontstore.rs`, from `settle.rs`), found in the bundled files' `@mycel-native/fonts/store/` (shipped since lane N: `build.rs` lists the store as plain files, `Registry::assets_for`), the repo's
 `apps/web/public/fonts/store` or `MYCEL_FONT_STORE` (`Typst.compile` now takes `sys` for the bundled files' folder);
 `Files.openRecent` drops a file that is gone and says so; the first run also seeds from the old
 `eu.snoozyman.mycel` folder.
