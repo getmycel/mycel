@@ -189,16 +189,12 @@ Also lane S1 (2026-12-10), with no facade change: font requests are answered fro
 
 ## Open (2026-12-10)
 
-- **The template's title as the automatic title** (lane S2, PARITY "Automatic page title", no facade change):
-  `auto_title` in `ext/workspace.rs` takes the first heading, else the first text, as main does, but main's
-  `autoTitle` (`web/composables/useEditorSession.ts`) takes the template's `title` argument first. Once
-  `Pages::set_attrs` (above) keeps the page's `attrs.template`, `edit` and `follow_content` should title an
-  `auto` page from it: the arg of `attrs.template.args` whose `name` is `"title"`, its `value` (Typst code)
-  unwrapped as main's `unwrapContent` (`core/packages/editor/src/content.ts`: only a `[…]` content block whose
-  closing bracket ends the value, `\` escaping one character; anything else, a string included, gives nothing),
-  then `*`, `_`, `` ` `` and `\` removed, trimmed, at most 80 characters; empty → the heading as now. A
-  `set_attrs` that changes the title arg touches the title too. Test: a page with `title: [A *bold* title]`
-  and a heading `Intro` is titled "A bold title"; `title: "x"` falls back to "Intro"; a `manual` title stays.
+Done (lane S1, 2026-12-10), no facade change: the template's title is the automatic title. `page_title` in
+`ext/workspace.rs` takes `template_title` (the `attrs.template` arg named `"title"`, its value unwrapped as the
+editor's `unwrapContent` by `unwrap_content`, then `*`, `_`, `` ` `` and `\` removed, trimmed, at most 80
+characters; a string or anything else gives nothing) before `auto_title`'s heading or text. `Pages::edit` and
+`followContent` (`content_title`) use it; `Pages::set_attrs` retitles a page not named by hand when the template's
+title changes, removed included. Tests: `workspace.rs` `unwrap_content_should_*`, `the_template_s_title_should_*`.
 
 Done (lane S1, 2026-12-10): `files.readDroppedFiles(paths)` → `Files::read_dropped(paths)` in `ext/files.rs`, async,
 `DroppedFile { path, data }`. A file comes back under its name, a folder's files under the folder's name with `/`
