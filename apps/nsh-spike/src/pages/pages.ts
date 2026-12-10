@@ -64,6 +64,8 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
   const page = shallowRef<Page | null>(null)
   /** The open page's Typst, for the preview. */
   const source = ref("")
+  /** The open page's document attributes, for the preview: its Typst doesn't carry `defaultTemplateArgs`. */
+  const attrs = shallowRef<DocAttrs>({})
   /** Why the open page is read-only (`"checking"` until checked), or `null` when edits are written. */
   const readOnly = ref<string | null>("checking")
   /** Bumped per page opened, so each gets an editor of its own (and its own undo). */
@@ -122,7 +124,10 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
     writeAttrs(edit.id, edit.blocks)
     attempt(() => {
       const typst = io.edit(edit.id, edit.blocks)
-      if (page.value?.id === edit.id) source.value = typst
+      if (page.value?.id === edit.id) {
+        source.value = typst
+        attrs.value = attrsOfBlocks(edit.blocks)
+      }
       options.changed?.()
     })
   }
@@ -167,6 +172,7 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
         readOnly.value = "checking"
         source.value = opened.source
         savedAttrs = { id, attrs: attrsOfBlocks(opened.blocks) }
+        attrs.value = savedAttrs.attrs
         page.value = opened
         generation.value++
       } catch (e) {
@@ -195,7 +201,7 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
     timer = setTimeout(flush, WRITE_DELAY)
   }
 
-  return { page, source, readOnly, generation, error, open, close, ready, edit, flush, forget }
+  return { page, source, attrs, readOnly, generation, error, open, close, ready, edit, flush, forget }
 }
 
 export type PagesState = ReturnType<typeof usePages>

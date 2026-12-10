@@ -33,6 +33,19 @@ pub(crate) fn main(doc: &Node) -> String {
     format!("{template}{CHECKBOXES}\n#include \"{DOC_PATH}\"\n")
 }
 
+/// The main file around page `source`, with `default_args` (JSON
+/// `[{ name, value }]`, the page's `defaultTemplateArgs`): the Typst text
+/// doesn't carry those options, only the editor's document does (main's
+/// engine host compiles the block document, attributes and all). Text that
+/// isn't JSON is left out.
+pub(crate) fn main_of(source: &str, default_args: Option<&str>) -> String {
+    let mut doc = mycel_doc_model::from_typst(source);
+    if let Some(args) = default_args.and_then(|text| serde_json::from_str::<Value>(text).ok()) {
+        doc.attrs.insert(DEFAULT_ARGS_ATTR.into(), args);
+    }
+    main(&doc)
+}
+
 /// `#show: mycel-default`, with the page's named options.
 fn show(args: Option<&Value>) -> String {
     let named: Vec<String> = args
@@ -111,6 +124,14 @@ mod tests {
             serde_json::json!([{ "name": "paper", "value": "\"a5\"" }, { "name": "font", "value": "\"Inter\"" }]),
         );
         assert!(main(&doc).contains("#show: mycel-default.with(paper: \"a5\", font: \"Inter\")"));
+    }
+
+    #[test]
+    fn options_given_beside_the_typst_should_reach_the_default_template() {
+        let args = r#"[{ "name": "paper", "value": "\"a5\"" }]"#;
+        assert!(main_of("= Hi", Some(args)).contains("#show: mycel-default.with(paper: \"a5\")"));
+        assert!(main_of("= Hi", Some("not json")).contains("\n#show: mycel-default\n"));
+        assert!(main_of("= Hi", None).contains("\n#show: mycel-default\n"));
     }
 
     #[test]

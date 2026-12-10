@@ -386,6 +386,7 @@ const sourceB = sourceModeOf("b")
           :pane="pane"
           :source="sourceModeOf(pane.key).previewSource(pane.key === 'b' ? sourceOfB : page ? pages.source.value : doc.source.value)"
           :engine="engineOf(pane.key)"
+          :defaultArgs="(pane.key === 'b' && ownSide ? pagesB.attrs.value : page ? pages.attrs.value : {}).defaultTemplateArgs ?? null"
         />
       </template>
     </AppShell>

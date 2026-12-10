@@ -360,15 +360,19 @@ export function removeEngineFile(engineId: EngineId, path: string): Promise<bool
 /**
  * Compiles page `source` in engine `engineId` inside the preview's main file,
  * fetching packages and allowed `request()`s until it settles; pages are PNGs
- * `width` pixels wide.
+ * `width` pixels wide. `defaultArgs` is the page's `defaultTemplateArgs`
+ * (`[{ name, value }]`): the Typst text doesn't carry the default template's
+ * options, so they go beside it (main's engine host compiles the block
+ * document, which has them).
  */
-export function compile(engineId: EngineId, source: string, width: number): Promise<Compiled> {
-  return Typst.compile(engineId, source, width)
+export function compile(engineId: EngineId, source: string, width: number, defaultArgs: unknown = null): Promise<Compiled> {
+  return Typst.compile(engineId, source, width, defaultArgs == null ? null : JSON.stringify(defaultArgs))
 }
 
-/** `compile` of a block document: serialized to Typst first. */
+/** `compile` of a block document: serialized to Typst first, its default template's options beside it. */
 export async function compileBlocks(engineId: EngineId, blocks: BlockJson, width: number): Promise<Compiled> {
-  return Typst.compile(engineId, await toTypst(blocks), width)
+  const attrs = (JSON.parse(blocks) as { attrs?: Record<string, unknown> }).attrs
+  return compile(engineId, await toTypst(blocks), width, attrs?.defaultTemplateArgs ?? null)
 }
 
 /**

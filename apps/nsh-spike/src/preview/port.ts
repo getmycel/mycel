@@ -10,8 +10,8 @@ import { isNotNative } from "../native/not-native"
 export type { BlockSpan, Compiled, CompileDetails, Jump, PagePoint, Serialized } from "../native/engine"
 
 export interface EnginePort {
-  /** Compiles `source` in engine `id`; pages are PNGs `width` pixels wide. */
-  compile(id: engine.EngineId, source: string, width: number): Promise<engine.Compiled>
+  /** Compiles `source` in engine `id`; pages are PNGs `width` pixels wide; `defaultArgs` are the page's default-template options. */
+  compile(id: engine.EngineId, source: string, width: number, defaultArgs?: unknown): Promise<engine.Compiled>
   /** What the last compile knew besides its pages, or `null` where Rust doesn't say yet. */
   details(id: engine.EngineId): Promise<engine.CompileDetails | null>
   /** Where a click on a page leads, or `null`. */
@@ -33,7 +33,7 @@ export async function degrade<T, F>(run: () => Promise<T>, fallback: F): Promise
 }
 
 const facade: EnginePort = {
-  compile: (id, source, width) => engine.compile(id, source, width),
+  compile: (id, source, width, defaultArgs) => engine.compile(id, source, width, defaultArgs),
   details: (id) => degrade(() => engine.compileDetails(id), null),
   jumpFromClick: (id, page, x, y) => degrade(() => engine.jumpFromClick(id, page, x, y), null),
   jumpFromCursor: (id, path, offset) => degrade(() => engine.jumpFromCursor(id, path, offset), []),

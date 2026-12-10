@@ -376,9 +376,17 @@ pub struct Typst;
 impl Typst {
     /// Compiles page `source` in engine `engine` (made on first use, one per
     /// open document), inside the preview's main file: the default template
-    /// unless the page has its own, and task items as checkboxes. The pages
-    /// are drawn `width` pixels wide, as wide as they show on the screen.
-    pub async fn compile(engine_id: u32, source: String, width: u32, sys: System) -> Result<Compiled, String> {
+    /// unless the page has its own (with the page's options for it,
+    /// `default_args`, JSON the Typst text doesn't carry), and task items as
+    /// checkboxes. The pages are drawn `width` pixels wide, as wide as they
+    /// show on the screen.
+    pub async fn compile(
+        engine_id: u32,
+        source: String,
+        width: u32,
+        default_args: Option<String>,
+        sys: System,
+    ) -> Result<Compiled, String> {
         let started = Instant::now();
         // The font store may be among the app's bundled files.
         fontstore::locate(sys.asset_base.as_ref());
@@ -386,7 +394,7 @@ impl Typst {
         {
             let engine = Arc::clone(&engine);
             blocking(move || {
-                let main = preview::main(&mycel_doc_model::from_typst(&source));
+                let main = preview::main_of(&source, default_args.as_deref());
                 let (year, month, day) = details::today();
                 let mut engine = lock(&engine);
                 engine.world.set_today(year, month, day);

@@ -81,17 +81,17 @@ export function createCompile(options: CompileOptions) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let compilingTimer: ReturnType<typeof setTimeout> | undefined
   let runs = 0
-  let wanted: { source: string; width: number } | null = null
+  let wanted: { source: string; width: number; defaultArgs: unknown } | null = null
   let disposed = false
 
-  async function run(source: string, width: number) {
+  async function run(source: string, width: number, defaultArgs: unknown) {
     const id = ++runs
     clearTimeout(compilingTimer)
     compilingTimer = setTimeout(() => {
       if (id === runs) compiling.value = true
     }, compilingAfter)
     try {
-      const out = await port().compile(options.engine(), source, width)
+      const out = await port().compile(options.engine(), source, width, defaultArgs)
       if (id !== runs || disposed) return
       if (out.ok) {
         previous.value = pages.value
@@ -121,8 +121,8 @@ export function createCompile(options: CompileOptions) {
   function start() {
     clearTimeout(timer)
     if (!wanted || wanted.width <= 0) return
-    const { source, width } = wanted
-    void run(source, width)
+    const { source, width, defaultArgs } = wanted
+    void run(source, width, defaultArgs)
   }
 
   return {
@@ -139,10 +139,15 @@ export function createCompile(options: CompileOptions) {
     compiling,
     failure,
     used,
-    /** Compiles `source` drawn `width` pixels wide, `delay` ms from now (a newer call replaces this one); a width of 0 only waits. */
-    request(source: string, width: number, wait: number = delay) {
+    /**
+     * Compiles `source` drawn `width` pixels wide, `delay` ms from now (a newer
+     * call replaces this one); a width of 0 only waits. `defaultArgs` are the
+     * page's default-template options (`defaultTemplateArgs`), which its Typst
+     * doesn't carry.
+     */
+    request(source: string, width: number, wait: number = delay, defaultArgs: unknown = null) {
       if (disposed) return
-      wanted = { source, width }
+      wanted = { source, width, defaultArgs }
       clearTimeout(timer)
       if (width <= 0) return
       timer = setTimeout(start, wait)

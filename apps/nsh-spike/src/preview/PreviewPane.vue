@@ -18,7 +18,8 @@ import { missingFonts } from "./compile"
 import { holdPreview, previewFor, releasePreview } from "./registry"
 import { PAGE_GAP, wheelFactor, zoomKey } from "./zoom"
 
-const props = defineProps<{ pane: PaneContext; source: string; engine: number }>()
+/** `defaultArgs`: the page's `defaultTemplateArgs`, which its Typst doesn't carry. */
+const props = defineProps<{ pane: PaneContext; source: string; engine: number; defaultArgs?: unknown }>()
 
 const preview = previewFor(props.pane.key)
 holdPreview(props.pane.key)
@@ -39,8 +40,8 @@ session.view.value = { scrollTo: (offset, animated) => scroller.value?.scrollTo(
 /** A hidden preview side has no width: nothing compiles for it until it shows. */
 const width = computed(() => (props.pane.mode === "edit" ? 0 : session.pixels.value))
 watch(
-  () => [props.source, width.value, props.engine] as const,
-  ([source, pixels]) => compile.request(source, pixels),
+  () => [props.source, width.value, props.engine, JSON.stringify(props.defaultArgs ?? null)] as const,
+  ([source, pixels]) => compile.request(source, pixels, undefined, props.defaultArgs ?? null),
   { immediate: true },
 )
 watch(

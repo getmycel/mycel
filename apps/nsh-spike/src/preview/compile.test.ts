@@ -166,3 +166,21 @@ test("the fonts a compile couldn't find are named, once each", () => {
   expect(missingFonts(["@preview/x:1.0.0", "font Inter", "font Inter", "font  Lora ", "https://example.com/a"])).toEqual(["Inter", "Lora"])
   expect(missingFonts([])).toEqual([])
 })
+
+test("the page's default-template options go to the engine beside its Typst", async () => {
+  const seen: unknown[] = []
+  const port = fakePort({
+    async compile(_id, source, width, defaultArgs): Promise<Compiled> {
+      seen.push(defaultArgs)
+      return { ok: true, pages: [`page:${source}@${width}`], problems: [], blocked: [] }
+    },
+  })
+  const { compile } = make({}, port)
+  const args = [{ name: "paper", value: '"a5"' }]
+  compile.request("= Hi", 500, undefined, args)
+  await sleep(40)
+  compile.request("= Hi", 500)
+  await sleep(40)
+  expect(seen).toEqual([args, null])
+  compile.dispose()
+})
