@@ -8,6 +8,7 @@
 //   thesis.typ             an open file, with unsaved changes
 import { Text, View } from "nsh"
 import { ref } from "vue"
+import ToastStack from "../../dialogs/ToastStack.vue"
 import AppShell from "../../shell/AppShell.vue"
 import { askClose, confirmDelete, confirmDeleteWorkspace } from "../confirm"
 import { useWorkspaceCommands } from "../commands"
@@ -101,5 +102,7 @@ useWorkspaceCommands(store, () => shown.value)
         </View>
       </template>
     </AppShell>
+    <!-- What the store says comes as a toast. -->
+    <ToastStack />
   </View>
 </template>

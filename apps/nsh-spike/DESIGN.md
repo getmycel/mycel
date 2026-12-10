@@ -238,10 +238,26 @@ offline badge. Written before the code; "tested" means a headless test drives th
 
 ## Screenshot review (2026-12-10)
 
-The screenshots of the main screens in light and dark are not taken yet: the
-acceptance lane ran out of time after the smoke port (`smoke.test.tsx`). What the
-real-window smoke run turned up, from its failure pictures at 1080×800 in the
-desktop's dark appearance:
+The main screens in a real Linux window, light and dark, are taken by
+`screenshots.test.tsx` (skipped headless) into `screenshots/{light,dark}/`:
+01 the empty workspace, 02 a page with headings, a list, a table and math in
+Both, 03 source mode, 04 the command palette, 05 Settings, 06 a nested page
+tree, 07 the window at 1080 wide with the sidebar. The window opens at
+nsh.json's 1280×800 whatever `open`'s `width` says, headless too, and
+`colorScheme` in `open` does switch a real window to dark. Under Wayland KWin
+picks the screen and the window can't move itself: on this desk's 1080-wide
+portrait screen `setViewport(1280, …)` can't widen it, so the committed
+pictures (1.3 MB, added past the root `screenshots/` ignore) are 1080×800 at
+scale 1, all seven at that size. An earlier run landed on a wide screen at 1280×800
+(scale 2, 4 MB, not kept); findings seen only there say "at 1280". The files
+rail is not taken: a page shows its Files tab only once it has a file, Files…
+on a page without one opens the system's file chooser, and a picture given by
+`paste` or `dropFiles` added no image, no Files tab and no toast in a real
+window (New from template… was not tried). The finishing checklist was run
+on them (below, "Finishing checklist").
+
+What the real-window smoke run turned up, from its failure pictures at
+1080×800 in the desktop's dark appearance:
 
 - The document rail holds the chosen heading for `PIN_HOLD` (900 ms) after a
   press on it, so a scroll right after it does not move the mark. Main unpins
@@ -259,11 +275,22 @@ desktop's dark appearance:
   and Enter only). Fixed: the inline field binds Escape (`keymap`,
   `overFocused`) while it has the keyboard, as `SourceField` does.
 - At 1080 points with the sidebar shown, the editor side is under 520, so the
-  editor's zoom controls and the rail hide; the editor's text column is narrow.
+  editor's zoom controls and the rail hid. Main folds the rail there too
+  (`PageView.vue`, `NARROW_SIDE_PX`) but always shows the zoom. Fixed: the
+  zoom now hides by width only while two panes show (their strip also holds
+  the pane's title and Close); the rail folds to its tab strip, as main's (07).
 - A press on the editor shortly after switching to Editor mode was lost twice in
   a row; two seconds later it worked. Cause not looked into.
-- The sidebar footer shows "New page" beside "Mycel ▾" after a page is made: it
-  looks like the live region's announcement drawn on screen. Not confirmed.
+- The sidebar footer showed "New page" beside "Mycel ▾" after a page was made:
+  the store's last message, drawn as a live region. Main has no such line: it
+  says a workspace action's outcome as a toast (`notify`) and says nothing of
+  a new page. Fixed: the store says moves, deletes, imports and failures as
+  toasts and only announces a new page or folder; the footer holds the menu
+  and the cog, as main's.
+- Those toasts then covered the header: the toast overlay spanned the window's
+  width and took presses beside its card. Fixed in `ToastStack.vue` (the
+  overlay lets presses through, its card takes them), tested in
+  `dialogs.test.tsx`.
 - The paper stays white in dark, as it should.
 - Real-window driving (nsh test 0.8.1 on Linux): `keyboard.press` reaches a
   shortcut, a menu item or a focused input, never a focusable view's
@@ -298,3 +325,47 @@ Second smoke lane (Q2, 2026-12-10), the steps ported since:
   reader's wheel apart would need the editor to report it.
 - In a real window `open`'s `width: 760` was not kept (the window opened as
   wide as the others); `app.setViewport` resizes it.
+
+### Finishing checklist (screenshots 01–07, light and dark)
+
+- **Radius:** passed. Controls 6pt, popups and dialogs 8pt, rows 4pt; pills only on the segmented controls.
+- **Typography:** passed, with the findings below. The editor's text is the template's (Mycel's default), not UI type.
+- **Spacing and alignment:** fixed the dialog title's focus ring, which touched the title's first letter (05):
+  it now sits 6pt outside the text, the text still on the dialog's edge (`ui/Dialog.vue`).
+- **Colour and surfaces:** fixed the sidebar's two headings, "Pages" above the space switcher and "PAGES"
+  above the tree (01, 06): main names the sidebar only for screen readers, so the shell's `Sidebar` does
+  too. Dark is balanced except the rendered blocks (below).
+- **Hover, pressed, other states, motion and sound:** not checked: still pictures do not show them (the
+  motion inventories above say what was tested). The one state the pictures show, the selected row and the
+  focused dialog title (05, 06), is distinct from the rest.
+- **The `ui` layer, component standards:** not audited in this pass; only what the pictures show was
+  judged (control heights match across the header, the strips and the dialog buttons).
+- **Accessibility and keyboard:** not checked from pictures; the headless suite drives the keyboard paths,
+  and no screen reader was tried (PARITY, "Announcer").
+- **Platforms:** the pictures hold the content area only, so the window's own title bar isn't judged here.
+- **States of content:** the empty tree says "No pages yet." (01); 07 is the same picture as 06 in both
+  schemes (the window was already 1080 wide); checked at 1080 wide (all of the
+  committed set) and at 1280 (the earlier run), not at a larger text size.
+
+Not fixed, one line each (the screenshot it shows in):
+
+- Dark: a rendered math or Typst block sits on a white box in the editor (02, 06, 07 dark). Main draws the
+  renders as ink on transparent and inverts them in dark (`style.css` `--render-filter`, not for
+  `data-opaque` crops); here the crops come from the paper's opaque PNG, so a filter alone would invert
+  coloured figures too.
+- The header's title reads "Untitled" on the welcome document, whose heading is "Welcome to Mycel" (01).
+- The status line "Compiled in N ms" sits beside the title with no page open and at the far end beside the
+  view switch with one (01 against 02): it moves.
+- Settings' scroll ends mid-way through the last row of themes: at 1280 it cut off "Mocha" under its
+  swatch, at 1080 the swatch itself, with nothing showing the pickers and the dim slider below (05).
+- Settings' title, focused as the dialog opens, wears a full-width ring that reads like a text field (05).
+- The command palette's last visible row is cut by the panel's bottom edge (04, at 1280); the list scrolls.
+- Regression from this review: a failed read of the pages or the workspaces is now only logged, and the
+  tree says "No pages yet." (01 shows that empty state); the footer line used to say the failure. Saying it
+  as an error toast instead fails `shortcuts.test.tsx` ("each app shortcut…": its failure screen lacks the new page's text;
+  cause not found). Main says it in the tree ("Couldn't read the folder", role alert, `FolderProjects.vue`);
+  the tree here needs that state, with a test.
+- The editor's blocks have no space between a list, a table and the next paragraph (02); the preview
+  spaces them. This is the template's look in the editor; not compared with main.
+- Inline math shows its source as a code chip in the editor (02): main does the same (`source-view.ts`
+  gives inline nodes no render), so it is not a defect of the port.

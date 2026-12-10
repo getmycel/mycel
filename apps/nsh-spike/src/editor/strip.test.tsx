@@ -30,3 +30,14 @@ test("the editor zoom hides while the pane shows its Typst", async () => {
   await app.press("id:source-switch:a:blocks")
   await app.waitFor("id:editor-zoom:a")
 })
+
+test("the editor zoom stays beside a narrow editor side while one pane shows, as main's", async () => {
+  // 1080 wide with the sidebar: the editor side is under 520 points, where the rail folds.
+  // The window takes nsh.json's size whatever `open` says, so it is resized after.
+  const app = await open("../../App.tsx", DESKTOP)
+  await app.waitFor("Welcome to Mycel")
+  await app.setViewport(1080, 820)
+  expect(app.layout("id:pane:a:editor")?.width ?? 0).toBeLessThan(520)
+  await app.waitFor("id:editor-zoom:a")
+  await app.waitFor("id:rail-open:contents")
+})

@@ -164,3 +164,16 @@ test("a press on a toast dismisses it", async () => {
   await app.press("id:toast-text:toast-0")
   await app.waitUntil(() => !app.shows("Exported PDF"))
 })
+
+test("a toast takes presses only on its card: what is beside it at the top of the window still works", async () => {
+  const app = await fixture()
+  await app.press("id:toast")
+  await app.waitFor("Exported PDF")
+  // The Toast button (full width) is in the band the toast's overlay spans; its start is beside the card.
+  const button = app.layout("id:toast")!
+  const card = app.layout("id:toasts")!
+  expect(button.y).toBeLessThan(card.y + card.height)
+  expect(button.x + 10).toBeLessThan(card.x)
+  await app.press("id:toast", { position: { x: 10, y: button.height / 2 } })
+  await app.waitUntil(() => app.texts().filter((t) => t === "Exported PDF").length === 2)
+})

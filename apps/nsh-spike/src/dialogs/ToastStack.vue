@@ -13,8 +13,9 @@ const any = computed(() => toasts.value.length > 0)
 </script>
 
 <template>
-  <Overlay v-if="any" class="inset-x-0 top-0 items-center p-3">
-    <BaseStack testID="toasts" placement="topCenter" class="w-96 max-w-full" @expandedChange="(e) => pauseToasts(e.expanded)" @cancel="dismissNewest">
+  <!-- The overlay spans the top of the window; only the cards take presses, so the header beside them still works. -->
+  <Overlay v-if="any" class="pointer-events-none inset-x-0 top-0 items-center p-3">
+    <BaseStack testID="toasts" placement="topCenter" class="pointer-events-auto w-96 max-w-full" @expandedChange="(e) => pauseToasts(e.expanded)" @cancel="dismissNewest">
       <Toast
         v-for="t in toasts"
         :key="t.id"
