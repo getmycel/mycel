@@ -17,9 +17,14 @@ fn main() {
     println!("cargo::rerun-if-env-changed=MYCEL_REQUIRE_FONT_STORE");
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let store = manifest.join("../../../web/public/fonts/store");
-    // Rerun when `bun run fonts` makes or changes it (a missing path reruns every build until it exists).
-    println!("cargo::rerun-if-changed={}", store.display());
-    println!("cargo::rerun-if-changed={}", store.join("index.json").display());
+    // Rerun when `bun run fonts` makes or changes it. Cargo takes a missing path as changed on every
+    // build, so where there is no store yet the nearest folder above it that exists is watched.
+    match store.ancestors().find(|dir| dir.exists()) {
+        // The folder's own entries are watched with it, `index.json` among them.
+        Some(dir) if dir == store => println!("cargo::rerun-if-changed={}", store.display()),
+        Some(dir) => println!("cargo::rerun-if-changed={}", dir.display()),
+        None => {}
+    }
     let required = std::env::var_os("MYCEL_REQUIRE_FONT_STORE").is_some_and(|v| !v.is_empty() && v != "0");
     let files = match store_files(&store) {
         Ok(files) => files,

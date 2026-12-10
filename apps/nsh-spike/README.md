@@ -35,7 +35,7 @@ nsh-vue test    # App.test.tsx and the other tests, headless
 
 `nsh-vue package` compiles the .vue files, then runs `nsh package`. Output goes to `.nsh/out/`. The first Linux build compiles the Rust runner in release mode (about 5 minutes); the other formats reuse it.
 
-Run `bun run fonts` at the repository's root first: the package ships Mycel's font store (Inter for the default template, TeX Gyre and the other families templates name; 37 MB) from `apps/web/public/fonts/store`, as plain files under `nsh/assets/@mycel-native/fonts/store/` (`ext/mycel-native/build.rs`). Without it the package has no store and documents fall back to the system's fonts; `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that a build error.
+Run `bun run fonts` at the repository's root first: the package ships Mycel's font store (Inter for the default template, TeX Gyre and the other families templates name; 37 MB) from `apps/web/public/fonts/store`, as plain files under `nsh/assets/@mycel-native/fonts/store/` (`ext/mycel-native/build.rs`; desktop and iOS packages, not Android's, whose bundled files aren't plain files). Without it the package has no store and documents fall back to the system's fonts; `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that a build error.
 
 ```sh
 nsh-vue package --target linux                    # Mycel/ and Mycel.tar.gz, plus Mycel-<version>-linux-<arch>.tar.gz (the update archive)

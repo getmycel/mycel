@@ -44,11 +44,13 @@ const fn store_file(uri: &'static str, source: &'static str) -> AssetFile {
 /// crate was built where `bun run fonts` never ran (`build.rs`).
 pub(crate) const SHIPPED: &[AssetFile] = include!(concat!(env!("OUT_DIR"), "/font_store_assets.rs"));
 
-/// The targets [`SHIPPED`] goes to: not the web, whose bundled files are
-/// URLs this module doesn't read.
+/// The targets [`SHIPPED`] goes to: those whose bundled files are a folder
+/// (`AssetBase::Directory` in nsh's desktop and iOS apps), which [`locate`]
+/// notes. Not the web (URLs) nor Android, whose bundled files are inside the
+/// APK and read through the view (`NshView.readAsset`), not as plain files.
 pub(crate) const SHIPPED_TO: &[nsh_core::platform::Os] = {
     use nsh_core::platform::Os;
-    &[Os::Linux, Os::MacOs, Os::Windows, Os::Ios, Os::Android]
+    &[Os::Linux, Os::MacOs, Os::Windows, Os::Ios]
 };
 
 /// The app's bundled-file folders, once a call that knows them ran.
@@ -250,10 +252,15 @@ mod tests {
     #[test]
     fn the_shipped_store_should_be_plain_files_in_the_bundled_store_folder() {
         let prefix = format!("asset:/{BUNDLED_STORE}/");
+        // As `store_file`: a release build that doesn't describe the assets keeps no source path.
+        let has_sources = nsh_core::element::DECLARATIONS || cfg!(debug_assertions);
         for file in SHIPPED {
             assert_eq!(file.kind, AssetKind::File, "{}", file.uri);
             assert!(file.uri.starts_with(&prefix), "{}", file.uri);
-            assert!(file.source.is_some_and(|source| Path::new(source).is_file()), "{}", file.uri);
+            match file.source {
+                Some(source) => assert!(has_sources && Path::new(source).is_file(), "{}", file.uri),
+                None => assert!(!has_sources, "{}", file.uri),
+            }
         }
     }
 
