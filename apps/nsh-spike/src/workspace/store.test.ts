@@ -220,6 +220,9 @@ test("dropped files are read and imported as a page; where drops can't be read y
   expect(backend.log.importedPages).toEqual([{ title: "memo", source: "= Memo", files: [] }])
   expect(opened).toEqual([id!])
   expect(store.message.value).toBe("Imported memo")
+  // A drop that reads nothing (only big files or links) says so.
+  expect(await store.importDropped(["/drop/big.mp4"])).toBeUndefined()
+  expect(store.message.value).toBe("Nothing to import from what was dropped: links, .git and files over 25 MB are left out")
 
   const without = memoryBackend({ pages: seed })
   const plain = createWorkspaceStore(without)
@@ -258,6 +261,6 @@ test("a folder's import takes every file in it, opens nothing, and converts a lo
   expect(backend.log.importedPages.at(-1)).toEqual({ title: "memo", source: "= memo.docx", files: [] })
 
   expect(await store.importFolder()).toBeUndefined()
-  expect(store.message.value).toBe("Nothing to import: that folder is empty")
+  expect(store.message.value).toBe("Nothing to import from that folder: links, .git and files over 25 MB are left out")
   expect(backend.log.imported).toEqual(["thesis", "memo"])
 })

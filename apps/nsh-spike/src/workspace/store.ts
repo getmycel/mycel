@@ -341,11 +341,24 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     return entries ? importEntries(entries) : undefined
   }
 
+  /**
+   * Imports what `readDroppedFiles` gives for `paths` as a page; when it gives
+   * nothing (empty folders, only files left out), says so.
+   */
+  async function importRead(paths: readonly string[], action: string, from: string): Promise<string | undefined> {
+    const files = await attempt(action, () => backend.readDroppedFiles(paths))
+    if (!files) return undefined
+    if (!files.length) {
+      say(`Nothing to import from ${from}: links, .git and files over 25 MB are left out`)
+      return undefined
+    }
+    return importEntries(files.map((f) => entryOf(f.path, f.data)))
+  }
+
   /** Imports files and folders dropped on the sidebar (absolute paths) as a page. */
   async function importDropped(paths: readonly string[]): Promise<string | undefined> {
     if (!paths.length) return undefined
-    const files = await attempt("import dropped files", () => backend.readDroppedFiles(paths))
-    return files ? importEntries(files.map((f) => entryOf(f.path, f.data))) : undefined
+    return importRead(paths, "import dropped files", "what was dropped")
   }
 
   /**
@@ -356,14 +369,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
    */
   async function importFolder(): Promise<string | undefined> {
     const dir = await attempt("import the folder", () => backend.pickFolder())
-    if (!dir) return undefined
-    const files = await attempt("import the folder", () => backend.readDroppedFiles([dir]))
-    if (!files) return undefined
-    if (!files.length) {
-      say("Nothing to import: that folder is empty")
-      return undefined
-    }
-    return importEntries(files.map((f) => entryOf(f.path, f.data)))
+    return dir ? importRead([dir], "import the folder", "that folder") : undefined
   }
 
   /**

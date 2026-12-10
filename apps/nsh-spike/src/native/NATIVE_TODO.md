@@ -198,12 +198,15 @@ title changes, removed included. Tests: `workspace.rs` `unwrap_content_should_*`
 
 Done (lane S1, 2026-12-10): `files.readDroppedFiles(paths)` → `Files::read_dropped(paths)` in `ext/files.rs`, async,
 `DroppedFile { path, data }`. A file comes back under its name, a folder's files under the folder's name with `/`
-between parts, in name order; `.git`, `node_modules`, `__MACOSX`, `.DS_Store` and symbolic links (not followed) are
-left out at any depth, so are files over 25 MB, and once a file doesn't fit in 200 MB in all nothing more is added. A
-relative path, one that is gone or a top-level file that can't be read is an error for people ("thesis isn't a full
-path…", "a.typ doesn't exist any more."); an unreadable file or folder inside a dropped folder is left out. Nothing is
-opened, linked, granted or put in Recent. **Trust:** nsh-core 0.8.1 gives Rust no drop event of its own, so this reads
-any absolute path TS hands it, as `open_path` does (for review: accept or refuse that). The store's `importFolder` is now
-`pickFolder` → `readDroppedFiles([dir])` → `importEntries`, as main's: every file comes along, nothing joins Recent,
-a lone `.docx` or Markdown file is converted, an empty folder says so. Tests: `files.rs` `a_dropped_*`,
-`a_drop_should_stop_*`; `native.test.ts`; `store.test.ts` "a folder's import takes every file…".
+between parts, in name order. Left out at any depth: `.git`, `node_modules`, `__MACOSX`, `.DS_Store` and files over
+25 MB; symbolic links inside a folder aren't followed, but a dropped or picked path that is a link is (the user named
+it). Once a file doesn't fit in 200 MB in all, nothing more is added. A relative path, one that is gone or a top-level
+file that can't be read is an error for people (`“a.typ” isn't a full path, so it can't be imported.`, `a.typ
+doesn't exist any more.`); an unreadable file or folder inside a dropped folder is left out. Nothing is opened,
+linked, granted or put in Recent. **Trust, for review:** NSH hands a drop to the view that listens (`onFileDrop`, here
+the TS sidebar), and nsh-core 0.8.1's sources show no hook for a module to see it, so this reads any absolute path TS
+hands it; the module headers of `ext/files.rs` and `src/native/files.ts` name it as the one exception to "the UI never
+names a path". The store's `importFolder` is now `pickFolder` → `readDroppedFiles([dir])` → `importEntries`, as
+main's: every file comes along, nothing joins Recent, a lone `.docx` or Markdown file is converted; a folder or drop
+that reads nothing says so. Tests: `files.rs` `a_dropped_*`, `a_drop_should_stop_*`; `native.test.ts`;
+`store.test.ts` "a folder's import takes every file…" and the drop test.

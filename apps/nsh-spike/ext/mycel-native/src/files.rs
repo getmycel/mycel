@@ -10,7 +10,9 @@
 //!
 //! The UI never names a path of its own. Paths come from a native dialog or
 //! the recent list, and Rust remembers them: an opened file may be saved and
-//! have the files it refers to read, nothing else.
+//! have the files it refers to read, nothing else. One exception: the files
+//! and folders dropped on the app for an import (`Files::read_dropped`) are
+//! paths the UI names, read for a copy and not remembered.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -387,11 +389,12 @@ fn read_dropped_paths(paths: &[String]) -> Result<Vec<DroppedFile>, String> {
         let Some(name) = root.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             return Err(format!("“{path}” can't be imported."));
         };
-        let meta = std::fs::symlink_metadata(root).map_err(|e| match e.kind() {
+        // Followed when it is a link: the user named it (links inside a folder aren't).
+        let meta = std::fs::metadata(root).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => format!("{name} doesn't exist any more."),
             _ => format!("Couldn't read {name}: {e}"),
         })?;
-        if DROP_SKIPPED.contains(&name.as_str()) || meta.file_type().is_symlink() {
+        if DROP_SKIPPED.contains(&name.as_str()) {
             continue;
         }
         if meta.is_dir() {
@@ -665,12 +668,17 @@ impl Files {
     /// Reads the files and folders dropped on the app (absolute `paths`)
     /// for an import, as main's `dropEntries`: a file under its name, a
     /// folder's files under the folder's name (`thesis/img/a.png`). Left
-    /// out: `.git`, `node_modules`, `__MACOSX`, `.DS_Store`, symbolic links
-    /// and files over 25 MB; reading stops at 200 MB in all. Nothing is
-    /// opened, linked, granted or put in Recent: the bytes are for a copy.
-    /// An error, with a message for people, for a relative path or one that
-    /// doesn't exist. The paths are the UI's (NSH gives Rust no drop of its
-    /// own): this reads any path it is handed, as `open_path` does.
+    /// out at any depth: `.git`, `node_modules`, `__MACOSX`, `.DS_Store`,
+    /// files over 25 MB and, inside a folder, symbolic links (a dropped path
+    /// that is a link is followed: the user named it); reading stops at
+    /// 200 MB in all. Nothing is opened, linked, granted or put in Recent:
+    /// the bytes are for a copy. An error, with a message for people, for a
+    /// relative path or one that doesn't exist.
+    ///
+    /// The paths are the UI's, the one exception to the module header's rule:
+    /// NSH hands a drop to the view that listens (`onFileDrop`, here the TS
+    /// sidebar), and nsh-core 0.8.1 shows no hook for a module to see it, so
+    /// this reads any absolute path it is handed.
     pub async fn read_dropped(paths: Vec<String>) -> Result<Vec<DroppedFile>, String> {
         blocking(move || read_dropped_paths(&paths))
             .await
@@ -1518,16 +1526,22 @@ mod tests {
     }
 
     #[test]
-    fn a_dropped_file_should_come_under_its_name_and_a_link_should_be_left_out() {
+    fn a_dropped_file_or_link_should_come_under_its_own_name() {
         let dir = folder("drop-file");
         std::fs::write(dir.join("notes.md"), "# Notes").unwrap();
+        std::fs::create_dir_all(dir.join("real/sub")).unwrap();
+        std::fs::write(dir.join("real/sub/a.typ"), "= A").unwrap();
+        // Links the user dropped (or picked) are followed; those inside a folder aren't.
         std::os::unix::fs::symlink(dir.join("notes.md"), dir.join("link.md")).unwrap();
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("shortcut")).unwrap();
         let found = read_dropped_paths(&[
             dir.join("notes.md").to_string_lossy().into_owned(),
             dir.join("link.md").to_string_lossy().into_owned(),
+            dir.join("shortcut").to_string_lossy().into_owned(),
         ])
         .unwrap();
-        assert_eq!(found, [DroppedFile { path: "notes.md".into(), data: b"# Notes".to_vec() }]);
+        assert_eq!(paths(&found), ["notes.md", "link.md", "shortcut/sub/a.typ"]);
+        assert_eq!(found[1].data, b"# Notes");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
