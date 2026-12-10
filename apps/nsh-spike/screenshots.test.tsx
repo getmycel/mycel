@@ -4,8 +4,8 @@
 //
 //   ../../scripts/build-lock.sh nsh-vue test --target linux screenshots.test.tsx
 //
-// The pictures land in screenshots/{light,dark}/ (not committed: about 4 MB; created before the run:
-// `mkdir -p screenshots/light screenshots/dark`). Real windows only: headless
+// The pictures land in screenshots/{light,dark}/ (committed: 1.3 MB at 1080×800; created before
+// the run: `mkdir -p screenshots/light screenshots/dark`). Real windows only: headless
 // every test here reports skipped (`src/smoke/realWindow.ts`). Each run opens
 // the app on a fresh data folder of its own under the system's temp folder,
 // never the user's.

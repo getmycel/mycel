@@ -313,7 +313,8 @@ What the real-window smoke run turned up, from its failure pictures at
 - **Accessibility and keyboard:** not checked from pictures; the headless suite drives the keyboard paths,
   and no screen reader was tried (PARITY, "Announcer").
 - **Platforms:** the pictures hold the content area only, so the window's own title bar isn't judged here.
-- **States of content:** the empty tree says "No pages yet." (01); checked at 1080 wide (all of the
+- **States of content:** the empty tree says "No pages yet." (01); 07 is the same picture as 06 in both
+  schemes (the window was already 1080 wide); checked at 1080 wide (all of the
   committed set) and at 1280 (the earlier run), not at a larger text size.
 
 Not fixed, one line each (the screenshot it shows in):
@@ -325,12 +326,15 @@ Not fixed, one line each (the screenshot it shows in):
 - The header's title reads "Untitled" on the welcome document, whose heading is "Welcome to Mycel" (01).
 - The status line "Compiled in N ms" sits beside the title with no page open and at the far end beside the
   view switch with one (01 against 02): it moves.
-- Settings' scroll ends mid-way through the last theme, cutting off "Mocha" under its swatch, with nothing
-  showing the pickers and the dim slider below (05).
+- Settings' scroll ends mid-way through the last row of themes: at 1280 it cut off "Mocha" under its
+  swatch, at 1080 the swatch itself, with nothing showing the pickers and the dim slider below (05).
+- Settings' title, focused as the dialog opens, wears a full-width ring that reads like a text field (05).
 - The command palette's last visible row is cut by the panel's bottom edge (04, at 1280); the list scrolls.
-- A failed read of the pages or the workspaces is now only logged, and the tree says "No pages yet." (01
-  shows the empty state it falls back to): the cost of dropping the footer line, which said the failure.
-  Main says it in the tree ("Couldn't read the folder", role alert, `FolderProjects.vue`); the tree here needs that state.
+- Regression from this review: a failed read of the pages or the workspaces is now only logged, and the
+  tree says "No pages yet." (01 shows that empty state); the footer line used to say the failure. Saying it
+  as an error toast instead fails `shortcuts.test.tsx` ("each app shortcut…": its failure screen lacks the new page's text;
+  cause not found). Main says it in the tree ("Couldn't read the folder", role alert, `FolderProjects.vue`);
+  the tree here needs that state, with a test.
 - The editor's blocks have no space between a list, a table and the next paragraph (02); the preview
   spaces them. This is the template's look in the editor; not compared with main.
 - Inline math shows its source as a code chip in the editor (02): main does the same (`source-view.ts`
