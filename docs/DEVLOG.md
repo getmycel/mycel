@@ -1397,3 +1397,31 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **"Add a source…" first, and Ctrl/⌘+Alt+R** (asked for). Putting it first would have made Enter after `@smi` open the dialog instead of citing the match, so the item heads the menu while the first match is highlighted (chosen over "first and highlighted"). `triggerMenuPlugin` takes an optional `first(items)` for the highlight when the query changes. The key: Ctrl/⌘+Alt+C was taken (code block), so the choice was Ctrl/⌘+Alt+R ("reference"), free in Mycel and the browsers. The smoke's references step now checks the highlighted option, not the first.
 - **Every added source is cited** (asked for): "Add a source" used to cite only when exactly one key came back; now each key is inserted at the caret, one after another.
 - **Blocks clipped on the left** (reported with the SAMK template): not the citation work. `editor_regions` took the editor's text area from `page.column`, the bounds of everything drawn, and the template's cover background bleeds 30pt past the page edges. The margins came out negative, the editor's relayout drew content at negative x, outside the page SVG, and each block's crop lost its left strip. A first guess (inline code splitting a paragraph's lines) was tested and ruled out. The text area now comes from items with a source range (the document's own content), clamped to the page; the cover is drawn by the template, so it has none in the document file.
+
+## 2026-12-10 — NSH app replaces the Tauri desktop app; Mycel 0.1.0 (port/nsh, PR #24)
+
+- **Asked for:** replace the Tauri desktop app with the NSH app ("no one is using mycel yet"), Linux first.
+- **Id and data:** `nsh.json` id is now `dev.getmycel.mycel`, the Tauri app's, so it opens the same
+  `mycel.sqlite`. The first-run seed from Tauri's database is gone (`Store::open` takes no seed).
+- **Renamed** `apps/desktop-nsh` to `apps/desktop` with `git mv`. The first rename had dropped the screenshots:
+  the root `.gitignore` ignores `screenshots/` and they had been force-added; restored with `git add -f`.
+- **nsh-vue 0.1.4 and outDir:** compiled `.vue` files go to `.nsh-vue/out/`; imports use `#components`. Nine
+  compiled `.tsx` files had been tracked by mistake and were untracked first.
+- **Fixes from trying the app:** the `@`, `/` and `[[` menus scroll inside a 10-row popup and keep the highlight
+  in view (`OptionList.vue`, test in `menus.test.tsx`). A window restored maximized laid its content out at
+  1280x800: NSH 0.9's Linux host skips `resize()` when the saved size equals the maximized one
+  (`nsh-platform-linux-0.9.0/src/window.rs`); `windowPlacement.ts` rewrites the saved size before mount.
+  `screenshots.test.tsx` was 390pt wide because it opened the window without a size; it passes now.
+- **Release:** `nsh-release.yml` became `release.yml` (`v*` tags, drafts, Linux only; macOS and Windows `if:
+  false`); `desktop-release.yml` (Tauri) deleted; old releases and tags deleted on both remotes. New update key
+  (the old secret was lost). v0.1.0 tagged on 73e9ddc and published: the manifest job failed because
+  `bundles/*.zip` stays literal with no Windows build; `latest.json` was made locally and uploaded, and the
+  workflow now uses `nullglob` (abc7414). Checked: `releases/latest/download/latest.json` and the AppImage
+  answer 200.
+- **Site:** getmycel.dev offers Linux only; the button and `/download/*` (302 in `worker.ts`) go to the
+  release page. Deployed (account in `CLOUDFLARE_ACCOUNT_ID`; wrangler asks when two accounts are signed in).
+- **README:** NSH described, a "Get it" section, and the Tauri AppImage's WebKit DMA-BUF note dropped: the
+  NSH binary links only the system's GTK 4 and bundles no WebKit.
+- **CI:** the NSH job took 27 minutes on its first, cold run (the crate path changed with the rename); it now
+  has `timeout-minutes: 45`.
+- `nsh-vue test` 779: 710 passed, 0 failed, 69 skipped; clippy clean.

@@ -6,33 +6,34 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### NSH port: desktop app on Native Shell + nsh-vue (2026-12-10, branch `port/nsh`, committed, not pushed)
+### NSH desktop app: released as Mycel 0.1.0 (2026-12-10, `port/nsh` merged in PR #24)
 
-Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/desktop` (renamed from `apps/nsh-spike`, then `apps/desktop-nsh`, on 2026-12-10). The
-checklist is `apps/desktop/PARITY.md`; its Decisions block records the choices (desktop only, Android stays on
-Tauri; its own database seeded once from Tauri's `mycel.sqlite`; function blocks with a body wait for nsh content
-node views; own updater channel and key; one menu model; the contents rail left of the editor by default, with a
-Settings > Layout choice).
+The desktop app is `apps/desktop` (Native Shell + nsh-vue) and replaced the Tauri desktop app. It took over the
+Tauri app id `dev.getmycel.mycel` and opens the same `~/.local/share/dev.getmycel.mycel/mycel.sqlite` (no seed).
+`apps/desktop-mobile` (Tauri) stays for Android, which isn't released. The checklist is `apps/desktop/PARITY.md`;
+its Decisions block records the choices (desktop only; function blocks with a body wait for nsh content node
+views; one menu model; the contents rail left by default, with a Settings > Layout choice).
 
-- **State:** PARITY.md has 186 done, 80 partial and 4 open. Of the open ones, two are the deferred function blocks,
-  one is "Whole document" and one is the KDE/GNOME thumbnailer. `NATIVE_TODO.md` has no open stubs.
-- **Toolchain:** nsh 0.9.0 and nsh-vue 0.1.4 (tag `v0.1.4`, commit 46f0330): `nsh.lock`'s runtime, `NSH_VUE_TAG` in
-  both workflows and the README all name it; `mycel-native` builds on `nsh-core` 0.9.0.
-- **Checked (2026-12-10, after the rename):** `nsh-vue check` clean; `nsh-vue test` 777: 708 passed, 0 failed,
-  69 skipped; clippy `-D warnings` clean. In a real window: the smoke step "menus" passes on 0.9, and the dev app
-  in dark mode shows rendered blocks with light ink and no white box.
-- **Known broken:** `screenshots.test.tsx` under nsh 0.9 lays the app out 390pt wide inside a 1280 window (narrow
-  layout, "id:source-editor never happened"). It isn't the KWin script or `setViewport`. The committed pictures are
-  from nsh 0.8; don't commit retaken ones over 3 MB.
-- **Gaps:** the menu bar's Alt peek (NSH sends no Alt while a field has focus); the contents rail holds a clicked
-  heading for 900 ms; 11 smoke steps not ported; DESIGN.md's visual findings; the packaged app was never launched;
-  `read_dropped` reads any absolute path the UI hands it.
-- **Rules for the lanes:** every cargo/nsh/nsh-vue command goes through `scripts/build-lock.sh`. Lane worktrees are
-  in `~/dev/git/mycel/nsh-lanes/`; merge, never rebase. Real-window tests go to the Lenovo (DP-3) through the KWin
-  script `~/.local/share/kwin/scripts/nsh-on-lenovo/`.
-- **Waiting on the user:** the repo secret `NSH_UPDATE_KEY` (key at `~/.nsh/mycel-nsh.secret`); the first
-  `nsh-v0.1.0` tag (NSH releases must stay prereleases, or Tauri's `releases/latest` feed breaks); Windows and macOS
-  builds; macOS signing; pushing and merging `port/nsh`. Republish the architecture page after the merge.
+- **Released:** v0.1.0, Linux only (AppImage, `.deb`, `.rpm`, update archive, signed `latest.json`). The updater
+  reads `releases/latest/download/latest.json`; the key is `~/.nsh/mycel-nsh.secret` (repo secret
+  `NSH_UPDATE_KEY`, public key in `nsh.json`). Old Tauri releases and tags were deleted. getmycel.dev offers Linux
+  only; its button and `/download/*` go to the GitHub release page.
+- **Releasing:** raise `version` (and `build`) in `apps/desktop/nsh.json`, tag `v<version>` on main, push the tag
+  to both remotes. `release.yml` makes a draft with the files; check them, then publish it as latest. v0.1.0's
+  manifest job failed on an unmatched `bundles/*.zip` (fixed after the tag, abc7414); its `latest.json` was made
+  locally with the same `nsh update-manifest` command and uploaded by hand.
+- **CI:** the job "NSH app (check + tests)" (not required) took 27 minutes on a cold cache; it now stops at 45.
+- **State:** PARITY.md has 186 done, 80 partial and 4 open (two deferred function blocks, "Whole document", the
+  KDE/GNOME thumbnailer). `nsh-vue test` 779: 710 passed, 0 failed, 69 skipped; clippy `-D warnings` clean.
+- **Toolchain:** nsh 0.9.0 and nsh-vue 0.1.4 (tag `v0.1.4`, commit 46f0330). Compiled `.vue` output goes to
+  `.nsh-vue/out/` (`nsh-vue.json`); TSX imports components from `#components`.
+- **NSH 0.9 host bug, worked around:** a restored maximized window kept its content at the default size (the
+  host skips a resize when the saved size equals the new one). `src/shell/windowPlacement.ts` rewrites the saved
+  placement's size before mount. Not yet reported upstream.
+- **Next:** macOS and Windows builds (jobs are `if: false` in `release.yml`; Windows `utc_offset_seconds` falls
+  back to 0, `details.rs`); Zotero in the native app; the gaps in PARITY (menu bar Alt peek, 11 smoke steps not
+  ported, `read_dropped` reads any absolute path the UI hands it); hot reload of the outDir under `nsh-vue dev`
+  not tried. Worktree `~/dev/git/mycel/mycel-nsh` and the `port/nsh*` branches can be removed.
 
 ### NSH port, lane R: native Rust (2026-12-09, branch `port/nsh-native`, merged into `port/nsh`)
 
