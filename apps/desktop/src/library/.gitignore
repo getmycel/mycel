@@ -1,0 +1,11 @@
+# Compiled from the .vue files by nsh-vue.
+/BlockedHostPrompt.tsx
+/FontsPanel.tsx
+/LibraryDialog.tsx
+/MissingFontsNotice.tsx
+/PluginsPanel.tsx
+/StarterDialog.tsx
+/TemplateGallery.tsx
+/TemplateOptions.tsx
+/TemplatesPanel.tsx
+/fixture/LibraryFixture.tsx

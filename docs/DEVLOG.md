@@ -1316,6 +1316,76 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **What crossed the line:** only `typst-world`'s `profile` example, which included the app's default template and checkbox rules at build time. It reads them at run time now, from the app checkout above `core/` or `MYCEL_APP`. `copy-fonts.ts` is split: core copies the engine test fonts, the app copies what it serves.
 - **Checked:** see PROGRESS. The engine WASM built from the submodule is byte-for-byte the same size as `main`'s.
 
+## 2026-12-09 — NSH lane R: linked files, page files, library (port/nsh-native)
+
+- **Linked files:** `files.linkPage` (Rust `Pages.linkPage`) makes or finds the page for an opened file; the sidebar's
+  open flow now shows files as linked pages. The `links` table seeds the opened files when the workspace opens, so a
+  linked page saves, checks and watches after a restart; every save updates the link; a `.mycel` save packs the linked
+  page's files. A file changed while closed refills a page without unsaved edits, and is a conflict (save refused until
+  forced) for one with edits. The four link calls run off the UI thread.
+- **Bug fixed:** `workspace.rs` detected changes by state vector, which a deletion doesn't move: deleted paragraphs and
+  deleted pages weren't saved. It compares snapshots now (learning in `.trail/learnings/`).
+- **Also native:** `followContent`, `closeFile`, the five page-file calls, `collectAssets` (keeps any key any stored
+  document names), `exportBundle`, `fontFaces`, and the library's fonts, plugins, granted hosts and `onLibraryChanged`
+  (`ext/library.rs`; `settle.rs` allows granted hosts).
+- **Left:** library packages (`libraryPackages`, `addLibraryPackage`, `removeLibraryPackage`, `addLibraryFolder`), the
+  package cache, family aliases, then P2. Not tried by hand in the running app.
+
+## 2026-12-09 — NSH lane R: folder projects, import, Save As, font switch (port/nsh-native)
+
+- **Where lane R stands after four passes:** every facade stub in `apps/nsh-spike/src/native/` is real Rust
+  (`grep -c 'otNative("' src/native/*.ts` is 0 outside the tests). The passes did P0 and P1 (compile, regions,
+  crops, templates, plugins), linked files and page files, fonts, the library and its packages (kept on disk),
+  family aliases, links and backlinks, conflicts (keep mine / load theirs), HTML export, the workspaces registry,
+  reveal and rename, and this pass's P2.
+- **Folder projects:** `ext/project.rs` (module `Projects`) ports main's `project.rs`. Rust reads only folders the
+  user picked this run or added to the sidebar (`folders.json` in the data folder; the old TS `Storage` list is no
+  longer read). Linking a `.typ` page notes the files it took (`link_files`), so a save can tell an outside change
+  from Mycel's own; saving an open `.typ` page writes its other files beside it and asks before overwriting one
+  changed on disk. Lock order: the project's write lock is never taken while the workspace's lock is held
+  (`link_page` holds the workspace lock and then takes `files::WRITES`, so a shared lock would deadlock).
+- **Import:** `mycel-convert` is a path dependency of `mycel-native` (core unchanged). `Files.importDialog` reads
+  `.docx`, Markdown, `.typ` and `.mycel`, takes along the files beside the document that it refers to, and converts
+  again with `present` when some are missing (they become alt text and a note), as main's `contentsOf`.
+  `Pages.import` makes the page. File > Import… is wired; folder import and drops are not.
+- **Copy into workspace** copies the linked page's Yjs state into a new page (after the editor's pending edits are
+  written), so blocks, template and files come along unchanged.
+- **Save As / export to folder:** Save As on a shown page links it to the new file (a workspace page leaves for Open
+  files after a confirm); `Files.saveAs` with no `from` now takes the workspace page's files. Export to folder writes
+  `<name>/main.typ` and the files, never over a folder that has one.
+- **Fonts after a switch:** Typst can't unload a font (`MycelWorld` has `add_font` only), so switching away from a
+  workspace whose library had fonts starts every engine afresh under its id, before the new library's fonts arrive.
+  The engines lose what they were given; the next open and compile give it back.
+- **Checked:** `cargo clippy --all-targets -D warnings` clean; `nsh-vue check`; `nsh-vue test` 471 passed, 3 skipped
+  (Rust and TSX). Nothing in this pass was tried by hand in the running app.
+
+## 2026-12-09 — NSH port: all lanes merged, paused (port/nsh)
+
+- Merged the window-wiring lane (`port/nsh-library`: New from template, pane titles, rails' `pageId`, `.zip` export)
+  and lane B4 (`port/nsh-editor`: "Mycel's own look", problem messages under ordinary blocks, doc attrs written
+  apart from the blocks like main's DocAttrsSync).
+- B4 found that nothing ever wrote a page's `attrs` map, so template changes made in the editor were never saved.
+  The TS side is done; the Rust half is the stub `workspace.writePageAttrs` (`NATIVE_TODO.md`).
+- Alt+F10 is left: on Linux nsh's pressable buttons can't take keyboard focus, so Toolbar's arrows don't work.
+- nsh decorations can't draw after a block; problem messages are drawn in the content layer with space reserved.
+- `nsh-vue check` clean; `nsh-vue test` 579: 576 passed, 3 skipped. PARITY: 134 done, 78 partial, 62 open.
+
+## 2026-12-10 — NSH port: final sweep, nsh 0.9, rename to apps/desktop-nsh (port/nsh)
+
+- Merged the last lanes: template options reach the preview (`preview::main_of` with `defaultArgs`), the contents
+  rail's side as a setting (left by default), typing in a second pane on the same page, a failed read of the pages
+  shown in the tree, and dark-mode crops (transparent paper, ink inverted in dark).
+- Moved to nsh 0.9.0. It builds ext crates in another folder, so `include_dir` paths to `core/plugins` broke; the
+  crate now builds on `nsh-core` 0.9.0, and an empty font store sets `cfg(mycel_no_font_store)` so clippy stays clean.
+  0.9 windows came out 1 px narrower, which put the editor side at 519 against the 520 fold rule; the window tests
+  now open at 1400 wide and the narrow test compares against `NARROW_SIDE`.
+- `screenshots.test.tsx` fails on 0.9: the app lays out 390pt wide inside a 1280 window. Not the KWin script, not
+  `setViewport`. The smoke harness's real-window steps still pass. The dark crop fix was checked in the dev app
+  instead (Lenovo screen capture).
+- Renamed `apps/nsh-spike` to `apps/desktop-nsh` (workflows, README, PARITY, NATIVE_TODO, `parity.rs`, learnings).
+  Older DEVLOG entries keep the old name.
+- `nsh-vue test` 777: 708 passed, 0 failed, 69 skipped. PARITY: 186 done, 80 partial, 4 open.
+
 ## 2026-12-09: Zotero in "Add a source" (`feat/zotero`)
 
 - **Asked for:** Zotero integration. Chosen: the web API, as a third tab in "Add a source".

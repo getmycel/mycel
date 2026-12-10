@@ -1,0 +1,70 @@
+{
+  "name": "Mycel",
+  "id": "dev.getmycel.mycel",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": "icon.png",
+  "theme": "theme.json",
+  "singleInstance": true,
+  "fileTypes": [
+    {
+      "name": "Typst document",
+      "extensions": ["typ"],
+      "mimeTypes": ["text/vnd.typst"],
+      "role": "editor"
+    },
+    {
+      "name": "Mycel document",
+      "extensions": ["mycel"],
+      "mimeTypes": ["application/vnd.mycel+zip"],
+      "role": "editor"
+    }
+  ],
+  "window": {
+    "title": "Mycel",
+    "defaultSize": { "width": 1280, "height": 800 },
+    "minSize": { "width": 720, "height": 480 }
+  },
+  "updater": {
+    "url": "https://github.com/getmycel/mycel/releases/latest/download/latest.json",
+    "publicKey": "PC5jq4R60st9h+FxNj2K3Qk6IBgeMhZ9TTRxrIjziuA="
+  },
+  "store": {
+    "locales": {
+      "en-US": {
+        "name": "Mycel",
+        "shortDescription": "A Typst-native workspace for notes and documents",
+        "description": "Mycel is a self-hosted, Typst-native workspace: write pages in a block editor, see them typeset by Typst, and export PDF, HTML or portable .typ files.",
+        "marketingUrl": "https://getmycel.dev"
+      }
+    },
+    "linux": {
+      "license": "AGPL-3.0-or-later",
+      "developer": "Mycel",
+      "categories": ["Office"]
+    }
+  },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "picker": true,
+    "clipboard": true,
+    "application": true,
+    "windows": true,
+    "openUrl": { "schemes": ["http", "https", "mailto"] }
+  },
+  "dependencies": {
+    "nsh-vue": {
+      "github": "Snoozyman/nsh-vue",
+      "version": "^0.1.4"
+    },
+    "mycel-native": {
+      "path": "ext/mycel-native"
+    }
+  },
+  "resolve": {
+    "alias": {
+      "#components": "./.nsh-vue/components.ts",
+      "vue": "nsh-vue"
+    }
+  }
+}

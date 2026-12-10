@@ -6,6 +6,48 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### NSH port: desktop app on Native Shell + nsh-vue (2026-12-10, branch `port/nsh`, committed, not pushed)
+
+Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/desktop` (renamed from `apps/nsh-spike`, then `apps/desktop-nsh`, on 2026-12-10). The
+checklist is `apps/desktop/PARITY.md`; its Decisions block records the choices (desktop only, Android stays on
+Tauri; its own database seeded once from Tauri's `mycel.sqlite`; function blocks with a body wait for nsh content
+node views; own updater channel and key; one menu model; the contents rail left of the editor by default, with a
+Settings > Layout choice).
+
+- **State:** PARITY.md has 186 done, 80 partial and 4 open. Of the open ones, two are the deferred function blocks,
+  one is "Whole document" and one is the KDE/GNOME thumbnailer. `NATIVE_TODO.md` has no open stubs.
+- **Toolchain:** nsh 0.9.0 and nsh-vue 0.1.4 (tag `v0.1.4`, commit 46f0330): `nsh.lock`'s runtime, `NSH_VUE_TAG` in
+  both workflows and the README all name it; `mycel-native` builds on `nsh-core` 0.9.0.
+- **Checked (2026-12-10, after the rename):** `nsh-vue check` clean; `nsh-vue test` 777: 708 passed, 0 failed,
+  69 skipped; clippy `-D warnings` clean. In a real window: the smoke step "menus" passes on 0.9, and the dev app
+  in dark mode shows rendered blocks with light ink and no white box.
+- **Known broken:** `screenshots.test.tsx` under nsh 0.9 lays the app out 390pt wide inside a 1280 window (narrow
+  layout, "id:source-editor never happened"). It isn't the KWin script or `setViewport`. The committed pictures are
+  from nsh 0.8; don't commit retaken ones over 3 MB.
+- **Gaps:** the menu bar's Alt peek (NSH sends no Alt while a field has focus); the contents rail holds a clicked
+  heading for 900 ms; 11 smoke steps not ported; DESIGN.md's visual findings; the packaged app was never launched;
+  `read_dropped` reads any absolute path the UI hands it.
+- **Rules for the lanes:** every cargo/nsh/nsh-vue command goes through `scripts/build-lock.sh`. Lane worktrees are
+  in `~/dev/git/mycel/nsh-lanes/`; merge, never rebase. Real-window tests go to the Lenovo (DP-3) through the KWin
+  script `~/.local/share/kwin/scripts/nsh-on-lenovo/`.
+- **Waiting on the user:** the repo secret `NSH_UPDATE_KEY` (key at `~/.nsh/mycel-nsh.secret`); the first
+  `nsh-v0.1.0` tag (NSH releases must stay prereleases, or Tauri's `releases/latest` feed breaks); Windows and macOS
+  builds; macOS signing; pushing and merging `port/nsh`. Republish the architecture page after the merge.
+
+### NSH port, lane R: native Rust (2026-12-09, branch `port/nsh-native`, merged into `port/nsh`)
+
+- **Done:** every facade stub in `apps/nsh-spike/src/native/` calls Rust (`ext/mycel-native`). This pass added
+  folder projects (`ext/project.rs`), import through `mycel-convert`, copy into workspace, Save As moving a page out
+  to a file, export to folder, Rename in the Open files menu, and engines dropping the old workspace's library fonts
+  on a switch, and lane B3's `engine.previewMain` (after merging `port/nsh`). A file beside a page is known (saved
+  over without asking) only once the page took it from disk or wrote it. Details in `src/native/NATIVE_TODO.md`
+  (signature changes, what is done) and the DEVLOG entry.
+- **Checked:** clippy clean, `nsh-vue check`, `nsh-vue test` (550 passed after the merge). Nothing was tried by hand
+  in the running app.
+- **Next:** try folder projects, import and Save As by hand; folder import and file drops (lane A's `planImport` /
+  `dropEntries` over `workspace.importPage`); the missing-files notice (`project.missingProjectFiles` is native);
+  the header's rename; `.zip` import.
+
 ### Repository split: libraries to `mycel-core` (2026-12-09, branch `chore/split-core` off `main`, committed, not pushed)
 
 - **Done:** the MIT/Apache libraries (`crates/{doc-model,convert,convert-wasm,typst-world,engine-wasm}`, `packages/*`, `sdk`, `plugins`, `examples`) are a new repository, `mycel-core`, extracted with their history (`git filter-repo`, 129 commits). They come back here as the `core/` submodule at the same paths under `core/`. Core is a Cargo workspace of its own (excluded here) and its packages are in this Bun workspace. Root scripts call core's. CI checks out the submodule and caches `core/target`. Core has its own CI, dependabot, `outside-prs.yml` (outside PRs are still closed), README, AGENTS.md and CONTRIBUTING.

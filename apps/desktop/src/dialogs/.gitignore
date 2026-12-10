@@ -1,0 +1,12 @@
+# Compiled from the .vue files by nsh-vue.
+/AboutDialog.tsx
+/CommandPalette.tsx
+/DialogHost.tsx
+/ExportDialog.tsx
+/PromptDialog.tsx
+/SettingsDialog.tsx
+/ShortcutsDialog.tsx
+/ToastStack.tsx
+/UpdateDialog.tsx
+/UpdateNotice.tsx
+/fixture/DialogsFixture.tsx

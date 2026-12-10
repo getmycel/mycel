@@ -1,0 +1,46 @@
+[package]
+name = "mycel-native"
+description = "Mycel's Rust for the NSH app: the Typst engine and the block model, as an nshm the app's TSX imports."
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Its own workspace: Mycel's root workspace builds the Tauri app, and this
+# crate is built by nsh.
+[workspace]
+
+[dependencies]
+nsh-core = "0.9.0"
+mycel-world = { path = "../../../../core/crates/typst-world", features = ["system-fonts"] }
+mycel-doc-model = { path = "../../../../core/crates/doc-model" }
+# Importing .docx and Markdown (no Typst dependency).
+mycel-convert = { path = "../../../../core/crates/convert" }
+serde_json = "1"
+log = "0.4"
+base64 = "0.22"
+typst-syntax = "0.15.1"
+typst-render = "0.15.1"
+typst-layout = "0.15.1"
+typst-utils = "0.15.1"
+typst-library = "0.15.1"
+# Library packages: read `typst.toml` as Typst does, pack the `.tar.gz` the engine loads, and
+# draw template thumbnails as PNGs (the versions and features Typst already uses).
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+tar = "0.4"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
+serde = { version = "1", features = ["derive"] }
+yrs = "0.28"
+sha2 = "0.10"
+rusqlite = { version = "0.43", features = ["bundled"] }
+notify-debouncer-mini = "0.8"
+include_dir = "0.7"
+tokio = { version = "1", features = ["sync"] }
+getrandom = "0.4"
+# The same renderer and features `typst-render` uses, for the SVG pages `mycel-world` gives.
+resvg = { version = "0.47", default-features = false, features = ["raster-images"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
