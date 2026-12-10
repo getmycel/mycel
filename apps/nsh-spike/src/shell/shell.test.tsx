@@ -91,6 +91,34 @@ test("the header shows the document's title, status and Save, and the menu bar t
   await app.keyboard.press("escape")
 })
 
+test("the header says Offline while there is no network, and going offline and back is announced", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("a split focused")
+  expect(app.shows("id:offline")).toBe(false)
+  await app.setNetworkState({ kind: "none" })
+  await app.waitFor("id:offline")
+  await app.waitFor("text:announced: Offline. Edits are saved on this device.")
+  await app.setNetworkState({ kind: "wifi" })
+  await app.waitUntil(() => !app.shows("id:offline"))
+  await app.waitFor("text:announced: Back online.")
+})
+
+test("the view toolbar is a toolbar named View mode, Editor, Both and Preview, the focused pane's mode pressed", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("a split focused")
+  const bar = app.accessibility("id:view-mode")
+  expect(bar?.role).toBe("toolbar")
+  expect(bar?.name).toBe("View mode")
+  expect(bar?.children.map((c) => [c.name, c.pressed])).toEqual([
+    ["Editor", "false"],
+    ["Both", "true"],
+    ["Preview", "false"],
+  ])
+  await app.press("id:view-mode:preview")
+  await app.waitFor("a preview focused")
+  expect(app.accessibility("id:view-mode")?.children.map((c) => c.pressed)).toEqual(["false", "false", "true"])
+})
+
 test("the stored theme shows at launch", async () => {
   const app = await open("../../App.tsx", { ...DESKTOP, storage: { [THEME_KEY]: JSON.stringify({ mode: "catppuccin-mocha" }) } })
   await app.waitFor("Welcome to Mycel")
@@ -112,6 +140,9 @@ test("without a stored theme, Mycel's light and dark follow the system", async (
   await app.waitUntil(() => app.viewStyle("id:shell")?.backgroundColor === "#f6f5f2ff")
   await app.setColorScheme("dark")
   await app.waitUntil(() => app.viewStyle("id:shell")?.backgroundColor === "#17181bff")
+  // The paper stays light, and isn't dimmed unless the setting asks (main's smoke).
+  await app.waitFor("id:page-1")
+  expect(app.viewStyle("id:page-1")?.backgroundColor).toBe("#ffffffff")
 })
 
 test("a press on a control in a pane gives that pane the focus", async () => {

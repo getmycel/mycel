@@ -4,6 +4,7 @@
 import { expect, open, test } from "nsh/test"
 import { THEME_KEY } from "../shell/theme"
 import { EXPORT_KEY } from "./exports"
+import { TOAST_MS } from "./toasts"
 
 const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
 /** The palette's search field. */
@@ -110,12 +111,40 @@ test("closing with an unsaved document asks first, and Keep editing leaves the w
   expect(app.shows("id:opened")).toBe(true)
 })
 
+test("Close anyway closes the window", async () => {
+  const app = await fixture()
+  await app.press("id:close")
+  await app.waitFor("Unsaved changes")
+  await app.press("id:prompt-ok")
+  await app.waitUntil(() => !app.windowIds().includes("main"))
+})
+
 test("a toast appears over the window and Escape dismisses it", async () => {
   const app = await fixture()
   await app.press("id:toast")
   await app.waitFor("Exported PDF")
   await app.keyboard.press("escape")
   await app.waitUntil(() => !app.shows("Exported PDF"))
+})
+
+test("a toast goes after its time, and an error stays twice as long", async () => {
+  const app = await fixture({ clock: {} })
+  await app.press("id:toast")
+  await app.waitFor("Exported PDF")
+  await app.press("id:toast-error")
+  await app.waitFor("Export failed")
+  await app.wait(TOAST_MS + 500)
+  await app.waitUntil(() => !app.shows("Exported PDF"))
+  expect(app.shows("Export failed")).toBe(true)
+  await app.wait(TOAST_MS)
+  await app.waitUntil(() => !app.shows("Export failed"))
+})
+
+test("a toast is an alert, so screen readers read it as it shows (main announces each notice)", async () => {
+  const app = await fixture()
+  await app.press("id:toast")
+  await app.waitFor("Exported PDF")
+  expect(app.shows("role:alert[Exported PDF]")).toBe(true)
 })
 
 test("the export dialog opens on the format chosen last time", async () => {

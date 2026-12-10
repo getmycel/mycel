@@ -7,6 +7,7 @@ import { Text } from "nsh"
 import { ref } from "vue"
 import Button from "../../ui/Button.vue"
 import AppShell from "../AppShell.vue"
+import { lastAnnounced } from "../announcer"
 import { useCommand } from "../commands"
 import MountProbe from "./MountProbe.vue"
 
@@ -27,6 +28,7 @@ useCommand("close-file", () => (ran.value = "ran close-file"), () => false)
     <template #editor="{ pane }">
       <MountProbe :name="`editor-${pane.key}`" />
       <Text v-if="pane.key === 'a'" testID="ran" class="text-xs text-muted-foreground">{{ ran }}</Text>
+      <Text v-if="pane.key === 'a'" testID="announced" class="text-xs text-muted-foreground">announced: {{ lastAnnounced() }}</Text>
     </template>
     <template #rail="{ pane }"><Text class="w-8 text-xs text-muted-foreground">rail {{ pane.key }}</Text></template>
     <template #preview="{ pane }">

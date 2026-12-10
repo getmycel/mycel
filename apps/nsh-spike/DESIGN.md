@@ -218,3 +218,20 @@ the palette's.
 | A rendered `#table(..)` opens as a table | instant replace, caret in its first cell | — | tested (`editor.test.tsx`) |
 | Alt+F10 puts the keys on a bubble's buttons; arrows move the mark | the marked button's ring (`MARKED`, `ring-2 ring-ring`) moves at once, as the keyboard's own focus ring does | — | tested (`menus.test.tsx`: the keys act); ring not looked at |
 | Editor zoom (strip buttons, Ctrl/⌘ + − 0, Ctrl/⌘ + wheel) | instant: the text is laid out again at the new sizes, an eased scale would stretch it | — | tested (`strip.test.tsx`, `editor.test.tsx`) |
+
+## Header title and status: motion inventory
+
+The header's middle (`src/workspace/HeaderTitle.vue`, `src/preview/CompileStatus.vue`): the
+page's breadcrumbs, its title and star, an open file's badge and rename, the status line and the
+offline badge. Written before the code; "tested" means a headless test drives the change.
+
+| Change | Tool, tokens | Reduced motion | Checked |
+| --- | --- | --- | --- |
+| Another page shows (crumbs, title, star swap) | instant: the page itself swaps at once, the header follows it | — | tested |
+| A crumb or the file's name under the pointer | wash `instant`, press scale (the `ui` `Button`) | no scale | not watched |
+| The star is pressed | the glyph swaps outline to filled at once; wash and press scale of the `ui` `IconButton` | no scale | tested |
+| The file's name becomes the rename field and back | instant swap, the field focused with its text selected (`InlineInput`) | — | tested |
+| A name the field can't take | the problem shows beside the field at once, in the danger colour | — | tested |
+| The dirty dot comes and goes | instant: it follows typing | — | tested |
+| Status line text ("Compiled in N ms", "Compiling…", the errors chip) | instant; "Compiling…" only after 300 ms | — | tested |
+| Offline badge comes and goes | instant: it is news, not something the user did | — | tested |

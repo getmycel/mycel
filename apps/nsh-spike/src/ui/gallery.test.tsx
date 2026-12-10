@@ -55,6 +55,82 @@ test("the context menu opens on a right click and runs a command", async () => {
   await app.waitFor("Chose delete")
 })
 
+test("the action menu takes the arrows, Enter picks, and Escape closes it", async () => {
+  const app = await gallery()
+  // Opened by a pointer, nothing is highlighted yet: Down goes to the first item, then the second.
+  await app.press("id:actions")
+  await app.waitFor("Rename")
+  await app.keyboard.press("down")
+  await app.keyboard.press("down")
+  await app.keyboard.press("enter")
+  await app.waitFor("Chose star")
+  await app.waitUntil(() => !app.shows("Delete page…"))
+
+  await app.press("id:actions")
+  await app.waitFor("Rename")
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !app.shows("Delete page…"))
+  expect(app.shows("Chose star")).toBe(true)
+})
+
+// Where pressables are focus stops (macOS, the web; not Linux, see PARITY), the ⋯ is reached by
+// Tab and opened by Enter with the focus on its first item, as main's: Down then goes to the second.
+for (const platform of ["macos", "web"] as const) {
+  test(`on ${platform} Tab reaches the action menu, and Enter opens it with its first item focused`, async () => {
+    const app = await open("./gallery/GalleryApp.tsx", { ...DESKTOP, platform })
+    await app.waitFor("id:actions")
+    for (let stop = 0; stop < 40 && !app.shows("text:Rename"); stop++) {
+      await app.keyboard.press("tab")
+      await app.keyboard.press("enter")
+    }
+    await app.waitFor("text:Rename")
+    await app.keyboard.press("down")
+    await app.keyboard.press("enter")
+    await app.waitFor("Chose star")
+  })
+}
+
+// The header's view toolbar is this `Segmented` (a `ToggleGroup`): main's roving toolbar. Tab enters it at
+// the chosen option, the arrows move within it, Space picks, and the next Tab leaves it. Where Tab
+// moves between views (macOS, the web: NSH's `focusable`), not on Linux.
+const viewShown = (app: Awaited<ReturnType<typeof gallery>>) => app.texts().find((t) => t.startsWith("View "))
+for (const platform of ["macos", "web"] as const) {
+  test(`on ${platform} a segmented control is one Tab stop whose arrows move between its options`, async () => {
+    const app = await open("./gallery/GalleryApp.tsx", { ...DESKTOP, platform })
+    await app.waitFor("View split")
+    for (let stop = 0; stop < 40 && viewShown(app) === "View split"; stop++) {
+      await app.keyboard.press("tab")
+      await app.keyboard.press("right")
+      await app.keyboard.press("space")
+    }
+    // Entered at the chosen Split (not the first option): Right went to Preview.
+    await app.waitFor("View preview")
+    await app.keyboard.press("left")
+    await app.keyboard.press("space")
+    await app.waitFor("View split")
+    // One Tab and the group is behind: its arrows no longer move in it.
+    await app.keyboard.press("tab")
+    await app.keyboard.press("right")
+    await app.keyboard.press("space")
+    expect(viewShown(app)).toBe("View split")
+  })
+}
+
+test("a right-click opens the menu at the pointer, not under its target", async () => {
+  const app = await gallery()
+  const target = app.layout("id:context-target")!
+  await app.rightClick("id:context-target")
+  await app.waitFor("Rename")
+  // The click lands on the target's middle; the menu starts there, inside the target, where a
+  // menu anchored to it would start under its bottom edge, at its left.
+  const first = app.layout("text:Rename")!
+  expect(first.y).toBeLessThan(target.y + target.height)
+  expect(first.y).toBeGreaterThanOrEqual(target.y + target.height / 2)
+  expect(first.x).toBeGreaterThanOrEqual(target.x + target.width / 2)
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !app.shows("Rename"))
+})
+
 test("a dialog opens, closes from its footer and from Escape", async () => {
   const app = await gallery()
   await app.press("id:open-dialog")

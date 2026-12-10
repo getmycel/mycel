@@ -13,6 +13,7 @@ import {
   isEnabled,
   isReserved,
   isRegistered,
+  pageMenuEntries,
   PALETTE,
   paletteCommands,
   register,
@@ -231,4 +232,20 @@ test("each top-level menu is there once", () => {
   expect(labels.filter((label) => label !== undefined).length).toBe(labels.length)
   expect(new Set(labels).size).toBe(labels.length)
   expect(labels).toEqual(["File", "Edit", "View", "Page", "Help"])
+})
+
+test("the Page actions menu is main's page menu for a workspace page and its file menu for an open file's page", () => {
+  let file = false
+  const ids: CommandId[] = ["template-options", "files", "export", "export-to-folder", "delete", "save", "show-in-folder", "copy-into-workspace"]
+  const removers = ids.map((id) => register(id, () => undefined, id === "delete" || id === "export-to-folder" ? () => !file : undefined))
+  removers.push(register("close-file", () => undefined, () => file))
+  const rows = () => pageMenuEntries().map((e) => ("separator" in e && e.separator ? "-" : ("label" in e ? e.label : "?")))
+  try {
+    expect(rows()).toEqual(["Template options…", "Files…", "-", "Export…", "Export to folder…", "-", "Delete page…"])
+    file = true
+    expect(rows()).toEqual(["Template options…", "Files…", "-", "Save to file", "Export…", "-", "Show in folder", "Copy into workspace", "-", "Close file"])
+  } finally {
+    for (const remove of removers) remove()
+  }
+  expect(pageMenuEntries()).toEqual([])
 })
