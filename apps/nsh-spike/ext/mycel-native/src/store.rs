@@ -46,14 +46,21 @@ const MIGRATIONS: &[&str] = &[
 /// (the web app's `COMPACT_AFTER`).
 const COMPACT_AFTER: usize = 64;
 
-/// The desktop app's database (Tauri's `app_data_dir` for
-/// `dev.getmycel.mycel`), next to this app's data folder.
+/// The desktop app's identifiers, newest first. Its folders were named
+/// after `eu.snoozyman.mycel` before; it moves them to the new name when it
+/// starts (main's `migrate.rs`), so a Linux install that never ran a newer
+/// build still has only the old one. This app reads it there and moves
+/// nothing.
+const DESKTOP_IDS: [&str; 2] = ["dev.getmycel.mycel", "eu.snoozyman.mycel"];
+
+/// The desktop app's database (Tauri's `app_data_dir`), next to this app's
+/// data folder: under its identifier, else under its old one.
 pub(crate) fn desktop_database(own_data_dir: &Path) -> Option<PathBuf> {
-    let path = own_data_dir
-        .parent()?
-        .join("dev.getmycel.mycel")
-        .join("mycel.sqlite");
-    path.is_file().then_some(path)
+    let base = own_data_dir.parent()?;
+    DESKTOP_IDS
+        .iter()
+        .map(|id| base.join(id).join("mycel.sqlite"))
+        .find(|path| path.is_file())
 }
 
 /// The SQLite database behind a mutex (one connection is plenty here).
@@ -324,5 +331,24 @@ mod tests {
         Store::open(&seed, None).unwrap().append("d", b"x").unwrap();
         let copy = Store::open(&dir.join("own/mycel.sqlite"), Some(&seed)).unwrap();
         assert_eq!(copy.updates("d").unwrap().1, [b"x".to_vec()]);
+    }
+
+    #[test]
+    fn the_desktop_database_should_be_found_under_its_identifier_else_its_old_one() {
+        let base = std::env::temp_dir().join(format!("mycel-native-ids-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let own = base.join("dev.getmycel.mycelnsh");
+        assert_eq!(desktop_database(&own), None);
+        let place = |id: &str| {
+            let dir = base.join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("mycel.sqlite"), b"").unwrap();
+            dir.join("mycel.sqlite")
+        };
+        let old = place("eu.snoozyman.mycel");
+        assert_eq!(desktop_database(&own), Some(old));
+        let new = place("dev.getmycel.mycel");
+        assert_eq!(desktop_database(&own), Some(new));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
