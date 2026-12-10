@@ -3,7 +3,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import PreviewFixture from "./PreviewFixture"; // compiled from PreviewFixture.vue by nsh-vue
+import { PreviewFixture } from "#components"; // compiled from PreviewFixture.vue by nsh-vue
 
 void startTheme();
 

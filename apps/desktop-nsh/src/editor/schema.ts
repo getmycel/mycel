@@ -17,7 +17,7 @@ import {
   type RichExtension,
 } from "nsh/base"
 import { BOLD_RULES, ITALIC_RULES, typstInputRules } from "./typing"
-import SourceAtom from "./SourceAtom"
+import { SourceAtom } from "#components";
 
 /** The block types every block attribute goes on. */
 const BLOCK_TYPES = [

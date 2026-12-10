@@ -3,7 +3,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import LinkedNoticeFixture from "./LinkedNoticeFixture"; // compiled from LinkedNoticeFixture.vue by nsh-vue
+import { LinkedNoticeFixture } from "#components"; // compiled from LinkedNoticeFixture.vue by nsh-vue
 
 void startTheme();
 

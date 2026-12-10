@@ -3,7 +3,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import Gallery from "./Gallery"; // compiled from Gallery.vue by nsh-vue
+import { Gallery } from "#components"; // compiled from Gallery.vue by nsh-vue
 
 void startTheme();
 

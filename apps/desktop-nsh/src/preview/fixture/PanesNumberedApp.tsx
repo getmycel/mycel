@@ -3,7 +3,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import PanesFixture from "./PanesFixture"; // compiled from PanesFixture.vue by nsh-vue
+import { PanesFixture } from "#components"; // compiled from PanesFixture.vue by nsh-vue
 
 void startTheme();
 

@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import DialogsFixture from "./DialogsFixture"; // compiled from DialogsFixture.vue by nsh-vue
+import { DialogsFixture } from "#components"; // compiled from DialogsFixture.vue by nsh-vue
 
 void startTheme();
 

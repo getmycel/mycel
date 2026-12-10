@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import Workspace from "../../../Workspace"; // compiled from Workspace.vue by nsh-vue
+import { Workspace } from "#components"; // compiled from Workspace.vue by nsh-vue
 
 void startTheme();
 

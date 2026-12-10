@@ -3,7 +3,7 @@
   "compilerOptions": {
     "resolveJsonModule": true
   },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.vue", ".nsh-vue/volar.d.ts"],
+  "include": ["**/*.ts", "**/*.tsx", "**/*.vue", ".nsh-vue/volar.d.ts", ".nsh-vue/components.d.ts"],
   "exclude": ["ext/mycel-native/parity"],
   "vueCompilerOptions": {
     "lib": "nsh-vue/volar",

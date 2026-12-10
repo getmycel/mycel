@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../theme";
-import ShellFixture from "./ShellFixture"; // compiled from ShellFixture.vue by nsh-vue
+import { ShellFixture } from "#components"; // compiled from ShellFixture.vue by nsh-vue
 
 void startTheme();
 

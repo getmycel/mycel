@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import SidebarFixture from "./SidebarFixture"; // compiled from SidebarFixture.vue by nsh-vue
+import { SidebarFixture } from "#components"; // compiled from SidebarFixture.vue by nsh-vue
 
 void startTheme();
 

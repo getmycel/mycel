@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import EditorFixture from "./EditorFixture"; // compiled from EditorFixture.vue by nsh-vue
+import { EditorFixture } from "#components"; // compiled from EditorFixture.vue by nsh-vue
 
 void startTheme();
 

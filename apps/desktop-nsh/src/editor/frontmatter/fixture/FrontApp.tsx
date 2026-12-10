@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../../shell/theme";
-import FrontFixture from "./FrontFixture"; // compiled from FrontFixture.vue by nsh-vue
+import { FrontFixture } from "#components"; // compiled from FrontFixture.vue by nsh-vue
 
 void startTheme();
 

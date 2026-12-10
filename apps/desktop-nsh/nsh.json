@@ -63,6 +63,7 @@
   },
   "resolve": {
     "alias": {
+      "#components": "./.nsh-vue/components.ts",
       "vue": "nsh-vue"
     }
   }

@@ -2,7 +2,7 @@
 import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "../../shell/theme";
-import LooksFixture from "./LooksFixture"; // compiled from LooksFixture.vue by nsh-vue
+import { LooksFixture } from "#components"; // compiled from LooksFixture.vue by nsh-vue
 
 void startTheme();
 

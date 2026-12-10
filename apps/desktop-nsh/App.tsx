@@ -2,7 +2,7 @@ import { mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { startTheme } from "./src/shell/theme";
 import { fixKeptPlacement } from "./src/shell/windowPlacement";
-import Workspace from "./Workspace"; // compiled from Workspace.vue by nsh-vue
+import { Workspace } from "#components"; // compiled from Workspace.vue by nsh-vue
 
 const DEFAULT_SIZE = { width: 1280, height: 800 };
 
