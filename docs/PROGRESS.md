@@ -55,6 +55,34 @@ Settings > Layout choice).
 - **Checked:** core alone: clippy, `cargo test` (all pass), WASM build (engine the same size as `main`'s, 26,043,163 bytes) and the bun tests (186 + 48 + 65). The app with the submodule: clippy and tests of the Tauri crate (98), `bun run test` (all four packages, web 134), web build with vue-tsc, `embed.ts`, `csp.ts`, the plugin catalog in `dist/plugins/index.json`, the OpenCloud app's types, build and e2e, and `bun run smoke` on the dev server up to the pane-sync step that already fails on `main`. Not run: offline, the desktop self-test, an Android build. trail and graft don't index the submodule (run them from `core/`).
 - **Next:** give core's `main` the same protection as the app's (required checks "Rust (clippy + tests)" and "Packages (WASM, tests)"); push this branch and let CI run; then the cut-over. Other branches don't touch core paths yet (checked 2026-12-09). Afterwards, republish the architecture page from `main`.
 
+### Zotero (2026-12-09, branch `feat/zotero` off `main`, not committed)
+
+- **Asked for:** Zotero integration: first the web API (api.zotero.org), then the local Zotero app as well.
+- **Done:** "Add a source" (the `@` menu) has a third tab, **Zotero** (`editor/ZoteroPicker.vue`, `utils/zotero.ts`).
+  - **The Zotero app (desktop):** the tab looks for it by itself and lists its libraries first, marked "(Zotero app)". It needs no key, only Zotero's Settings → Advanced → "Allow other applications on this computer to communicate with Zotero"; the tab says so when Zotero answers "Local API is not enabled", and says when Zotero isn't running (with "Try again").
+    - **Why Rust makes the request:** Zotero drops requests that look like a browser's (a `Mozilla/` user agent or an `Origin` header) and sends no CORS headers (`server.js` in Zotero's source). So the webview can't call it, and the web app can't use it at all.
+    - **The command:** `zotero_local_get` (`src-tauri/src/zotero.rs`, desktop only) sends a plain GET to `127.0.0.1:23119/api/` over a `TcpStream`; Zotero answers HTTP/1.0 and closes. It only takes `users/0/…` or `groups/<id>/…` paths with a URL-encoded query, so the webview can't reach other local endpoints or break the request line.
+  - **zotero.org (connecting):** you paste an API key once. `GET /keys/current` gives the user and access, so no user ID field is needed.
+  - **Libraries:** your own library, plus groups the key can read.
+  - **The key:** it goes only in the `Zotero-API-Key` header and is stored in `localStorage` `mycel:zotero` on this device. The hint asks for a read-only key. "Disconnect" forgets it.
+  - **Searching:** a live search (title, creator, year) over top-level items, 25 at a time. An empty search shows the newest edits. Notes and attachments are skipped. You tick works, and the ticks survive new searches.
+  - **Entries:** each work's key is its Zotero `citationKey` when it's set and Typst can cite it (Better BibTeX pins), else Zotero's BibTeX key. `abstract`, `keywords`, `file` and `annote` are dropped. The app's export puts PDF paths on this computer in `file` and the user's notes in `annote`; neither belongs in a shared `.bib`. `urldate` stays: Typst prints it as "Accessed". The entry then goes through `pastedEntries`/`formatBibtex`, so it matches pasted BibTeX.
+  - **Works already on the page:** a work whose key the page already has is marked "already on this page" and only cited, not appended again. `PageView.addSource` skips the append when nothing is new.
+  - **Opening it:** "Add a source…" heads the `@` menu now (hint "New · BibTeX, DOI or Zotero"), but the first match stays highlighted, so Enter still cites it (`triggerMenuPlugin`'s new `first` argument, in core). **Ctrl/⌘+Alt+R** opens it at the caret (also in the palette and the shortcut list); cancelling leaves the text alone. Not in the Typst source editor.
+  - **Citing:** every added or picked source is cited at the caret (or where `@query` was typed), one after another (`@a @b `), and also added to the bibliography file.
+  - **Blocks clipped on the left (fixed, in core):** with a template whose cover background bleeds past the page edges (the SAMK template), the editor's relayout cut the left of figures and code blocks ("e 2." for "Kuva 2."). `editor_regions` measured the text area from every drawn item, cover included, so the left margin came out −30pt and the relayout drew at negative x, outside the page. It now measures the document's own content, clamped to the page (`own_area` in `typst-world/src/regions.rs`, with a test). Checked on the SAMK template: the left margin is 4cm again. The web app needs `bun run build:wasm` to pick it up.
+  - **Core change:** on branch `feat/zotero` of the `core/` checkout (`trigger-menu.ts`, `reference-menu.ts`, `typst-world/src/regions.rs`), not committed. It has to be pushed to `mycel-core` before the app commits the new `core` pointer.
+- **Checks:**
+  - `test/zotero.test.ts` (mocked `fetch` and Tauri `invoke`).
+  - **Rust tests:** for the path check and response parsing, plus an ignored test against a running Zotero (`cargo test -p mycel-app zotero -- --ignored`). It passed against Zotero 10.0.8 here, whose local API answers in the web API's shape (`meta.creatorSummary`, `include=bibtex`, `Total-Results`). Clippy is clean.
+  - vue-tsc.
+  - A smoke step, "Zotero works": `fetch` is answered in the page, so it needs no key or network. It covers connect, search, tick, add and cite, then picking the same work again, which only cites it. The full smoke passed three times, pane sync included. One other run died after the Zotero step with puppeteer `ProtocolError: DOM.describeNode timed out`, while another session's cargo build had the machine at 12 of 14 GB; that wasn't looked into.
+  - The query shape was checked against Zotero's public test library (users/475425).
+- **Known:**
+  - The OpenCloud app's CSP blocks api.zotero.org, as it blocks doi.org. The tab shows "Couldn't reach zotero.org" there.
+  - Not tried with a real zotero.org key, or on Android (zotero.org only there).
+- **Next:** a synced collection (a Zotero collection → the page's `.bib`).
+
 ### Core plugins (2026-12-07, branch `plugins`, merged for v0.3.0)
 
 - **Done:** `plugins/` uses Typst's `<name>/<version>/` layout; the catalog packs every version and lists the newest. New `@mycel/callouts:0.1.0` (note, tip, important, warning, caution; no fetches) and `@mycel/github-card:0.2.0` (adds `issue-card("owner/repo#N")` for issues and PRs). Samples use github-card 0.2.0; 0.1.0 stays served. See DEVLOG.
