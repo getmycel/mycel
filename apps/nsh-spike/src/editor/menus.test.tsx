@@ -61,6 +61,78 @@ test("the format bubble toggles marks on the selection and shows them pressed", 
   await app.waitUntil(() => source(app).includes("#highlight["))
 })
 
+test("Alt+F10 puts the keys on the format bubble: arrows walk it, Space presses, Escape gives them back", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\nword")
+  await app.keyboard.press("shift+home")
+  await app.waitFor("id:format-bubble")
+  await app.keyboard.press("alt+f10")
+  // On Bold: Space presses it, and the keys stay on the bubble.
+  await app.keyboard.press("space")
+  await app.waitUntil(() => source(app).includes("*word*"))
+  // Right to Italic, Enter presses it.
+  await app.keyboard.press("arrowright")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => /(\*_word_\*|_\*word\*_)/.test(source(app)))
+  // Left wraps from Bold to the last button and back: Home is Bold again, which Space takes off.
+  await app.keyboard.press("arrowleft")
+  await app.keyboard.press("home")
+  await app.keyboard.press("space")
+  await app.waitUntil(() => !source(app).includes("*"))
+  // Escape: the keys are the text's again, the selection kept.
+  await app.keyboard.press("escape")
+  await app.keyboard.press("end")
+  await app.type("id:editor", "y")
+  await app.waitUntil(() => /word\S*y/.test(source(app)))
+})
+
+test("Alt+F10 then Enter on the colour opens its menu", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\nword")
+  await app.keyboard.press("shift+home")
+  await app.waitFor("id:format-bubble")
+  await app.keyboard.press("alt+f10")
+  // End is Link; the colour is before it.
+  await app.keyboard.press("end")
+  await app.keyboard.press("arrowleft")
+  await app.keyboard.press("enter")
+  await app.waitFor("purple")
+  await app.press("purple")
+  await app.waitUntil(() => source(app).includes("#text(purple)[word]"))
+})
+
+test("after Alt+F10 a click in the text gives the keys back to it", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\nword")
+  await app.keyboard.press("shift+home")
+  await app.waitFor("id:format-bubble")
+  await app.keyboard.press("alt+f10")
+  await app.press("Hello")
+  await app.waitUntil(() => !app.shows("id:format-bubble"))
+  await app.keyboard.press("end")
+  await app.keyboard.press("space")
+  await app.type("id:editor", "there")
+  await app.waitUntil(() => source(app).includes("Hello there"))
+})
+
+test("Alt+F10 at a link puts the keys on Open, Edit and Remove", async () => {
+  const app = await atEnd()
+  await app.type("id:editor", "\nsite")
+  await app.keyboard.press("shift+home")
+  await app.keyboard.press("mod+k")
+  await app.waitFor("id:link:address")
+  await app.type("id:link:address", "example.com")
+  await app.press("id:link:save")
+  await app.waitUntil(() => source(app).includes('#link("https://example.com")[site]'))
+  await app.keyboard.press("arrowleft")
+  await app.keyboard.press("arrowleft")
+  await app.waitFor("id:link:remove")
+  await app.keyboard.press("alt+f10")
+  await app.keyboard.press("end")
+  await app.keyboard.press("enter")
+  await app.waitUntil(() => !source(app).includes("#link("))
+})
+
 test("Mod-K edits the selection's link; the link bubble removes it", async () => {
   const app = await atEnd()
   await app.type("id:editor", "\nsite")

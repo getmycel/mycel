@@ -170,7 +170,7 @@ Typing and shortcuts (`ShortcutsDialog.vue` is the list):
 - [x] Enter on a selected atom edits it; Ctrl+Enter finishes math or Typst code; Escape cancels — `editor/source-view.ts` — smoke: "math editing works" — spike: `editor/SourceAtom.vue`, `editor/sourceOpen.ts`, tested (`editor.test.tsx`)
 - [x] Backspace in an empty block removes it — `editor/source-view.ts` — smoke: "block sources edit in place, and Backspace removes an empty block" — spike: `editor/SourceAtom.vue`, `editor/sourceOpen.ts`, tested (`editor.test.tsx`)
 - [x] Empty line hint "Type / for blocks, # for Typst functions" — `editor/empty-line.ts` — shown on the empty line with the caret only
-- [ ] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)"
+- [x] Alt+F10 moves to the formatting toolbar, Escape returns — `FormatBubble.vue`, `useRovingToolbar.ts` — smoke: "formatting bubble and links work (Alt+F10)" — spike: `editor/toolbarKeys.ts`: while the editor has the keyboard, `keymap.bind("alt+f10")` over it; then Left/Right (wrapping), Home/End walk the format bubble's buttons (or the link bubble's Open, Edit, Remove), Enter or Space press (a mark keeps the keys on the bubble, the colour opens its menu, Link the link editor), Escape or Tab give them back; the selection moving, the bubble going, a blur or unmount end it. The keyboard focus stays in the editor (Linux buttons don't take the arrows), the marked button drawn with the ring (`ui` `marked`). Tested (`menus.test.tsx`: arrows, Space, Enter, Home, Escape, the colour menu, the link bubble, a click giving the keys back); the ring not looked at by eye
 
 Block menu, reference menu, page links:
 - [x] `/` or `#` in an empty paragraph opens a filterable block menu; arrows, Enter or Tab choose, Escape keeps the text — `editor/slash.ts`, `SlashMenu.vue` — smoke: "slash menu works"
@@ -253,9 +253,9 @@ Document rail and files:
 - [ ] Chapter opens in the block editor with "Chapter · <path>" bar and "Back to main.typ" — `PageView.vue: chapter-bar` — smoke: "A chapter opens in the block editor"
 - [ ] "Whole document" toggle stacks chapters below main.typ, "main.typ only" back — `PageView.vue: whole-bar`, `ChapterEditor.vue` — smoke: "whole document works"
 - [ ] Asset view: image preview, size, download, "No preview for this kind of file." — `AssetFileView.vue` — smoke: "An image opens as a preview with a download button"
-- [ ] Page files live in the page's Yjs doc, mirrored to the engine, survive reload — `usePageFiles.ts` — smoke: "page files survive a reload"
-- [ ] Editor strip above the editor: Blocks | Typst switch, editor zoom — `PageView.vue` — see D
-- [ ] Editor zoom: Ctrl +, -, 0 in the editor, Ctrl+wheel, 100% reset, remembered — `useEditorZoom.ts` — smoke: "Editor zoom scales the document column"
+- [x] Page files live in the page's Yjs doc, mirrored to the engine, survive reload — `usePageFiles.ts` — smoke: "page files survive a reload" — Rust (lane R): `workspace.rs` keeps them in the page's `files` (asset keys) and `sources` (Y.Text) maps, saved with the page by `change_page`; `engine_page_files` hands the page's files to its engine at each compile; tested by `page_files_should_be_written_listed_and_read_back_by_kind` and the rename test. No Rust test reopens the store after a file write (the page's save path is the one every edit uses)
+- [x] Editor strip above the editor: Blocks | Typst switch, editor zoom — `PageView.vue` — see D — spike: `editor/EditorZoomBar.vue` (out, the level resetting to 100%, in; hidden while the pane shows its Typst) beside `SourceSwitch` in `editorStripEnd` (`Workspace.vue`); tested (`editor/strip.test.tsx`)
+- [x] Editor zoom: Ctrl +, -, 0 in the editor, Ctrl+wheel, 100% reset, remembered — `useEditorZoom.ts` — smoke: "Editor zoom scales the document column" — spike: see B "Document column" (`editor/zoom.ts`, `Editor.vue`; keys tested in `editor.test.tsx`, steps and storage in `zoom.test.ts`); the strip's level resets to 100% (`strip.test.tsx`); Ctrl+wheel built, not driven
 
 ## D: source mode
 

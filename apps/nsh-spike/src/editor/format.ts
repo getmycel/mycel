@@ -27,6 +27,13 @@ export const MARK_BUTTONS: Record<FormatMark, { label: string; shortcut?: string
 }
 type FormatIcon = "bold" | "italic" | "underline" | "strike" | "highlight" | "code"
 
+/** The format bubble's buttons in order, as the keyboard walks them (Alt+F10): the marks, the colour menu, the link. */
+export const FORMAT_BUTTONS = [...FORMAT_MARKS, "color", "link"] as const
+export type FormatButton = (typeof FORMAT_BUTTONS)[number]
+/** The link bubble's buttons in order. */
+export const LINK_BUTTONS = ["open", "edit", "remove"] as const
+export type LinkButton = (typeof LINK_BUTTONS)[number]
+
 /** Typst's named colours, in the order the colour menu offers them (main's `TYPST_COLORS`). */
 export const TYPST_COLORS = [
   "black", "gray", "silver", "white", "navy", "blue", "aqua", "teal", "eastern", "purple",
