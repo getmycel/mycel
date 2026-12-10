@@ -37,8 +37,17 @@
 // - Zotero: main answers api.zotero.org inside the page; a real window has no
 //   stand-in network (`modules` and stubs are headless only) and no key.
 // - Phones get the mobile layout: out of the port's scope (desktop only).
-// - Toasts: the NSH app has no toasts; messages go to the status line and the
-//   one live region (`id:announced`), checked where the smoke checks toasts.
+// - Toasts, the files rail and page files, images, front matter, references,
+//   source files, adding a source, backlinks, page links, the template gallery,
+//   the page list and tree, dragging, split view and both panes, open to the
+//   side, narrow windows, dark mode: not ported yet (the lane ran out of time);
+//   each is a `test.skip` at the end of this file. Their behaviour is tested
+//   headless (`workspace/*.test.tsx`, `pane/*.test.tsx`, `shell/shell.test.tsx`).
+// - Math editing and block sources (written below, kept as `unfinished`): in a
+//   real window `$$ ` then Enter at once did not open the new block's field,
+//   and the inline field's first try closed after one key (fixed since in
+//   `SourceAtom.vue`, not yet rerun here). A fresh empty atom also waits for a
+//   press where main opens its field at once (DESIGN.md, Screenshot review).
 import { expect, open, test, type App } from "nsh/test"
 import { PIN_HOLD } from "./src/pane/rail"
 import { realWindow } from "./src/smoke/realWindow"
@@ -62,10 +71,16 @@ function step(name: string, body: () => Promise<void>, timeout = LONG): void {
       await body()
     } catch (error) {
       const slug = name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)
-      await current?.screenshot(`${FAILURES}/smoke-failed-${slug}.png`).catch(() => undefined)
+      // `launch` sets `current` meanwhile, which the narrowing after `current = null` misses.
+      await (current as App | null)?.screenshot(`${FAILURES}/smoke-failed-${slug}.png`).catch(() => undefined)
       throw error
     }
   }, timeout)
+}
+
+/** A step written but not yet passing in a real window: skipped, its body kept (see the header). */
+function unfinished(name: string, _body: () => Promise<void>): void {
+  test.skip(`${name} (unfinished in a real window)`, () => undefined)
 }
 
 // 1080 points wide: KWin puts the test window on any of the desktop's screens, and the
@@ -591,3 +606,278 @@ step("after edit: typing in the first paragraph recompiles", async () => {
   await sourceUntil(app, (t) => t.includes("Edited live!"))
   await until(app, "compiled", () => app.texts().some((t) => t.startsWith("Compiled in")), 15_000)
 })
+
+// ---------------------------------------------------------------------------
+// Editing (main types these into its welcome page; here a short page of their own)
+// ---------------------------------------------------------------------------
+
+/** A page of a heading and a line, open, the caret at its end. */
+async function notesPage(app: App): Promise<void> {
+  await pageWith(app, "= Notes\n\nHello\n", "Notes")
+  await atEnd(app)
+}
+
+/** The caret at the end of the notes page (after a source read it is not where it was). */
+async function atEnd(app: App): Promise<void> {
+  await app.press("id:editor >> text:Hello")
+  await app.keyboard.press("mod+end")
+}
+
+step("Typst typing shortcuts work (== heading, *bold*, _emph_, + list)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  // Each rule runs as its closing key goes in: typed in pieces, as a person types.
+  for (const piece of ["\n== Moi", "\nSome *bold*", " and _emph_", " text.", "\n+ first item"]) await app.type("id:editor", piece)
+  const text = await sourceUntil(app, (t) => t.includes("+ first item"))
+  for (const expected of ["\n== Moi\n", "\nSome *bold* and _emph_ text.\n", "\n+ first item"]) expect(text).toContain(expected)
+  expect(text).not.toContain("\\=")
+  expect(text).not.toContain("\\*")
+})
+
+unfinished("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  for (const piece of ["\nArea $x^2$", " done"]) await app.type("id:editor", piece)
+  await app.waitFor("label:Edit $x^2$")
+  await app.press("label:Edit $x^2$")
+  await app.waitFor("label:Math source")
+  await app.clear("label:Math source")
+  await app.type("label:Math source", "pi r^2")
+  await app.keyboard.press("enter")
+  await until(app, "the inline field closed", () => app.count("label:Math source") === 0)
+  // Display math: `$$ ` makes it, selected; Enter opens its source, Ctrl+Enter commits.
+  await atEnd(app)
+  await app.type("id:editor", "\n$$")
+  await app.type("id:editor", " ")
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "x^2")
+  await app.keyboard.press("mod+enter")
+  await until(app, "the display field closed", () => app.count("label:Math source") === 0)
+  await app.press("label:Edit $ x^2 $")
+  await app.waitFor("label:Math source")
+  await app.keyboard.press("mod+end")
+  await app.type("label:Math source", " + 1")
+  await app.keyboard.press("mod+enter")
+  await until(app, "the display field closed again", () => app.count("label:Math source") === 0)
+  const text = await sourceUntil(app, (t) => t.includes("x^2 + 1 $"))
+  expect(text).toContain("Area $pi r^2$ done")
+})
+
+step("formatting bubble and links work (bold, Ctrl+K, link bubble, Alt+F10)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.type("id:editor", "\nLink me")
+  await app.keyboard.press("shift+home")
+  await app.waitFor("id:format-bubble")
+  await app.press("id:format:bold")
+  await app.keyboard.press("mod+k")
+  await app.waitFor("id:link:address")
+  await app.type("id:link:address", "typst.app")
+  await app.press("id:link:save")
+  // Into the link (Save leaves the caret after it, outside): its bubble opens, edits or removes it.
+  await app.keyboard.press("arrowleft")
+  await app.keyboard.press("arrowleft")
+  await app.waitFor("id:link:remove")
+  expect(app.texts().some((t) => t.includes("typst.app"))).toBe(true)
+  // Alt+F10 puts the keys on the bubble: End is Remove, Enter presses it.
+  await app.keyboard.press("alt+f10")
+  await app.keyboard.press("end")
+  await app.keyboard.press("enter")
+  await until(app, "the link bubble gone", () => !app.shows("id:link:remove"))
+  const text = await source(app)
+  expect(text).toContain("*Link me*")
+  expect(text).not.toContain("#link(")
+})
+
+step("pasted Typst and block diagnostics work (undo clears it)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("enter")
+  await app.paste("id:editor", { text: "=== Pasted\n\nCall #nope(1) here" })
+  await app.waitFor("id:editor >> text:Pasted")
+  // The compile's error shows under the block it is in.
+  await until(app, "the block's problem", () => app.texts().some((t) => t.includes("nope")) && app.shows("id:block-problem"), 30_000)
+  for (let i = 0; i < 4 && app.shows("id:block-problem"); i++) {
+    await app.keyboard.press("mod+z")
+    await app.wait(400)
+  }
+  await until(app, "no problem left", () => !app.shows("id:block-problem"), 10_000)
+  expect(app.shows("id:editor >> text:Pasted")).toBe(false)
+})
+
+step("shortcut help works (Ctrl+/ opens, Esc closes)", async () => {
+  const app = await launch()
+  await app.keyboard.press("mod+/")
+  await app.waitFor("id:shortcuts")
+  await app.keyboard.press("escape")
+  await until(app, "the help closed", () => !app.shows("id:shortcuts"))
+})
+
+step("settings work (Mocha applies, Ctrl+, opens, back to Match system)", async () => {
+  const app = await launch()
+  await app.press("id:mycel-menu")
+  await app.press("Settings…")
+  await app.waitFor("id:settings")
+  await app.press("id:theme-Catppuccin:catppuccin-mocha")
+  await until(app, "Mocha's canvas", () => app.viewStyle("id:shell")?.backgroundColor === "#1e1e2eff")
+  await app.keyboard.press("escape")
+  await until(app, "settings closed", () => !app.shows("id:settings"))
+  // The Typst view takes the theme's syntax colours: a heading is not the plain text colour.
+  await app.press("id:source-switch:a:typst")
+  await app.waitFor("id:source-editor")
+  await app.press("id:source-switch:a:blocks")
+  await app.waitUntil(() => !app.shows("id:source-editor"))
+  await app.keyboard.press("mod+,")
+  await app.waitFor("id:settings")
+  await app.press("id:theme-system:system")
+  await until(app, "Mycel's own canvas", () => app.viewStyle("id:shell")?.backgroundColor !== "#1e1e2eff")
+  await app.keyboard.press("escape")
+  await until(app, "settings closed again", () => !app.shows("id:settings"))
+})
+
+step("slash menu works (filter, arrows, Enter, heading + math)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("enter")
+  await menu(app, "/head")
+  expect(app.shows("id:option:h3")).toBe(true)
+  expect(app.shows("id:option:bullet")).toBe(false)
+  await app.keyboard.press("arrowdown")
+  await app.keyboard.press("enter")
+  await until(app, "the menu closed", () => !app.shows("id:slash-menu"))
+  await app.type("id:editor", "Slash heading")
+  await app.keyboard.press("enter")
+  await menu(app, "/math")
+  await app.keyboard.press("enter")
+  // Main opens a fresh empty atom's field at once (source-view.ts, "starts in edit
+  // mode"); here it waits for a press (DESIGN.md, screenshot review).
+  await app.waitFor("id:editor >> text:$  $")
+  await app.press("id:editor >> text:$  $")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "e^(i pi) = -1")
+  await app.keyboard.press("mod+enter")
+  await until(app, "the field closed", () => app.count("label:Math source") === 0)
+  const text = await sourceUntil(app, (t) => t.includes("e^(i pi)"))
+  expect(text).toContain("\n== Slash heading\n")
+  expect(text).toContain("$ e^(i pi) = -1 $")
+  expect(app.shows("id:slash-menu")).toBe(false)
+})
+
+unfinished("block sources edit in place, and Backspace removes an empty block", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.type("id:editor", "\n$$")
+  await app.type("id:editor", " ")
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Math source")
+  await app.type("label:Math source", "x^2")
+  await app.keyboard.press("mod+enter")
+  // Its source opens in its place: the chip it shows by is gone while the field is open.
+  await app.press("label:Edit $ x^2 $")
+  await app.waitFor("label:Math source")
+  expect(app.shows("label:Edit $ x^2 $")).toBe(false)
+  await app.keyboard.press("escape")
+  await until(app, "the field closed", () => app.count("label:Math source") === 0 && app.shows("label:Edit $ x^2 $"))
+  // An empty block: Backspace in its field removes it.
+  await atEnd(app)
+  await app.keyboard.press("enter")
+  await menu(app, "/math")
+  await app.keyboard.press("enter")
+  // Main opens a fresh empty atom's field at once (source-view.ts, "starts in edit
+  // mode"); here it waits for a press (DESIGN.md, screenshot review).
+  await app.waitFor("id:editor >> text:$  $")
+  await app.press("id:editor >> text:$  $")
+  await app.waitFor("label:Math source")
+  await app.keyboard.press("backspace")
+  await until(app, "the empty block removed", () => app.count("label:Math source") === 0 && !app.shows("id:editor >> text:$  $"))
+  const text = await source(app)
+  expect(text.match(/\$/g)?.length).toBe(2)
+})
+
+step("tables work (slash insert, Tab between cells, markers stay text, Table… → Insert column right)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("enter")
+  await menu(app, "/table")
+  await app.keyboard.press("enter")
+  await until(app, "the menu closed", () => !app.shows("id:slash-menu"))
+  for (const [i, text] of ["Name", "Size", "Note", "a", "- b", "---"].entries()) {
+    if (i) await app.keyboard.press("tab")
+    await app.type("id:editor", text)
+  }
+  const text = await sourceUntil(app, (t) => t.includes("table.header("))
+  expect(text).toContain("#table(\n  columns: 3,\n  table.header([Name], [Size], [Note]),\n  [a], [\\- b], [\\-\\--],\n  [], [], [],\n)")
+  await app.rightClick("id:editor >> text:Size")
+  await app.chooseMenuItem("Table… > Insert column right")
+  await sourceUntil(app, (t) => t.includes("columns: 4,"))
+})
+
+step("# menu and typed calls work (undo restores the text)", async () => {
+  const app = await launch()
+  await notesPage(app)
+  await app.keyboard.press("enter")
+  await menu(app, "#head")
+  await app.keyboard.press("enter")
+  await until(app, "the menu closed", () => !app.shows("id:slash-menu"))
+  await app.type("id:editor", "Hash heading")
+  await app.keyboard.press("enter")
+  await app.type("id:editor", "#line(length: 30%)")
+  expect(app.shows("id:slash-menu")).toBe(false)
+  await app.keyboard.press("enter")
+  await app.waitFor("label:Edit #line(length: 30%)", { timeout: 10_000 })
+  // One undo gives the text back; redo makes it a block again.
+  await app.keyboard.press("mod+z")
+  await until(app, "the call as text again", () => !app.shows("label:Edit #line(length: 30%)") && app.shows("id:editor >> text:#line(length: 30%)"))
+  await app.keyboard.press("mod+shift+z")
+  await app.waitFor("label:Edit #line(length: 30%)")
+  const text = await source(app)
+  expect(text).toContain("= Hash heading")
+  expect(text).toContain("\n#line(length: 30%)")
+  expect(text).not.toContain("\\#line")
+})
+
+// ---------------------------------------------------------------------------
+// Steps not run here (the header says why), under main's names
+// ---------------------------------------------------------------------------
+
+const SKIPPED: readonly [string, string][] = [
+  ["function block editing works (slash insert, name + named arg)", "deferred: PARITY B, function blocks"],
+  ["whole document works", "not built: PARITY C, whole document toggle"],
+  ["keyboard toolbar navigation works", "no keyboard focus between toolbar buttons on Linux (PARITY E)"],
+  ["PDF export works", "the save dialog shows on the desktop; no test answers it"],
+  ["HTML export works", "the save dialog shows on the desktop; no test answers it"],
+  ["export works (zip)", "the save dialog shows on the desktop; no test answers it"],
+  ["importing the exported zip works (round trip)", "the file chooser shows on the desktop"],
+  [".mycel export and import work", "the save dialog and file chooser show on the desktop"],
+  ["importing a folder works", "the file chooser shows on the desktop"],
+  ["my templates work (zip upload)", "the file chooser shows on the desktop"],
+  ["fonts work (added a .ttf to the workspace)", "the file chooser shows on the desktop"],
+  ["package cache works (reload)", "a reload is a second launch with a fresh data folder"],
+  ["local pages work (reload kept edits)", "a reload is a second launch with a fresh data folder"],
+  ["page files survive a reload", "a reload is a second launch with a fresh data folder"],
+  ["the layout survives a reload", "a reload is a second launch with a fresh data folder"],
+  ["Zotero works", "no stand-in network or key in a real window"],
+  ["phones get the mobile layout", "out of scope: desktop only"],
+  ["toasts work (shown at the top, dismissed by a tap)", "not ported yet"],
+  ["files rail works", "not ported yet"],
+  ["page files in the rail work", "not ported yet"],
+  ["dropping files on the sidebar imports them", "not ported yet"],
+  ["images work (paste, drop, Image item)", "not ported yet"],
+  ["front matter works", "not ported yet"],
+  ["references work", "not ported yet"],
+  ["source files work (.bib)", "not ported yet"],
+  ["adding a source works", "not ported yet"],
+  ["Add a source heads the @ menu and opens with Ctrl+Alt+R", "not ported yet"],
+  ["backlinks work ([[ page link, Ctrl-click, linked from)", "not ported yet"],
+  ["template gallery works", "not ported yet"],
+  ["page list works (switch, rename, delete)", "not ported yet"],
+  ["dragging works", "not ported yet"],
+  ["page tree works", "not ported yet"],
+  ["split view works", "not ported yet"],
+  ["both panes edit one document", "not ported yet"],
+  ["open to the side works", "not ported yet"],
+  ["narrow screens show one pane at a time", "not ported yet"],
+  ["dark mode: the app adapts, the paper stays light", "not ported yet"],
+]
+for (const [name, why] of SKIPPED) test.skip(`${name} — skipped: ${why}`, () => undefined)

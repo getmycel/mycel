@@ -7,8 +7,11 @@
 //
 // As main's source view (`core/packages/editor/src/source-view.ts`): a press
 // on the chip, or Enter while the atom is selected, opens its source in a
-// field. Each edit is a change of the node's attributes (one undo step each),
-// so what shows follows the typing. Escape cancels back to the source it
+// field. Each edit of a block's field is a change of the node's attributes
+// (one undo step each), so what shows follows the typing. An inline atom's
+// field writes once, as it closes: a change of an inline node lays its line
+// out again, which takes the keyboard from the field (it closed after the
+// first key). Escape cancels back to the source it
 // opened with and selects the atom again; Ctrl/⌘+Enter finishes (Enter too
 // in a one-line field) and moves the caret on: after an inline atom, into an
 // empty line below a block. Backspace or Delete in the empty field removes
@@ -274,7 +277,7 @@ function apply(text: string) {
 }
 
 watch(draft, (text) => {
-  if (editing.value) apply(text)
+  if (editing.value && !inline.value) apply(text)
 })
 
 /** Escape: the source it opened with, the atom selected again. */
@@ -296,7 +299,10 @@ function finish() {
   const after = pos + 1
   if (inline.value) {
     if (!draft.value.trim()) props.editor.dispatch({ steps: [replaceStep(pos, after, [])], selection: { type: "text", anchor: pos, head: pos } })
-    else props.editor.dispatch({ steps: [], selection: { type: "text", anchor: after, head: after } })
+    else {
+      apply(draft.value)
+      props.editor.dispatch({ steps: [], selection: { type: "text", anchor: after, head: after } })
+    }
   } else {
     // Into the empty line below, made when there is none (so finishing again doesn't add lines).
     const next = after < nodeEnd() ? props.editor.nodeAt(after) : null
@@ -326,8 +332,9 @@ function remove() {
   props.editor.focus()
 }
 
-/** The field lost the keyboard: what was typed stays (it is in the document already). */
+/** The field lost the keyboard: what was typed stays (a block's is in the document already, an inline one's goes in now). */
 function blurred() {
+  if (editing.value && inline.value) apply(draft.value)
   editing.value = false
 }
 </script>
