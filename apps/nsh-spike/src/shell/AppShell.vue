@@ -82,6 +82,8 @@ const sidebarWidth = computed(() => layout.value.sidebarWidth)
 const split = computed(() => layout.value.split)
 const firstWidth = computed(() => (layout.value.split ? layout.value.firstPaneWidth : null))
 const switching = computed(() => split.value && narrowWindow.value)
+/** A narrow window: the sidebar stacks above the workspace instead of beside it. */
+const stacked = computed(() => narrowWindow.value)
 const switchOptions = computed(() => {
   const titles = props.paneTitles?.()
   return [
@@ -103,6 +105,12 @@ const focusedKey = computed<string>({
       <template #actions><slot name="actions" /></template>
     </AppHeader>
     <slot name="notices" />
+    <!-- A narrow window stacks the sidebar above the workspace (main's `DesktopLayout.vue`): two fifths of the height, its list scrolling. -->
+    <View v-if="stacked && sidebarOpen" testID="sidebar-stacked" class="h-2/5 border-b border-border">
+      <Sidebar :title="props.sidebarTitle ?? 'Pages'">
+        <slot name="sidebar" />
+      </Sidebar>
+    </View>
     <!-- Two panes don't fit a narrow window: the focused one shows, and this switches to the other. -->
     <View v-if="switching" testID="pane-switch" class="h-10 flex-row items-center border-b border-border px-3">
       <Segmented v-model="focusedKey" :options="switchOptions" accessibilityLabel="Page shown" size="sm" />
@@ -113,14 +121,15 @@ const focusedKey = computed<string>({
       handleAccessibilityLabel="Resize"
     >
       <ResizablePanel
-        :visible="sidebarOpen"
+        :visible="sidebarOpen && !stacked"
         fixed
         :size="sidebarWidth"
         :minSize="SIDEBAR_MIN"
         :maxSize="SIDEBAR_MAX"
         @resize="(e) => setSidebarWidth(e.size)"
       >
-        <Sidebar :title="props.sidebarTitle ?? 'Pages'">
+        <!-- Beside the workspace while the window is wide; the same slot moves above it when narrow. -->
+        <Sidebar v-if="!stacked" :title="props.sidebarTitle ?? 'Pages'">
           <slot name="sidebar" />
         </Sidebar>
       </ResizablePanel>

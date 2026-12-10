@@ -9,9 +9,10 @@ Guides and keeps the look of the desktop app on `main` (`apps/web`). Features ar
 
 - **Desktop first:** Linux, Windows, macOS. Pointer and keyboard, compact controls, the application
   menu in the system's bar on macOS and drawn in the header (`AppMenuBar`) elsewhere.
-- **Mobile later.** The shell doesn't hide anything by breakpoint, so the headless tests (phone
-  width by default) still see the whole window. Mobile's 44pt targets, sheets and back navigation
-  come with their own lane.
+- **Mobile later.** The shell hides nothing by breakpoint, so the headless tests (phone width by
+  default) still see the whole window. Below 800pt (main's shell breakpoint) it rearranges, as main
+  does: the sidebar stacks above the workspace (two fifths of the height), and two panes become one
+  with a switch. Mobile's 44pt targets, sheets and back navigation come with their own lane.
 
 ## Theme tokens
 
@@ -103,6 +104,7 @@ the change and checks the result; the motion itself was not watched (see the las
 | Sidebar hides or shows (header, `mod+alt+b`, View menu) | `LayoutAnimation` via `glideNextLayout()`, `base`, easeInEaseOut | instant | tested; motion not watched |
 | Second pane opens or closes (header, `mod+\`, View menu) | `LayoutAnimation`, `base` | instant | tested; motion not watched |
 | View mode (Editor / Both / Preview) | `LayoutAnimation`, `base`, for the sides; the segmented selection slides (`SLIDE`, `base`, ease-in-out) | instant | tested; motion not watched |
+| The window crosses 800pt: the sidebar moves above the workspace or back beside it | instant: the window's own resize, not something the user did in the app | — | tested |
 | Dragging a resize handle | none: the panels follow the pointer. The handle washes to `ring` and thickens (`instant`) | no wash | not tested (drag) |
 | The focused pane changes (a touch in it) | its top mark's colour washes (`instant`) | instant | tested |
 | Header buttons | wash `instant`; press scale 0.95 (icon) or 0.97 at `fast` on the settle curve | no scale | screenshots |

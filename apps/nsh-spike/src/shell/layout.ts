@@ -38,8 +38,9 @@ export interface Layout {
 }
 
 export const SIDEBAR_MIN = 180
-export const SIDEBAR_MAX = 420
-export const SIDEBAR_DEFAULT = 240
+// Main's range and default (`DesktopLayout.vue`: `useStoredWidth("mycel:sidebar-width", 256, 180, 480)`).
+export const SIDEBAR_MAX = 480
+export const SIDEBAR_DEFAULT = 256
 
 const DEFAULT_PANE: PaneLayout = { mode: "split", editorWidth: null }
 
