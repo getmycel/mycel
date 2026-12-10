@@ -322,3 +322,14 @@ test("files dropped on the sidebar become a page; dropped on the page view, noth
   await app.waitFor("id:page:memo")
   await app.waitFor("text:Imported memo with 1 file")
 })
+
+// The headless runner has no data folder, so Rust refuses the window's reads of the pages and the
+// workspaces: the failure a real install has with an unreadable data folder.
+test("a failed read of the pages says so in the tree, as an alert, not as an empty tree", async () => {
+  const app = await open("../../App.tsx", DESKTOP)
+  await app.waitFor("id:tree-error")
+  const alert = app.accessibility("id:tree-error")
+  expect(alert?.role).toBe("alert")
+  expect(alert?.name.startsWith("Couldn't read the pages:")).toBe(true)
+  expect(app.shows("No pages yet.")).toBe(false)
+})

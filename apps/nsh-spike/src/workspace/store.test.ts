@@ -264,3 +264,40 @@ test("a folder's import takes every file in it, opens nothing, and converts a lo
   expect(store.message.value).toBe("Nothing to import from that folder: links, .git and files over 25 MB are left out")
   expect(backend.log.imported).toEqual(["thesis", "memo"])
 })
+
+test("a failed read of the pages or the workspaces is kept for the tree to say, and a good read clears it", async () => {
+  const backend = memoryBackend({ pages: seed })
+  let pagesFail = true
+  let workspacesFail = true
+  const listPages = backend.listPages
+  const listWorkspaces = backend.listWorkspaces
+  backend.listPages = async () => {
+    if (pagesFail) throw new Error("the index is locked")
+    return listPages()
+  }
+  backend.listWorkspaces = async () => {
+    if (workspacesFail) throw new Error("no workspaces file")
+    return listWorkspaces()
+  }
+  const store = createWorkspaceStore(backend)
+  await store.start()
+  expect(store.pages.value).toEqual([])
+  expect(store.readError.value).toBe("Couldn't read the pages: Error: the index is locked")
+
+  pagesFail = false
+  await store.refresh()
+  expect(store.pages.value.length).toBe(seed.length)
+  expect(store.readError.value).toBe("Couldn't read the workspaces: Error: no workspaces file")
+
+  workspacesFail = false
+  await store.switchTo("w1")
+  expect(store.readError.value).toBeNull()
+})
+
+test("a workspace call Rust doesn't have yet is no read error", async () => {
+  const backend = memoryBackend({ pages: seed })
+  backend.listWorkspaces = () => notNative("Workspaces.list")
+  const store = createWorkspaceStore(backend)
+  await store.start()
+  expect(store.readError.value).toBeNull()
+})

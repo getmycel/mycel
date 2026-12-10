@@ -85,6 +85,11 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   const projectError = ref("")
   /** The last thing the store said. */
   const message = ref("")
+  /** Why the page index or the workspaces couldn't be read last time, `null` once they were. */
+  const pagesError = ref<string | null>(null)
+  const workspacesError = ref<string | null>(null)
+  /** What the tree says in place of its rows' empty state (main's "Couldn't read the folder"), `null` while both read. */
+  const readError = computed(() => pagesError.value ?? workspacesError.value)
   /** The row being renamed. */
   const renaming = ref<string | null>(null)
 
@@ -132,9 +137,12 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   async function refresh(): Promise<void> {
     try {
       pages.value = await backend.listPages()
+      pagesError.value = null
     } catch (error) {
       pages.value = []
-      say(`Couldn't read the pages: ${String(error)}`, "log")
+      // Said in the tree (`readError`), not as a toast: nobody asked for the read.
+      pagesError.value = `Couldn't read the pages: ${String(error)}`
+      say(pagesError.value, "log")
     }
   }
 
@@ -473,9 +481,12 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
       workspaces.value = await backend.listWorkspaces()
       entry.value = await backend.currentWorkspace()
       settings.value = await backend.workspaceSettings()
+      workspacesError.value = null
     } catch (error) {
       // One workspace in the app's data folder: no switcher entries until Rust lists them.
-      if (!isNotNative(error)) say(`Couldn't read the workspaces: ${String(error)}`, "log")
+      if (isNotNative(error)) return
+      workspacesError.value = `Couldn't read the workspaces: ${String(error)}`
+      say(workspacesError.value, "log")
     }
   }
 
@@ -557,6 +568,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     projectStatus,
     projectError,
     message,
+    readError,
     renaming,
     dialog,
     rows,

@@ -365,11 +365,12 @@ Not fixed, one line each (the screenshot it shows in):
   swatch, at 1080 the swatch itself, with nothing showing the pickers and the dim slider below (05).
 - Settings' title, focused as the dialog opens, wears a full-width ring that reads like a text field (05).
 - The command palette's last visible row is cut by the panel's bottom edge (04, at 1280); the list scrolls.
-- Regression from this review: a failed read of the pages or the workspaces is now only logged, and the
-  tree says "No pages yet." (01 shows that empty state); the footer line used to say the failure. Saying it
-  as an error toast instead fails `shortcuts.test.tsx` ("each app shortcut…": its failure screen lacks the new page's text;
-  cause not found). Main says it in the tree ("Couldn't read the folder", role alert, `FolderProjects.vue`);
-  the tree here needs that state, with a test.
+- Fixed regression from this review: a failed read of the pages or the workspaces was only logged, and the
+  tree said "No pages yet." (01). The tree now says the failure in that empty state's place, as main's tree
+  says "Couldn't read the folder" (`FolderProjects.vue`): "Couldn't read the pages: …" or "Couldn't read the
+  workspaces: …" in the destructive colour, role alert (`PageTree.vue`, the store's `readError`; a good read
+  clears it). Not a toast: that failed `shortcuts.test.tsx`, whose headless window has no data folder, so its
+  reads always fail. Tested in `workspace/store.test.ts` and in the whole window (`workspace/workspace.test.tsx`).
 - The editor's blocks have no space between a list, a table and the next paragraph (02); the preview
   spaces them. This is the template's look in the editor; not compared with main.
 - Inline math shows its source as a code chip in the editor (02): main does the same (`source-view.ts`

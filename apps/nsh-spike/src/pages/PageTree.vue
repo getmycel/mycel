@@ -23,6 +23,8 @@ const emit = defineEmits<{
 }>()
 
 const rows = computed(() => props.store.rows.value)
+/** Why the pages or the workspaces couldn't be read, said in place of the empty state. */
+const readError = computed(() => props.store.readError.value)
 const tree = ref<ViewRef>()
 /** The page being dragged, while a drag is on. */
 const dragging = ref<string | null>(null)
@@ -101,7 +103,9 @@ const lineTop = computed<number | null>(() => {
 
 <template>
   <View>
-    <Text v-if="!rows.length" class="px-3 py-1 text-sm text-muted-foreground">No pages yet.</Text>
+    <!-- A failed read is said here, as main's tree says "Couldn't read the folder": not "No pages yet." -->
+    <Text v-if="readError" testID="tree-error" role="alert" class="px-3 py-1 text-sm text-destructive">{{ readError }}</Text>
+    <Text v-else-if="!rows.length" class="px-3 py-1 text-sm text-muted-foreground">No pages yet.</Text>
     <View ref="tree" testID="page-tree" class="relative" v-bind="responder.panHandlers">
       <PageRow
         v-for="row in rows"
