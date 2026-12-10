@@ -68,3 +68,12 @@ target/
 /src/pane/SourceFileView.tsx
 /src/workspace/HeaderTitle.tsx
 /src/shell/OfflineBadge.tsx
+/src/editor/frontmatter/ContentField.tsx
+/src/editor/frontmatter/FieldEdit.tsx
+/src/editor/frontmatter/FrontMatter.tsx
+/src/editor/frontmatter/fixture/FrontFixture.tsx
+/src/editor/images/ImagePicker.tsx
+/src/editor/links/Backlinks.tsx
+/src/editor/refs/ReferenceChip.tsx
+/src/editor/refs/SourceDialog.tsx
+/src/editor/refs/fixture/RefsFixture.tsx
