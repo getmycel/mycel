@@ -8,6 +8,8 @@
 // stays 1280 × 800 in a maximized window. Keeping the default size under a
 // maximized or full-screen placement makes the maximize a real resize. The
 // window still reopens maximized; un-maximizing gives the default size.
+// Reported upstream: https://github.com/longbridge/nsh/issues/5532 (drop this
+// once a fixed nsh is pinned).
 import { Storage } from "nsh"
 
 interface Size {

@@ -29,7 +29,7 @@ views; one menu model; the contents rail left by default, with a Settings > Layo
   `.nsh-vue/out/` (`nsh-vue.json`); TSX imports components from `#components`.
 - **NSH 0.9 host bug, worked around:** a restored maximized window kept its content at the default size (the
   host skips a resize when the saved size equals the new one). `src/shell/windowPlacement.ts` rewrites the saved
-  placement's size before mount. Not yet reported upstream.
+  placement's size before mount. Reported upstream as longbridge/nsh#5532.
 - **Next:** macOS and Windows builds (jobs are `if: false` in `release.yml`; Windows `utc_offset_seconds` falls
   back to 0, `details.rs`); Zotero in the native app; the gaps in PARITY (menu bar Alt peek, 11 smoke steps not
   ported, `read_dropped` reads any absolute path the UI hands it); hot reload of the outDir under `nsh-vue dev`
