@@ -109,7 +109,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
       return await action()
     } catch (error) {
       if (quietWhenNotNative && isNotNative(error)) return undefined
-      say(isNotNative(error) ? `${capital(what)} isn't available yet` : `Couldn't ${what}: ${String(error)}`, "error")
+      if (isNotNative(error)) say(`${capital(what)} isn't available yet`)
+      else say(`Couldn't ${what}: ${String(error)}`, "error")
       return undefined
     }
   }
