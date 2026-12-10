@@ -211,18 +211,15 @@ main's: every file comes along, nothing joins Recent, a lone `.docx` or Markdown
 that reads nothing says so. Tests: `files.rs` `a_dropped_*`, `a_drop_should_stop_*`; `native.test.ts`;
 `store.test.ts` "a folder's import takes every file…" and the drop test.
 
-- `workspace.editPageFile(id, path, edit)` (lane S4, `src/pane/fileViews.ts: createFileWriter` calls it for each pause
-  in typing in a text file view, falling back to `writePageFile` while it is a stub) → `Pages::edit_file(id: String,
-  path: String, from: u32, to: u32, insert: String, sys: System) -> Result<(), String>` in `ext/workspace.rs`
-  (`async`, as `write_file`). Main: `web/components/pane/SourceFileView.vue` (typing is one delete and one insert of
-  what changed in the file's `Y.Text`). Today `write_page_file` replaces the whole `Y.Text`
-  (`TextPrelim::new`), so a collaborator's edit made meanwhile is lost. What it must do:
-  1. `from`/`to` are UTF-16 offsets (JavaScript string indices): convert them for the `Y.Text` (yrs counts bytes unless
-     the doc uses `OffsetKind::Utf16`), then `remove_range(from, to - from)` and `insert(from, insert)` in one
-     transaction, through `change_page` (saved and the index touched as `write_file`).
-  2. `Err` when `sources[path]` isn't a `Y.Text` (an asset, a chapter kept as blocks, no such file) or the offsets are
-     past its end; the view then writes the whole text.
-  3. Give the engine showing the page the new text (`files::give_one`, as `write_file`).
-  4. Test: write `a.bib`, edit `{from: 1, to: 1, insert: "x"}` → reads back with it; an emoji before the range keeps
-     the offsets right; an edit on an asset is an `Err`.
-  Then replace the stub body with `Pages.editFile(id, path, edit.from, edit.to, edit.insert)`.
+Done (lane N, 2026-12-10): `workspace.editPageFile(id, path, edit)` → `Pages::edit_file(id, path, from, to, insert)`
+in `ext/workspace.rs`, async as `write_file`. Main: `web/components/pane/SourceFileView.vue` (typing is one delete and
+one insert of what changed in the file's `Y.Text`). `from`/`to` are UTF-16 offsets, passed to yrs as they are (every
+page document counts UTF-16, `ydoc::options`; another offset kind is refused rather than guessed); `remove_range` and
+`insert` run in one transaction through `change_page` (saved, index touched), and the engine showing the page gets
+the new text (`files::give_one`). `Err` when `sources[path]` isn't a `Y.Text` (an asset, a chapter kept as blocks, no
+such file), or the range is reversed, past the end or inside a character (checked before yrs, whose `remove_range`
+panics on a bad index). `src/pane/fileViews.ts: createFileWriter` reads the file before each edit and moves the
+view's stretch over a change made elsewhere since (the view's offsets are from the text it last had), writes the
+whole text when Rust refuses the edit, and puts two inserts at one place in the same order in the file and the view.
+Tests: `workspace.rs` `a_text_file_edit_should_*`; `pane/fileViews.test.tsx` (the fake's `Pages.editFile`, a change
+made where the view types, a refused edit written whole).

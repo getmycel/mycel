@@ -36,10 +36,10 @@ test("a .bib shows as text with its entries beside it; typing is saved and the e
   await app.type("id:source-file-text", "@misc{web, title = {A page}, year = {2020}}\n")
   await app.waitFor("2 ENTRIES")
   await app.waitFor("id:bib-entry:web")
-  // Saved after the pause in typing, once (a whole write until `editPageFile` is native).
-  await app.waitUntil(() => workspace.calls.includes("write p1 refs.bib"))
+  // Saved after the pause in typing, once, as the one stretch that changed.
+  await app.waitUntil(() => workspace.calls.includes("edit p1 refs.bib"))
   await app.wait(500)
-  expect(workspace.calls).toEqual(["write p1 refs.bib"])
+  expect(workspace.calls).toEqual(["edit p1 refs.bib"])
   // The preview compiled the page again with it, and the rail read the new count.
   await app.waitFor("id:file:refs.bib >> text:2 entries")
 
@@ -98,7 +98,8 @@ test("typing in a chapter saves it as Typst", async () => {
   await app.keyboard.press("end")
   await app.type("id:chapter-file >> id:editor", " More.")
   await app.waitFor("Chapter text. More.")
-  await app.waitUntil(() => workspace.calls.includes("write p1 chapter.typ"))
+  // A chapter kept as text is edited in place (one kept as blocks is refused by Rust and written whole).
+  await app.waitUntil(() => workspace.calls.includes("edit p1 chapter.typ"))
   const written = new TextDecoder().decode(Uint8Array.from(Object.values(workspace.pages[0]!.files.get("chapter.typ")!)))
   expect(written).toContain("Chapter text. More.")
 })
@@ -147,12 +148,46 @@ test("a .bib changed elsewhere while it is open keeps that change when the view 
   workspace.pages[0]!.files.set("refs.bib", new TextEncoder().encode(BIB + other))
 
   await app.type("id:source-file-text", "@misc{web, title = {A page}, year = {2020}}\n")
-  await app.waitUntil(() => workspace.calls.includes("write p1 refs.bib"))
+  await app.waitUntil(() => workspace.calls.includes("edit p1 refs.bib"))
   const stored = () => new TextDecoder().decode(Uint8Array.from(Object.values(workspace.pages[0]!.files.get("refs.bib")!)))
   expect(stored()).toBe(`@misc{web, title = {A page}, year = {2020}}\n${BIB}${other}`)
   await app.waitUntil(() => (app.value("id:source-file-text") ?? "").includes("@misc{other"))
   expect(app.value("id:source-file-text")).toBe(stored())
   await app.waitFor("id:bib-entry:other")
+})
+
+test("a change made elsewhere where the view types moves the view's stretch after it, in the file and in the view", async () => {
+  const { app, workspace } = await openNotes({ "refs.bib": BIB })
+  await app.press("id:file:refs.bib")
+  await app.waitFor("id:source-file-text")
+  // Something lands at the start of the file meanwhile, where the view types; the view still has the old text.
+  const before = "% added elsewhere\n"
+  workspace.pages[0]!.files.set("refs.bib", new TextEncoder().encode(before + BIB))
+
+  await app.type("id:source-file-text", "@misc{web, title = {A page}, year = {2020}}\n")
+  await app.waitUntil(() => workspace.calls.includes("edit p1 refs.bib"))
+  const stored = new TextDecoder().decode(Uint8Array.from(Object.values(workspace.pages[0]!.files.get("refs.bib")!)))
+  // Sent at the view's offsets, the edit would have gone before the other change.
+  expect(stored).toBe(`${before}@misc{web, title = {A page}, year = {2020}}\n${BIB}`)
+  await app.waitUntil(() => (app.value("id:source-file-text") ?? "").includes("% added elsewhere"))
+  expect(app.value("id:source-file-text")).toBe(stored)
+})
+
+test("a text file Rust refuses to edit in place is written whole", async () => {
+  const workspace = fakeWorkspace([{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text.", files: { "refs.bib": BIB } }])
+  const refused = async () => {
+    workspace.calls.push("edit refused")
+    throw new Error("refs.bib isn't a text file of the page")
+  }
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": { ...workspace.members, "Pages.editFile": refused } } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.press("id:file:refs.bib")
+  await app.waitFor("id:source-file-text")
+  await app.type("id:source-file-text", "@misc{web, title = {A page}, year = {2020}}\n")
+  await app.waitUntil(() => workspace.calls.includes("write p1 refs.bib"))
+  expect(workspace.calls).toEqual(["edit refused", "write p1 refs.bib"])
+  expect(app.shows("Couldn't save refs.bib")).toBe(false)
 })
 
 test("keys don't reach the hidden document while a file shows", async () => {

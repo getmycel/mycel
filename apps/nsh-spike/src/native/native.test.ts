@@ -45,6 +45,7 @@ import {
   pageOfPath,
   linkPage,
   writePageAttrs,
+  editPageFile,
   openPath,
   serialize,
   locateDiagnostics,
@@ -325,6 +326,16 @@ test("a page's attributes are written by Rust, which refuses a page it can't wri
   )
   expect(isNotNative(refused)).toBe(false)
   expect(String(refused)).toMatch(/isn't open|no data folder/)
+})
+
+test("a text file's edit is made by Rust, which refuses a page it can't read", async () => {
+  // Headless there is no data folder, so this only proves the facade reaches Rust (`workspace.rs` tests the edit).
+  const refused = await editPageFile("never-opened", "refs.bib", { from: 0, to: 0, insert: "x" }).then(
+    () => "edited",
+    (e: unknown) => e,
+  )
+  expect(isNotNative(refused)).toBe(false)
+  expect(String(refused)).toMatch(/no data folder|isn't a text file/)
 })
 
 test("dropped files are read by Rust, which refuses a relative path or one that is gone", async () => {

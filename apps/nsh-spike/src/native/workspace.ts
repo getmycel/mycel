@@ -8,7 +8,6 @@
 // said `null`.
 import { Pages, Workspaces, type Page, type PageInfo } from "mycel-native"
 import type { BlockJson, EngineId } from "./engine"
-import { notNative } from "./not-native"
 
 export type { Page, PageInfo }
 
@@ -324,11 +323,8 @@ export function writePageFile(id: string, path: string, data: Uint8Array): Promi
  * elsewhere meanwhile merges with it instead of being written over (main's
  * `SourceFileView.vue`). Rejects when `path` isn't a text file of the page.
  */
-export async function editPageFile(id: string, path: string, edit: { from: number; to: number; insert: string }): Promise<void> {
-  void id
-  void path
-  void edit
-  return notNative("workspace.editPageFile")
+export function editPageFile(id: string, path: string, edit: { from: number; to: number; insert: string }): Promise<void> {
+  return Pages.editFile(id, path, edit.from, edit.to, edit.insert)
 }
 
 /** Renames file `from` of page `id` to `to`; `false` when `to` is taken. */

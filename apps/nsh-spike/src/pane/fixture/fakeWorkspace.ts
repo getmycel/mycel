@@ -15,7 +15,7 @@ export interface FakeWorkspace {
   /** The members to hand to `open(…, { modules: { "mycel-native": … } })`. */
   members: Record<string, (...args: any[]) => unknown>
   pages: FakePage[]
-  /** What the window asked of Rust, in order: `import Title`, `write id path`, `remove id path`. */
+  /** What the window asked of Rust, in order: `import Title`, `write id path`, `edit id path`, `remove id path`. */
   calls: string[]
 }
 
@@ -75,6 +75,17 @@ export function fakeWorkspace(start: readonly { id: string; title: string; sourc
     "Pages.writeFile": async (id: string, path: string, data: Uint8Array) => {
       workspace.calls.push(`write ${id} ${path}`)
       find(id).files.set(path, data)
+    },
+    // As Rust's: one stretch of a text file replaced in the text as it is now; anything else refused.
+    "Pages.editFile": async (id: string, path: string, from: number, to: number, insert: string) => {
+      workspace.calls.push(`edit ${id} ${path}`)
+      const page = find(id)
+      const data = page.files.get(path)
+      if (!data || !isSource(path)) throw new Error(`${path} isn't a text file of the page`)
+      // A write from the window arrives as a plain object, not a Uint8Array.
+      const current = new TextDecoder().decode(Uint8Array.from(Object.values(data)))
+      if (from > to || to > current.length) throw new Error(`${from}..${to} isn't a stretch of ${path}'s text`)
+      page.files.set(path, text(current.slice(0, from) + insert + current.slice(to)))
     },
     "Pages.removeFile": async (id: string, path: string) => {
       workspace.calls.push(`remove ${id} ${path}`)

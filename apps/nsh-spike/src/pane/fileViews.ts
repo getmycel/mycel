@@ -3,12 +3,15 @@
 // it, a page file's text, and a writer that saves typing after a pause.
 //
 // A pause in typing is saved as the one stretch that changed
-// (`editPageFile`), so an edit made elsewhere meanwhile merges with it. That
-// is a NotNative stub until Rust has it (NATIVE_TODO.md); until then the
-// whole text is written (`writePageFile`), which replaces the file's Y.Text.
-// Before such a write the file is read again: a change made elsewhere since
-// (Add source appending to the .bib from the other pane) is kept when it is
-// away from the view's own, and handed to the view to show.
+// (`editPageFile`: one delete and one insert in the file's Y.Text), so an
+// edit made elsewhere meanwhile merges with it. The view's offsets are from
+// the text it last read or wrote, so the file is read first: a change made
+// elsewhere since (Add source appending to the .bib from the other pane)
+// moves the view's stretch to where it now is, and is handed to the view to
+// show. One at the same place is written over, with a toast. A file Rust
+// can't edit in place (a chapter kept as blocks, one gone) is written whole
+// (`writePageFile`). A change landing between the read and the edit is not
+// seen; Rust applies the edit to the Y.Text as it is then.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { notify } from "../dialogs/toasts"
@@ -83,34 +86,45 @@ export function createFileWriter(id: string, path: string, initial: string, hook
   let timer: ReturnType<typeof setTimeout> | undefined
   let writing: Promise<void> = Promise.resolve()
 
-  /** The whole text to write for the view's `text` (`ours` from `base`), with what changed elsewhere since kept. */
-  async function merged(text: string, ours: TextEdit): Promise<string> {
+  /**
+   * How to save the view's `text` (`ours` from `base`) over the file as it is
+   * now: `edit` to make to it (`null`: write `whole` instead), the whole text
+   * the file then has, and the change made elsewhere since, for the view.
+   */
+  async function plan(text: string, ours: TextEdit): Promise<{ edit: TextEdit | null; whole: string; theirs: TextEdit | null }> {
     const current = await readPageText(id, path)
-    const theirs = current === null ? null : textEdit(base, current)
-    if (current === null || !theirs) return text
+    // Gone or unreadable: written whole, as the view has it.
+    if (current === null) return { edit: null, whole: text, theirs: null }
+    const theirs = textEdit(base, current)
+    if (!theirs) return { edit: ours, whole: text, theirs: null }
     const ourOnTheirs = rebaseEdit(ours, theirs)
-    const theirOnOurs = rebaseEdit(theirs, ours)
+    // Two inserts at one place: theirs goes first in the file (`ourOnTheirs`
+    // moves after it), so in the view too.
+    const theirOnOurs = theirs.to <= ours.from ? theirs : rebaseEdit(theirs, ours)
     if (!hooks.outside || !ourOnTheirs || !theirOnOurs) {
       notify(`${path} was changed elsewhere too; this view's text was saved over it`, true)
-      return text
+      return { edit: null, whole: text, theirs: null }
     }
-    hooks.outside(theirOnOurs, text)
-    return applyTextEdit(current, ourOnTheirs)
+    return { edit: ourOnTheirs, whole: applyTextEdit(current, ourOnTheirs), theirs: theirOnOurs }
   }
 
   async function save(text: string) {
     const edit = textEdit(base, text)
     if (!edit) return
     try {
-      try {
-        await editPageFile(id, path, edit)
-        base = text
-      } catch (error) {
-        if (!isNotNative(error)) throw error
-        const whole = await merged(text, edit)
-        await writePageFile(id, path, new TextEncoder().encode(whole))
-        base = whole
+      const { edit: inPlace, whole, theirs } = await plan(text, edit)
+      let written = false
+      if (inPlace) {
+        try {
+          await editPageFile(id, path, inPlace)
+          written = true
+        } catch (error) {
+          if (!isNotNative(error)) console.warn(`${path} couldn't be edited in place, so it is written whole:`, error)
+        }
       }
+      if (!written) await writePageFile(id, path, new TextEncoder().encode(whole))
+      base = whole
+      if (theirs) hooks.outside?.(theirs, text)
       hooks.saved()
     } catch (error) {
       notify(`Couldn't save ${path}: ${error instanceof Error ? error.message : String(error)}`, true)

@@ -1516,6 +1516,41 @@ impl Pages {
         .map_err(|e| e.to_string())?
     }
 
+    /// Replaces UTF-16 offsets `from`..`to` (JavaScript string indices) of
+    /// text file `path` of page `id` with `insert`, as one delete and one
+    /// insert in the file's `Y.Text`, so an edit made elsewhere meanwhile
+    /// merges with it (main's `SourceFileView.vue`). The engine showing the
+    /// page gets the new text.
+    ///
+    /// # Errors
+    /// When `path` isn't a text file of the page (an asset, a chapter kept
+    /// as blocks, no file), when the offsets are past its end, reversed or
+    /// inside a character, or when the page can't be read or saved.
+    pub async fn edit_file(
+        id: String,
+        path: String,
+        from: u32,
+        to: u32,
+        insert: String,
+        sys: System,
+    ) -> Result<(), String> {
+        let path = page_file_path(&path)?;
+        let workspace = workspace(&sys)?;
+        blocking(move || {
+            let (text, engine) = {
+                let opened = lock(&workspace);
+                let text = change_page(&opened, &id, |doc| edit_page_file(doc, &path, from, to, &insert))?;
+                (text, opened.engines.get(&id).copied())
+            };
+            match engine {
+                Some(engine_id) => crate::files::give_one(engine_id, &path, text.into_bytes()),
+                None => Ok(()),
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     /// Renames file `from` of page `id` to `to`; `false`, and nothing
     /// renamed, when the page has a file at `to` already.
     pub async fn rename_file(
@@ -1892,6 +1927,53 @@ fn write_page_file(store: &Store, doc: &Doc, path: &str, data: &[u8]) -> Result<
         }
     }
     Ok(())
+}
+
+/// Replaces UTF-16 offsets `from`..`to` of text file `path` of page
+/// document `doc` with `insert` (one delete, one insert, one transaction);
+/// the file's new text.
+fn edit_page_file(doc: &Doc, path: &str, from: u32, to: u32, insert: &str) -> Result<String, String> {
+    use yrs::Text as _;
+    // Offsets go to yrs as they are: the documents count UTF-16 units, as
+    // Yjs does (`ydoc::options`).
+    if doc.offset_kind() != yrs::OffsetKind::Utf16 {
+        return Err(format!("{path} can't be edited in place: its page doesn't count text in UTF-16"));
+    }
+    let sources = doc.get_or_insert_map("sources");
+    let mut txn = doc.transact_mut();
+    let Some(Out::YText(text)) = sources.get(&txn, path) else {
+        return Err(format!("{path} isn't a text file of the page"));
+    };
+    let current = text.get_string(&txn);
+    let (Some(start), Some(end)) = (utf16_boundary(&current, from), utf16_boundary(&current, to)) else {
+        return Err(format!("{from}..{to} isn't a stretch of {path}'s text"));
+    };
+    if start > end {
+        return Err(format!("{from}..{to} isn't a stretch of {path}'s text"));
+    }
+    if to > from {
+        text.remove_range(&mut txn, from, to - from);
+    }
+    if !insert.is_empty() {
+        text.insert(&mut txn, from, insert);
+    }
+    Ok(format!("{}{insert}{}", &current[..start], &current[end..]))
+}
+
+/// The byte index of UTF-16 offset `offset` in `text`; `None` past its end
+/// or inside a character (between a surrogate pair's halves).
+fn utf16_boundary(text: &str, offset: u32) -> Option<usize> {
+    let mut units = 0_u32;
+    for (index, ch) in text.char_indices() {
+        if units == offset {
+            return Some(index);
+        }
+        if units > offset {
+            return None;
+        }
+        units += u32::try_from(ch.len_utf16()).ok()?;
+    }
+    (units == offset).then_some(text.len())
 }
 
 /// Moves page document `doc`'s file `from` to `to`; `false` when `to` is
@@ -2834,6 +2916,93 @@ mod tests {
         assert_eq!(read("pic.png"), Some(vec![1, 2, 3]));
         assert_eq!(read("refs.bib"), Some(b"@a{}".to_vec()));
         assert_eq!(read("gone.png"), None);
+    }
+
+    fn read_text(opened: &Opened, path: &str) -> String {
+        let bytes = with_page(opened, "p", |doc| read_page_file(&opened.store, doc, path)).unwrap().unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn a_text_file_edit_should_insert_in_place_and_return_the_new_text() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.bib", b"@a{}")).unwrap();
+        let text = change_page(&opened, "p", |doc| edit_page_file(doc, "a.bib", 1, 1, "x")).unwrap();
+        assert_eq!((text.as_str(), read_text(&opened, "a.bib").as_str()), ("@xa{}", "@xa{}"));
+    }
+
+    #[test]
+    fn a_text_file_edit_should_replace_a_stretch_with_one_delete_and_one_insert() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.txt", b"one two three")).unwrap();
+        change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 4, 7, "2")).unwrap();
+        change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 0, 4, "")).unwrap();
+        assert_eq!(read_text(&opened, "a.txt"), "2 three");
+    }
+
+    #[test]
+    fn a_text_file_edit_should_count_offsets_in_utf16_units_after_an_emoji() {
+        let opened = with_page_p();
+        // 😀 is two UTF-16 units and four UTF-8 bytes: "b" is at 3.
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.txt", "a😀b".as_bytes())).unwrap();
+        change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 3, 4, "c")).unwrap();
+        assert_eq!(read_text(&opened, "a.txt"), "a😀c");
+    }
+
+    #[test]
+    fn a_text_file_edit_should_refuse_offsets_past_the_end_counted_in_utf16() {
+        let opened = with_page_p();
+        // Five UTF-8 bytes, three UTF-16 units: 4 is past the end.
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.txt", "😀a".as_bytes())).unwrap();
+        assert!(change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 4, 4, "x")).is_err());
+        assert!(change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 3, 3, "x")).is_ok());
+        assert_eq!(read_text(&opened, "a.txt"), "😀ax");
+    }
+
+    #[test]
+    fn a_text_file_edit_should_refuse_a_reversed_range_or_one_inside_a_character() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.txt", "a😀b".as_bytes())).unwrap();
+        assert!(change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 2, 1, "")).is_err());
+        assert!(change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 2, 3, "")).is_err());
+        assert_eq!(read_text(&opened, "a.txt"), "a😀b");
+    }
+
+    #[test]
+    fn a_text_file_edit_should_be_refused_on_an_asset_or_a_missing_file() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "pic.png", &[1, 2, 3])).unwrap();
+        assert!(change_page(&opened, "p", |doc| edit_page_file(doc, "pic.png", 0, 0, "x")).is_err());
+        assert!(change_page(&opened, "p", |doc| edit_page_file(doc, "gone.txt", 0, 0, "x")).is_err());
+    }
+
+    #[test]
+    fn a_text_file_edit_should_merge_with_a_concurrent_edit_of_the_same_text() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.txt", b"ac")).unwrap();
+        // Another replica's edit at the start, made from the same state.
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        let other = ydoc::new_doc();
+        other
+            .transact_mut()
+            .apply_update(Update::decode_v1(&doc.transact().encode_state_as_update_v1(&StateVector::default())).unwrap())
+            .unwrap();
+        change_page(&opened, "p", |doc| edit_page_file(doc, "a.txt", 1, 1, "b")).unwrap();
+        {
+            use yrs::Text as _;
+            let sources = other.get_or_insert_map("sources");
+            let mut txn = other.transact_mut();
+            let Some(Out::YText(text)) = sources.get(&txn, "a.txt") else { panic!("a.txt is a text") };
+            text.insert(&mut txn, 0, ">");
+        }
+        let theirs = other.transact().encode_state_as_update_v1(&StateVector::default());
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        doc.transact_mut().apply_update(Update::decode_v1(&theirs).unwrap()).unwrap();
+        let txn = doc.transact();
+        let Some(Out::YText(text)) = txn.get_map("sources").and_then(|s| s.get(&txn, "a.txt")) else {
+            panic!("a.txt is a text")
+        };
+        assert_eq!(text.get_string(&txn), ">abc");
     }
 
     #[test]
