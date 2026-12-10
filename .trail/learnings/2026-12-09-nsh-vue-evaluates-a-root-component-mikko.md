@@ -8,7 +8,7 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/src/pane/PaneRail.vue
+  - apps/desktop-nsh/src/pane/PaneRail.vue
 ---
 
 ## Decided
@@ -17,4 +17,4 @@ Wrap a template whose root is another component in a `View` (`PaneRail.vue`), be
 ## Watch out
 When the parent is a slot (`<slot name="rail"/>` in `Pane.vue`), a change of such a prop draws the slot again and makes a new instance, whose setup changes the prop again. The rail remounted about 5000 times and failed with "a call into JS exceeded its budget of 2000 ms" once the editors registered their bridge with their pane.
 
-In the code: apps/nsh-spike/src/pane/PaneRail.vue, Workspace.vue (`:pane` on each Editor).
+In the code: apps/desktop-nsh/src/pane/PaneRail.vue, Workspace.vue (`:pane` on each Editor).

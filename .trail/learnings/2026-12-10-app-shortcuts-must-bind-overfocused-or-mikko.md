@@ -8,9 +8,9 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/src/shell/commands.ts
-  - apps/nsh-spike/src/dialogs/windowCommands.ts
-  - apps/nsh-spike/src/shell/shortcuts.test.tsx
+  - apps/desktop-nsh/src/shell/commands.ts
+  - apps/desktop-nsh/src/dialogs/windowCommands.ts
+  - apps/desktop-nsh/src/shell/shortcuts.test.tsx
 ---
 
 ## Decided
@@ -22,4 +22,4 @@ touches:
 - Headless Linux moves Tab between views, but real Linux doesn't (NSH `focusable`: Tab moves only on macOS and the web). A Tab test on platform "linux" proves nothing for Linux; write it for macos and web.
 - `accessibility().pressed` is the string "true"/"false", not a boolean.
 
-In the code: apps/nsh-spike/src/shell/commands.ts (startCommands), apps/nsh-spike/src/dialogs/windowCommands.ts (useWindowCommands, closeWindow(win)), apps/nsh-spike/src/shell/shortcuts.test.tsx.
+In the code: apps/desktop-nsh/src/shell/commands.ts (startCommands), apps/desktop-nsh/src/dialogs/windowCommands.ts (useWindowCommands, closeWindow(win)), apps/desktop-nsh/src/shell/shortcuts.test.tsx.

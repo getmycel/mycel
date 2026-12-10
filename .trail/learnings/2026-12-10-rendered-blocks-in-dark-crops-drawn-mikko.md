@@ -8,9 +8,9 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/ext/mycel-native/src/crops.rs
-  - apps/nsh-spike/src/editor/followLooks.ts
-  - apps/nsh-spike/ext/mycel-native/src/plugins.rs
+  - apps/desktop-nsh/ext/mycel-native/src/crops.rs
+  - apps/desktop-nsh/src/editor/followLooks.ts
+  - apps/desktop-nsh/ext/mycel-native/src/plugins.rs
 ---
 
 ## Decided

@@ -8,7 +8,7 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/src/ui/CodeEditor.vue
+  - apps/desktop-nsh/src/ui/CodeEditor.vue
 ---
 
 ## Decided
@@ -17,4 +17,4 @@ Leave array and object props without a default in `withDefaults` and read them a
 ## Watch out
 A component that spreads or iterates such a prop fails with "value is not iterable", but only when a parent leaves the prop out, so its own tests can pass. Two lanes of the NSH port hit it: the document rail, and the code editor, where a source field in the block editor broke the typing-rules test.
 
-In the code: apps/nsh-spike/src/ui/CodeEditor.vue (decorations, diagnostics), the PaneRail component in lane C's preview code.
+In the code: apps/desktop-nsh/src/ui/CodeEditor.vue (decorations, diagnostics), the PaneRail component in lane C's preview code.

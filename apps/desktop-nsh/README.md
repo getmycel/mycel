@@ -1,4 +1,4 @@
-# NSH spike
+# Mycel desktop (NSH)
 
 Mycel's editor as a [Native Shell](https://github.com/longbridge/nsh) app, with its screens written as Vue single-file components through [nsh-vue](https://github.com/Snoozyman/nsh-vue). NSH draws native views, so there is no WebView; `App.tsx` stays the entry.
 
@@ -14,7 +14,7 @@ CI pins the same versions (`.github/workflows/ci.yml`, job "NSH app (check + tes
 
 ## Commands
 
-Run them in `apps/nsh-spike`. Wrap each in `../../scripts/build-lock.sh` when other builds may run (one heavy build at a time on the dev machine):
+Run them in `apps/desktop-nsh`. Wrap each in `../../scripts/build-lock.sh` when other builds may run (one heavy build at a time on the dev machine):
 
 ```sh
 nsh-vue dev     # the app, with hot reload; a saved .vue file reloads it

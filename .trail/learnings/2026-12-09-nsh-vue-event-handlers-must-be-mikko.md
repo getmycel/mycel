@@ -8,10 +8,10 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/Workspace.vue
+  - apps/desktop-nsh/Workspace.vue
 ---
 
 ## Watch out
 In an nsh-vue template, `@session="sourceModeOf('a').attach"` compiled without error but never called `attach`: the event fired and nothing happened (source mode stayed unavailable, the switch dimmed). Hoisting to `const sourceA = sourceModeOf("a")` in the script and writing `@session="sourceA.attach"` works. Vue itself treats the first form as a method handler; nsh-vue apparently does not.
 
-In the code: apps/nsh-spike/Workspace.vue (`sourceA`, `sourceB`), caught by src/source/source.test.tsx.
+In the code: apps/desktop-nsh/Workspace.vue (`sourceA`, `sourceB`), caught by src/source/source.test.tsx.

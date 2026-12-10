@@ -8,9 +8,9 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/src/editor/Editor.vue
-  - apps/nsh-spike/Workspace.vue
-  - apps/nsh-spike/ext/mycel-native/Cargo.toml
+  - apps/desktop-nsh/src/editor/Editor.vue
+  - apps/desktop-nsh/Workspace.vue
+  - apps/desktop-nsh/ext/mycel-native/Cargo.toml
 ---
 
 ## Watch out

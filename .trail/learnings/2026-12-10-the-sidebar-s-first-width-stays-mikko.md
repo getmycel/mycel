@@ -8,16 +8,16 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/DESIGN.md
-  - apps/nsh-spike/PARITY.md
-  - apps/nsh-spike/src/native/NATIVE_TODO.md
-  - apps/nsh-spike/src/native/files.ts
-  - apps/nsh-spike/src/shell/layout.ts
-  - apps/nsh-spike/src/ui/ActionMenu.vue
-  - apps/nsh-spike/src/workspace/WorkspaceSidebar.vue
-  - apps/nsh-spike/src/workspace/backend.ts
-  - apps/nsh-spike/src/workspace/fixture/SidebarFixture.vue
-  - apps/nsh-spike/src/workspace/memory.ts
+  - apps/desktop-nsh/DESIGN.md
+  - apps/desktop-nsh/PARITY.md
+  - apps/desktop-nsh/src/native/NATIVE_TODO.md
+  - apps/desktop-nsh/src/native/files.ts
+  - apps/desktop-nsh/src/shell/layout.ts
+  - apps/desktop-nsh/src/ui/ActionMenu.vue
+  - apps/desktop-nsh/src/workspace/WorkspaceSidebar.vue
+  - apps/desktop-nsh/src/workspace/backend.ts
+  - apps/desktop-nsh/src/workspace/fixture/SidebarFixture.vue
+  - apps/desktop-nsh/src/workspace/memory.ts
 ---
 
 ## Decided
@@ -26,4 +26,4 @@ The nsh port keeps the sidebar's default width at 240 points while main uses 256
 ## Watch out
 Changing the sidebar default, the window width the test fixtures use, or the rail's narrow threshold moves this edge. Run the whole nsh-vue test suite after any of them, not only the shell tests: the failures show up in preview/, pane/ and library/ tests as "contents-entry never showed" or "rail-tab never showed".
 
-In the code: apps/nsh-spike/src/shell/layout.ts SIDEBAR_DEFAULT; apps/nsh-spike/src/pane/rail.ts NARROW_SIDE; apps/nsh-spike/src/pane/PaneRail.vue `narrow`.
+In the code: apps/desktop-nsh/src/shell/layout.ts SIDEBAR_DEFAULT; apps/desktop-nsh/src/pane/rail.ts NARROW_SIDE; apps/desktop-nsh/src/pane/PaneRail.vue `narrow`.

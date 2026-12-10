@@ -8,9 +8,9 @@ scope: repo
 status: active
 src: agent
 touches:
-  - apps/nsh-spike/src/native/workspace.ts
-  - apps/nsh-spike/src/pane/fixture/fakeWorkspace.ts
-  - apps/nsh-spike/src/pane/fileViews.test.tsx
+  - apps/desktop-nsh/src/native/workspace.ts
+  - apps/desktop-nsh/src/pane/fixture/fakeWorkspace.ts
+  - apps/desktop-nsh/src/pane/fileViews.test.tsx
 ---
 
 ## Decided
@@ -22,4 +22,4 @@ Decoding what the stand-in returns directly: `TextDecoder.decode` throws "not an
 ## Watch out
 Writes go the other way with the same shape: the fake's `Pages.writeFile` receives a plain object, so a test reads it with `Uint8Array.from(Object.values(…))` and sizes it with `Object.keys(…).length`. Uppercased text (`uppercase` class) shows in `app.texts()` in capitals, so assert "1 ENTRY", not "1 entry".
 
-In the code: `apps/nsh-spike/src/native/workspace.ts: asBytes`, `apps/nsh-spike/src/pane/fixture/fakeWorkspace.ts`, `apps/nsh-spike/src/pane/fileViews.test.tsx`.
+In the code: `apps/desktop-nsh/src/native/workspace.ts: asBytes`, `apps/desktop-nsh/src/pane/fixture/fakeWorkspace.ts`, `apps/desktop-nsh/src/pane/fileViews.test.tsx`.
