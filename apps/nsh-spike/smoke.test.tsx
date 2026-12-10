@@ -45,9 +45,28 @@ import { realWindow } from "./src/smoke/realWindow"
 
 const REAL = await realWindow("./src/smoke/Probe.tsx")
 /** A step that runs in a real window and reports skipped headless. */
-const step = REAL ? test : test.skip
+const declare = REAL ? test : test.skip
 /** The longest a step may take: a live compile with Universe packages is slow. */
 const LONG = 120_000
+/** Where a failed step leaves a picture of its window (`.nsh/` is ignored by Git). */
+const FAILURES = ".nsh/test"
+
+/** The app the running step opened last, for its picture when it fails. */
+let current: App | null = null
+
+/** A smoke step: a test in a real window that leaves a screenshot when it fails. */
+function step(name: string, body: () => Promise<void>, timeout = LONG): void {
+  declare(name, async () => {
+    current = null
+    try {
+      await body()
+    } catch (error) {
+      const slug = name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)
+      await current?.screenshot(`${FAILURES}/smoke-failed-${slug}.png`).catch(() => undefined)
+      throw error
+    }
+  }, timeout)
+}
 
 // 1080 points wide: KWin puts the test window on any of the desktop's screens, and the
 // narrowest here is 1080 wide (a wider window is cut to it, and the layout would
@@ -57,6 +76,7 @@ const DESKTOP = { platform: "linux", width: 1080, height: 800, network: "live" }
 /** The app in a window, once the welcome document compiled. */
 async function launch(options: { width?: number; height?: number } = {}): Promise<App> {
   const app = await open("./App.tsx", { ...DESKTOP, ...options })
+  current = app
   await app.waitFor("id:page-1", { timeout: 60_000 })
   return app
 }
@@ -68,6 +88,26 @@ async function until(app: App, what: string, ok: () => boolean, timeout = 5_000)
   } catch (error) {
     throw new Error(`${what}: never happened (${(error as Error).message.split(";")[0]})`)
   }
+}
+
+/**
+ * Types `text` (starting `/`, `#`, `@` or `[[`) into the editor so its menu
+ * opens: the trigger as a key, the rest typed. On real Linux `type` hands the
+ * editor its text in one go, as a paste would, and a menu opens only on its
+ * trigger typed alone (`keyboard.press` types only keys without Shift).
+ */
+async function menu(app: App, text: string): Promise<void> {
+  const trigger = text.startsWith("[[") ? "[[" : text.slice(0, 1)
+  if (trigger === "/") await app.keyboard.press("/")
+  else if (trigger === "#") await app.keyboard.press("shift+3")
+  else if (trigger === "@") await app.keyboard.press("shift+2")
+  else if (trigger === "[[") {
+    await app.keyboard.press("[")
+    await app.keyboard.press("[")
+  } else throw new Error(`no menu opens on ${JSON.stringify(text)}`)
+  await app.waitFor("id:slash-menu")
+  const rest = text.slice(trigger.length)
+  if (rest) await app.type("id:editor", rest)
 }
 
 /** The focused pane's document as Typst: the Typst view's text, then back to blocks. */
@@ -107,6 +147,18 @@ async function pageWith(app: App, text: string, title: string): Promise<void> {
   await app.press("id:source-switch:a:blocks")
   await app.waitUntil(() => !app.shows("id:source-editor"))
   await app.waitFor(`id:page:${title}`, { timeout: 10_000 })
+}
+
+/** The accessibility labels on screen, in order. */
+function labels(app: App): string[] {
+  const out: string[] = []
+  const walk = (node: ReturnType<App["accessibility"]>) => {
+    if (!node) return
+    if (node.label) out.push(node.label)
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(app.accessibility())
+  return out
 }
 
 /** The heading the rail's Contents tab marks as the reader's place. */
@@ -156,7 +208,7 @@ step("menus work (page menu: 5 commands in 3 groups; Mycel ▾ has the Library; 
   await app.waitFor("id:starred:Welcome to Mycel")
   await app.press("id:star")
   await app.waitUntil(() => app.accessibility("id:star")?.label === "Add to starred")
-}, LONG)
+})
 
 step("welcome page works (default template, options, A5 applied)", async () => {
   const app = await launch()
@@ -177,7 +229,7 @@ step("welcome page works (default template, options, A5 applied)", async () => {
   await app.press("Template options…")
   await app.waitFor("id:option-input:paper")
   expect(app.value("id:option-input:paper")).toBe("\"a5\"")
-}, LONG)
+})
 
 step("document rail works (contents tab beside the editor, click moves the caret, follows scrolling, zoom in the strip, fold remembered)", async () => {
   const app = await launch()
@@ -215,4 +267,134 @@ step("document rail works (contents tab beside the editor, click moves the caret
   expect(app.shows("id:contents-list")).toBe(false)
   await app.press("id:rail-open:contents")
   await app.waitFor("id:contents-list")
-}, LONG)
+})
+
+// ---------------------------------------------------------------------------
+// Rendered blocks
+// ---------------------------------------------------------------------------
+
+step("block renders work (live plugin, display math; click opens the source)", async () => {
+  const app = await launch()
+  await welcomePage(app)
+  // The live plugin's card (a network request) and the display math draw their crop.
+  await until(app, "two rendered blocks", () => app.count("id:block-render") >= 2, 30_000)
+  const card = app.layout("label:Edit #repo-card(\"typst/typst\")")
+  expect(card !== null && card.height >= 20).toBe(true)
+  // Clicking a rendered block opens its source; Escape closes it without touching the document.
+  const before = await source(app)
+  await app.press("label:Edit $ sum_(i=1)^n i = (n (n + 1)) / 2 $")
+  await app.waitFor("label:Math source")
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !app.shows("label:Math source"))
+  expect(await source(app)).toBe(before)
+})
+
+step("edit mode renders an edited block on its own, before the deferred full compile", async () => {
+  const app = await launch()
+  await welcomePage(app)
+  await until(app, "the math block's crop", () => app.count("id:block-render") >= 2, 30_000)
+  await app.press("id:view-mode:edit")
+  await app.waitUntil(() => !app.shows("id:pane:a:preview"))
+  await app.wait(2000)
+  await app.press("label:Edit $ sum_(i=1)^n i = (n (n + 1)) / 2 $")
+  await app.waitFor("label:Math source")
+  await app.clear("label:Math source")
+  await app.type("label:Math source", "x^2 + y^2 = z^2")
+  // The open field shows the block's own render above it, made from the edited source.
+  await until(app, "the edited math's render above its field", () => app.shows("id:block-render-editing"), 10_000)
+  await app.keyboard.press("mod+enter")
+  await app.waitUntil(() => !app.shows("label:Math source"))
+  await until(app, `the edited math in the document (${labels(app).filter((l) => l.startsWith("Edit")).join(" | ")})`, () => labels(app).some((l) => l.startsWith("Edit") && l.includes("x^2 + y^2 = z^2")))
+  await app.press("id:view-mode:split")
+})
+
+step("crops swap without flicker while typing elsewhere", async () => {
+  const app = await launch()
+  await welcomePage(app)
+  await until(app, "the crops", () => app.count("id:block-render") >= 2, 30_000)
+  const crops = app.count("id:block-render")
+  await app.press("id:editor >> text:Welcome to Mycel")
+  await app.keyboard.press("end")
+  let fewest = crops
+  for (const key of [" ", "a", "g", "a", "i", "n"]) {
+    await app.keyboard.press(key === " " ? "space" : key)
+    fewest = Math.min(fewest, app.count("id:block-render"))
+    await app.wait(60)
+    fewest = Math.min(fewest, app.count("id:block-render"))
+  }
+  await sourceUntil(app, (text) => text.includes("Welcome to Mycel again"))
+  for (let i = 0; i < 1500 / 50; i++) {
+    fewest = Math.min(fewest, app.count("id:block-render"))
+    await app.wait(50)
+  }
+  expect(fewest).toBe(crops)
+})
+
+step("rendered calls edit as source (render above, live updates, Escape restores)", async () => {
+  const app = await launch()
+  await welcomePage(app)
+  await until(app, "the card's crop", () => app.count("id:block-render") >= 2, 30_000)
+  await app.press("label:Edit #repo-card(\"typst/typst\")")
+  await app.waitFor("label:Typst source")
+  expect(app.value("label:Typst source")).toBe("#repo-card(\"typst/typst\")")
+  // As main does: the caret to the end of the field first (it opens at the start).
+  await app.keyboard.press("mod+end")
+  await until(app, "the call's render above its field", () => app.shows("id:block-render-editing"), 15_000)
+  // Edits go live: the page compiles while the field stays open. (Main reads
+  // its source panel here; the NSH app shows the Typst only in the Typst
+  // view, and switching to it would close the field, so the live document
+  // isn't read here; `editor.test.tsx` checks it headless.)
+  await app.type("label:Typst source", "\n#v(1pt)")
+  await app.wait(1000)
+  expect(app.shows("label:Typst source")).toBe(true)
+  // The live update leaves the caret where it was: typing goes on at the end.
+  await app.type("label:Typst source", "2")
+  await until(app, `typing after the live update at the end (${JSON.stringify(app.value("label:Typst source"))})`, () => (app.value("label:Typst source") ?? "").endsWith("#v(1pt)2"))
+  // A long source scrolls inside its field (about twenty lines).
+  for (let i = 0; i < 30; i++) await app.type("label:Typst source", `\n// line ${i}`)
+  const field = app.layout("label:Typst source")
+  expect(field !== null && field.height < 600).toBe(true)
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => !app.shows("label:Typst source"))
+  const restored = await source(app)
+  expect(restored).toContain("#repo-card(\"typst/typst\")")
+  expect(restored).not.toContain("#v(1pt)")
+})
+
+step("plugins work (built-in card listed, # command inserts it, unknown host blocked and allowed on request)", async () => {
+  const app = await launch()
+  await welcomePage(app)
+  await app.press("id:mycel-menu")
+  await app.press("Library…")
+  await app.waitFor("id:library-tabs")
+  await app.press("Plugins")
+  await app.waitFor("id:plugin:@mycel/github-card:0.2.0")
+  await until(app, "the card's host listed", () => app.texts().some((t) => t.includes("api.github.com")))
+  await app.press("id:library-close")
+  await app.waitUntil(() => !app.shows("id:library"))
+  // The # menu's plugin command inserts the import and the call.
+  await app.press("id:editor >> text:Welcome to Mycel")
+  await app.keyboard.press("end")
+  await app.keyboard.press("enter")
+  await menu(app, "/github")
+  await app.waitFor("id:slash-menu")
+  await app.waitFor("text:GitHub repo card")
+  await app.keyboard.press("enter")
+  await sourceUntil(app, (text) => text.split('#import "@mycel/github-card:0.2.0": repo-card').length > 2)
+  // A fetch to a host no plugin was granted is blocked, and the app asks.
+  await app.press("id:editor >> text:Welcome to Mycel")
+  await app.keyboard.press("end")
+  await app.keyboard.press("enter")
+  await app.paste("id:editor", { text: '#import "@mycel/sdk:0.1.0": request\n\n#request("https://blocked.example/data").status' })
+  await app.waitFor("id:blocked-host", { timeout: 20_000 })
+  await until(app, "the prompt names the host", () => app.texts().some((t) => t.includes("blocked.example")))
+  await app.press("id:blocked-host-allow")
+  await app.waitUntil(() => !app.shows("id:blocked-host"))
+  await app.press("id:mycel-menu")
+  await app.press("Library…")
+  await app.press("Plugins")
+  await app.waitFor("id:host:blocked.example")
+  await app.press("id:forget-host:blocked.example")
+  await app.waitUntil(() => !app.shows("id:host:blocked.example"))
+  await app.press("id:library-close")
+})
