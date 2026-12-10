@@ -79,7 +79,8 @@ async function compiled(app: App): Promise<void> {
 function screens(scheme: ColorScheme): void {
   declare(`screenshots (${scheme})`, async () => {
     const dir = `screenshots/${scheme}`
-    const app = await open("./App.tsx", { ...WINDOW, colorScheme: scheme })
+    // The size goes to `open`: on nsh 0.9 a window opened without one keeps its content 390 wide.
+    const app = await open("./App.tsx", { ...WINDOW, ...SIZE, colorScheme: scheme })
     const shot = async (name: string) => {
       await app.wait(SETTLE)
       await app.screenshot(`${dir}/${name}.png`)
