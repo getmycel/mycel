@@ -194,3 +194,14 @@ Open:
      `blocks` carries `attrs.template`; set `null` → gone after reopening; an unchanged value → `save` returns false.
   Then replace the stub body with `Pages.setAttrs(id, JSON.stringify(attrs))`. `pages.test.ts` drives the TS side
   with a fake; until then the attributes stay in the editor (one `console.warn` per run, no error shown).
+
+- **The template's title as the automatic title** (lane S2, PARITY "Automatic page title", no facade change):
+  `auto_title` in `ext/workspace.rs` takes the first heading, else the first text, as main does, but main's
+  `autoTitle` (`web/composables/useEditorSession.ts`) takes the template's `title` argument first. Once
+  `Pages::set_attrs` (above) keeps the page's `attrs.template`, `edit` and `follow_content` should title an
+  `auto` page from it: the arg of `attrs.template.args` whose `name` is `"title"`, its `value` (Typst code)
+  unwrapped as main's `unwrapContent` (`core/packages/editor/src/content.ts`: only a `[…]` content block whose
+  closing bracket ends the value, `\` escaping one character; anything else, a string included, gives nothing),
+  then `*`, `_`, `` ` `` and `\` removed, trimmed, at most 80 characters; empty → the heading as now. A
+  `set_attrs` that changes the title arg touches the title too. Test: a page with `title: [A *bold* title]`
+  and a heading `Intro` is titled "A bold title"; `title: "x"` falls back to "Intro"; a `manual` title stays.
