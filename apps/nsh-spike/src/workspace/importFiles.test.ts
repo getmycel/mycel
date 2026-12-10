@@ -145,6 +145,21 @@ test("a Word or Markdown document is converted when there is no Typst; a project
   expect((await convertImports([entryOf("template.docx", bytes("PK"))], own)).main).toBe("template (document).typ")
 })
 
+test("a page exported as Typst with its files (.zip) imports back as the same page", async () => {
+  // The shape `dialogs/exports.ts` writes for `export-typst` when the page has files: `<name>/main.typ` and the files under `<name>/`.
+  const stem = "Paper"
+  const files = [
+    { path: "refs.bib", data: bytes("@book{a}") },
+    { path: "img/fig.png", data: bytes("png") },
+  ]
+  const zip = zipStored([{ path: `${stem}/main.typ`, data: bytes("= Paper") }, ...files.map((f) => ({ path: `${stem}/${f.path}`, data: f.data }))])
+  const page = await readImport([entryOf(`${stem}.zip`, zip)], noConvert)
+  expect(page.title).toBe(stem)
+  expect(page.source).toBe("= Paper")
+  expect(page.files.map((f) => [f.path, text(f.data)])).toEqual(files.map((f) => [f.path, text(f.data)]))
+  expect(page.skipped).toBe(0)
+})
+
 test("reading an import gives the page, or says why there is none, in main's words", async () => {
   const page = await readImport([entryOf("paper.zip", zipStored([{ path: "main.typ", data: bytes("= Paper") }, { path: "refs.bib", data: bytes("@a") }]))], noConvert)
   expect(page.title).toBe("paper")

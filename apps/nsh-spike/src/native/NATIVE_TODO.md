@@ -225,4 +225,7 @@ Open:
      `thesis/img/a.png` only; a lone file comes back under its name; a relative path is an `Err`.
   Then replace the stub body with `Files.readDropped([...paths])`. `store.test.ts` and `workspace.test.tsx` drive the
   TS side with the memory stand-in (`memoryBackend({ dropped })`); until then a desktop drop says "Import dropped
-  files isn't available yet".
+  files isn't available yet". Once it is native, the store's `importFolder` should become `pickFolder` →
+  `readDroppedFiles([dir])` → `importEntries`, as main's folder import: every file of the folder comes along (not
+  only those the document refers to), nothing joins Recent, and a folder holding only a `.docx` or Markdown file
+  is converted (PARITY "Folder import").

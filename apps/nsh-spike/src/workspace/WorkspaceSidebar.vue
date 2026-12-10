@@ -88,7 +88,7 @@ async function dropped(event: FileDropEvent) {
     void store.importEntries(entries)
   } else void store.importDropped(pathsOfUris(event.uris))
 }
-const frame = computed(() => `flex-1 ${WASH} ${fileDrag.value ? "bg-primary/8 ring-2 ring-inset ring-ring" : ""}`)
+const frame = computed(() => `flex-1 ${WASH} ${fileDrag.value ? "bg-primary/8 ring-2 ring-ring" : ""}`)
 
 // ---- Starred and Recent rows --------------------------------------------------
 

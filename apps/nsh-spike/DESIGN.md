@@ -151,7 +151,7 @@ headless test drives the change and checks the result, not that the motion was w
 | Rename in place | instant swap of the label for the field, focused with its text selected | — | tested |
 | The status line (the live region) changes text | instant | — | tested |
 | The Import… row's menu (Typst, Word, Markdown, Folder) | grows from the row, `slow` (`POPUP_MOTION`), leaves at `base`; the row washes as a `NavRow` (`ActionMenu` `row`) | instant | tested (open, choose); motion not watched |
-| Files dragged over the sidebar: a primary wash and an inset ring; gone on leave or drop | background and ring, `instant` (`WASH`) | instant | the drop is tested; the drag-over is not (the test API has no drag-over); not watched |
+| Files dragged over the sidebar: a primary wash and a ring (as a folder row taking a drop); gone on leave or drop | background and ring, `instant` (`WASH`) | instant | the drop is tested; the drag-over is not (the test API has no drag-over); not watched |
 | An import makes its page | instant, as any added page; revealed, opened and announced in the live region | — | tested |
 
 ## Preview and panes: motion inventory

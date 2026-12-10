@@ -243,4 +243,6 @@ test("a folder's import keeps the files its document uses, and names the ones it
   await store.importFolder()
   expect(backend.log.importedPages).toEqual([{ title: "thesis", source: "= T", files: ["ch1.typ"] }])
   expect(store.message.value).toBe("Imported thesis with 1 file. gone.png couldn't be read")
+  // The main file was opened only to read it: Rust stops tracking it.
+  expect(backend.log.closed).toEqual(["/home/thesis/src/main.typ"])
 })

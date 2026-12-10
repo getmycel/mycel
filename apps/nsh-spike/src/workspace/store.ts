@@ -378,6 +378,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
         unread.push(rel)
       }
     }
+    // Opening it for reading made Rust track the file; the page is a copy, so stop, unless a page has it open.
+    if (!pages.value.some((p) => p.file === opened.path)) await attempt("import the folder", () => backend.closeFile(opened.path))
     const notes = unread.length ? [`${unread.join(", ")} couldn't be read`] : []
     return importEntries(entries, entries[0]!.path, notes)
   }
