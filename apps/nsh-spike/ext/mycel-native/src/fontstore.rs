@@ -8,8 +8,8 @@
 //! The web and desktop apps answer an engine's font request from it (the
 //! engine package's `withFontStore`); [`crate::settle`] does the same here,
 //! reading the files from disk. The store is looked for in the app's bundled
-//! files (`fonts/store/`), then where `bun run fonts` writes it in this
-//! repository (a development build), then in `MYCEL_FONT_STORE`.
+//! files (`fonts/store/`), then (a development build) where `bun run fonts`
+//! writes it in this repository, then in `MYCEL_FONT_STORE`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,8 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use nsh_core::image::AssetBase;
 use serde_json::Value;
 
-/// Where `bun run fonts` writes the store, from this crate's folder.
+/// Where `bun run fonts` writes the store, from this crate's folder: looked in
+/// by development builds only, so a release binary names no build machine's path.
 const REPO_STORE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/fonts/store");
 
 /// The app's bundled-file folders, once a call that knows them ran.
@@ -42,7 +43,8 @@ fn store_dir() -> Option<PathBuf> {
         .into_iter()
         .flatten()
         .map(|dir| dir.join("fonts").join("store"));
-    let others = [Some(PathBuf::from(REPO_STORE)), std::env::var_os("MYCEL_FONT_STORE").map(PathBuf::from)];
+    let repo = cfg!(debug_assertions).then(|| PathBuf::from(REPO_STORE));
+    let others = [repo, std::env::var_os("MYCEL_FONT_STORE").map(PathBuf::from)];
     bundled
         .chain(others.into_iter().flatten())
         .find(|dir| dir.join("index.json").is_file())
@@ -153,8 +155,10 @@ mod tests {
 
     /// A store in a fresh folder with `index` and files `files` (name, bytes).
     fn store_with(name: &str, index: &str, files: &[(&str, &[u8])]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("mycel-native-fontstore-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        // A folder of its own around the store, which the escape test writes beside it.
+        let around = std::env::temp_dir().join(format!("mycel-native-fontstore-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&around);
+        let dir = around.join("store");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("index.json"), index).unwrap();
         for (file, bytes) in files {
