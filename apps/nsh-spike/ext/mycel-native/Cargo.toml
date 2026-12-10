@@ -11,7 +11,7 @@ publish = false
 [workspace]
 
 [dependencies]
-nsh-core = "0.8.1"
+nsh-core = "0.9.0"
 mycel-world = { path = "../../../../core/crates/typst-world", features = ["system-fonts"] }
 mycel-doc-model = { path = "../../../../core/crates/doc-model" }
 # Importing .docx and Markdown (no Typst dependency).
