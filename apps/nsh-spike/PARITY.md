@@ -279,7 +279,7 @@ Header and window:
 - [ ] Star toggle next to the title — `AppHeader.vue`, `commands.ts: star` — toggles, tooltip "Add to starred"
 - [~] File badge: name, folder, dirty dot, tooltip with "(unsaved changes, Ctrl+S saves)" — `AppHeader.vue` — spike's file bar shows a title with a dot, no folder
 - [ ] Rename the open file inline (stem edited, extension kept, name check) — `AppHeader.vue: finishRename`, `useDesktop.ts: renameFile` — Enter renames, Esc cancels, "Renamed to <name>"
-- [ ] Status line ("Compiled in N ms", "Compiling…" after 300 ms); "N errors" chip jumps to the first error — `AppHeader.vue`, `useEngineClient.ts` — a failed compile shows the chip
+- [x] Status line ("Compiled in N ms", "Compiling…" after 300 ms); "N errors" chip jumps to the first error — `AppHeader.vue`, `useEngineClient.ts` — a failed compile shows the chip — `spike/src/preview/CompileStatus.vue` (the focused pane's compile: errors chip, "Compiling…" after 300 ms, "Couldn't load <what>", "Couldn't compile", else "Compiled in N ms" from Rust's `details.millis`; not a live region, as main); `preview.test.tsx` status line, errors chip, Compiling…
 - [ ] Offline badge — `AppHeader.vue`, `useOnline.ts` — shown without network
 - [ ] Window title follows the page or file — `useDesktop.ts: setWindowTitle` — title bar changes on open
 - [~] Title with a dot while dirty, Save button — `spike/src/files/FileBar.vue` — done for the one open file

@@ -84,6 +84,22 @@ test("a slow compile says Compiling… after a moment, and the page comes back",
   expect(app.shows("id:page-1")).toBe(true)
 })
 
+test("the status line says how long the last compile took, and gives way to Compiling… and the errors chip", async () => {
+  const app = await open(APP, DESKTOP)
+  await app.waitFor("id:page-1")
+  // The fake engine's compiles take 1 ms.
+  await app.waitFor("Compiled in 1 ms")
+  await app.press("id:fx-slow")
+  await app.waitFor("id:compiling")
+  expect(app.shows("id:compile-status")).toBe(false)
+  await app.waitFor("Compiled in 1 ms")
+  await app.press("id:fx-bad")
+  await app.waitFor("id:errors-chip")
+  expect(app.shows("id:compile-status")).toBe(false)
+  await app.press("id:fx-good")
+  await app.waitFor("Compiled in 1 ms")
+})
+
 test("the rail lists the headings, and pressing one selects its block", async () => {
   const app = await open(APP, DESKTOP)
   await app.waitFor("id:rail")
