@@ -122,15 +122,20 @@ export function cropPixels(width: number): number {
   return Math.min(Math.round(width * CROP_PIXELS_PER_PT), MAX_PAGE_PIXELS)
 }
 
-/** The engine's own calls for engine `id`'s document, its pages drawn `width` pixels wide. */
-export function engineLooksPort(id: number, width: number): LooksPort {
+/**
+ * The engine's own calls for engine `id`'s document, its pages drawn `width`
+ * pixels wide for crops: ink alone where the paper is white, made light when
+ * `dark` (main's `--render-filter`), so a render sits on the editor's own
+ * background in either theme.
+ */
+export function engineLooksPort(id: number, width: number, dark: boolean): LooksPort {
   return {
     serialize: (blocks) => degrade(() => engine.serialize(blocks), null),
-    editorRegions: (ranges) => degrade(() => engine.editorRegions(id, DOC_PATH, ranges, CROP_PAD, width), null),
+    editorRegions: (ranges) => degrade(() => engine.editorRegions(id, DOC_PATH, ranges, CROP_PAD, width, dark), null),
     texts: (ranges) => degrade(() => engine.texts(id, DOC_PATH, ranges), null),
     previewMain: () => degrade(() => engine.previewMain(id), null),
     layoutRegions: (main, source, ranges, pixels) =>
-      degrade(() => engine.layoutRegions(id, main, LAYOUT_PATH, source, ranges, CROP_PAD, pixels), null),
+      degrade(() => engine.layoutRegions(id, main, LAYOUT_PATH, source, ranges, CROP_PAD, pixels, dark), null),
   }
 }
 
@@ -245,7 +250,8 @@ function spanAt(spans: readonly BlockSpan[], offset: number): BlockSpan | undefi
 /**
  * The looks of `doc` after a compile of `compiled` that drew pages of
  * `pageSizes` as the images `pages` (the preview's: crops come from these
- * unless the engine draws a page of its own for them), or `null` when `compiled` isn't `doc` serialized (the editor
+ * only where the engine drew no page of its own for them, which it does for
+ * every page a block is on), or `null` when `compiled` isn't `doc` serialized (the editor
  * moved on, or the preview shows other text), so its offsets mean nothing here.
  * Blocks in a column of their page, or on text wider than the editor's
  * `layout.column` (points at the editor's scale, 0 until the editor says),

@@ -17,6 +17,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
 import { registerEditorBridge } from "../pane/editor-bridge"
 import { register } from "../shell/commands"
 import type { PaneKey } from "../shell/layout"
+import { currentTheme } from "../shell/theme"
 import { createEditorBridge, measuredBox, onDocChange } from "./bridge"
 import ActionMenu from "../ui/ActionMenu.vue"
 import OptionList from "../ui/OptionList.vue"
@@ -224,6 +225,7 @@ onUnmounted(
       issues: compile.issues.value,
       pageSizes: compile.details.value?.pageSizes ?? null,
       engine,
+      dark: currentTheme.value.scheme === "dark",
     }
   }),
 )

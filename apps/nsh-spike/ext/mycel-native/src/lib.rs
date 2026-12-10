@@ -617,6 +617,7 @@ impl Typst {
         lock(engines()).remove(&engine_id);
         lock(compile_details()).remove(&engine_id);
         pages::forget(engine_id);
+        crops::forget(engine_id);
         files::forget_engine(engine_id);
     }
 
@@ -650,26 +651,35 @@ impl Typst {
         with_engine(engine_id, move |e| crops::rects(e.regions(&path, &ranges, pad))).await
     }
 
-    /// `regions`, plus the pages to crop blocks from where the preview's
-    /// won't do (without the boxes around cropped blocks), drawn `width`
-    /// pixels wide, and where the text sits.
+    /// `regions`, plus every page a block is on drawn for crops `width`
+    /// pixels wide (without the boxes around cropped blocks, and without
+    /// white paper: ink alone, recoloured light when `dark`), and where the
+    /// text sits.
     pub async fn editor_regions(
         engine_id: u32,
         path: String,
         ranges: Vec<Vec<u32>>,
         pad: f64,
         width: u32,
+        dark: bool,
     ) -> Result<crops::EditorRegions, String> {
         let ranges = byte_ranges(&ranges)?;
         with_engine(engine_id, move |e| {
-            crops::editor_regions(e.editor_regions(&path, &ranges, pad), width)
+            let found = e.editor_regions(&path, &ranges, pad);
+            let slot = (engine_id, crops::Purpose::Regions);
+            crops::editor_regions(found, e.document(), width, dark, slot)
         })
         .await?
     }
 
     /// `editor_regions` of the document laid out again with file `path` set
     /// to `source` under main file `main` (one column, say): every page a
-    /// rectangle is on is drawn. The engine's files and last compile stay.
+    /// rectangle is on is drawn, for crops as there. The engine's files and
+    /// last compile stay.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the facade's call, main's engine_layout_regions plus the theme"
+    )]
     pub async fn layout_regions(
         engine_id: u32,
         main: String,
@@ -678,18 +688,22 @@ impl Typst {
         ranges: Vec<Vec<u32>>,
         pad: f64,
         width: u32,
+        dark: bool,
     ) -> Result<crops::EditorRegions, String> {
         let ranges = byte_ranges(&ranges)?;
         with_engine(engine_id, move |e| {
-            crops::editor_regions(e.layout_regions(&main, &path, &source, &ranges, pad), width)
+            let found = e.layout_regions(&main, &path, &source, &ranges, pad);
+            let slot = (engine_id, crops::Purpose::Layout);
+            crops::editor_regions(found, None, width, dark, slot)
         })
         .await?
     }
 
     /// Bytes `[start, end)` of `source` (file `path` under main file
     /// `main`) rendered on their own, as PNG pages `width` pixels wide with
-    /// the block's areas: a math, raw Typst or call block before the next
-    /// full compile. Empty when the snippet doesn't compile.
+    /// the block's areas, drawn for crops as `editor_regions` draws them: a
+    /// math, raw Typst or call block before the next full compile. Empty
+    /// when the snippet doesn't compile.
     #[expect(
         clippy::too_many_arguments,
         reason = "the facade's call, main's engine_render_snippet"
@@ -703,10 +717,11 @@ impl Typst {
         end: u32,
         pad: f64,
         width: u32,
+        dark: bool,
     ) -> Result<Vec<crops::SnippetPage>, String> {
         let range = byte_ranges(&[vec![start, end]])?[0];
         with_engine(engine_id, move |e| {
-            crops::snippet_pages(e.render_snippet(&main, &path, &source, range, pad), width)
+            crops::snippet_pages(e.render_snippet(&main, &path, &source, range, pad), width, dark)
         })
         .await?
     }

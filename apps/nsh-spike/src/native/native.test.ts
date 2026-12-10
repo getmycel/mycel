@@ -251,8 +251,10 @@ test("regions find a block on the page, with its text and the text area", async 
   const [rects] = await regions(96, "/doc.typ", ranges)
   expect(rects?.[0]?.page).toBe(0)
   expect(rects![0]!.width).toBeGreaterThan(0)
-  const found = await editorRegions(96, "/doc.typ", ranges, 2, 400)
+  const found = await editorRegions(96, "/doc.typ", ranges, 2, 400, false)
   expect(found.rects[0]?.length).toBe(rects!.length)
+  // Every page a block is on is drawn for crops: the preview's own page keeps its white paper.
+  expect(found.pages.map((p) => p.page)).toEqual([0])
   expect(found.textArea?.pageWidth).toBe(200)
   const [heading] = await texts(96, "/doc.typ", ranges)
   expect(heading?.text).toBe("Title")
@@ -262,7 +264,7 @@ test("regions find a block on the page, with its text and the text area", async 
 test("a snippet is drawn on its own as PNG pages", async () => {
   const source = "Before $x^2$ after"
   const start = source.indexOf("$")
-  const pages = await renderSnippet(97, '#include "/snip.typ"', "/snip.typ", source, start, source.lastIndexOf("$") + 1, 2, 200)
+  const pages = await renderSnippet(97, '#include "/snip.typ"', "/snip.typ", source, start, source.lastIndexOf("$") + 1, 2, 200, false)
   expect(pages.length).toBe(1)
   expect(pages[0]!.image.startsWith("data:image/png;base64,")).toBe(true)
   expect(pages[0]!.rects.length).toBeGreaterThan(0)
