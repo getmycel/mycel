@@ -4,6 +4,7 @@
 import { expect, open, test } from "nsh/test"
 import { THEME_KEY } from "../shell/theme"
 import { EXPORT_KEY } from "./exports"
+import { TOAST_MS } from "./toasts"
 
 const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
 /** The palette's search field. */
@@ -124,6 +125,19 @@ test("a toast appears over the window and Escape dismisses it", async () => {
   await app.waitFor("Exported PDF")
   await app.keyboard.press("escape")
   await app.waitUntil(() => !app.shows("Exported PDF"))
+})
+
+test("a toast goes after its time, and an error stays twice as long", async () => {
+  const app = await fixture({ clock: {} })
+  await app.press("id:toast")
+  await app.waitFor("Exported PDF")
+  await app.press("id:toast-error")
+  await app.waitFor("Export failed")
+  await app.wait(TOAST_MS + 500)
+  await app.waitUntil(() => !app.shows("Exported PDF"))
+  expect(app.shows("Export failed")).toBe(true)
+  await app.wait(TOAST_MS)
+  await app.waitUntil(() => !app.shows("Export failed"))
 })
 
 test("a toast is an alert, so screen readers read it as it shows (main announces each notice)", async () => {

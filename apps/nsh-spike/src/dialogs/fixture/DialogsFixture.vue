@@ -58,6 +58,7 @@ const exportWithFiles = () =>
   <View class="flex-1 bg-background p-4">
     <Text testID="opened" class="text-sm text-foreground">{{ opened }}</Text>
     <Button testID="toast" label="Toast" @press="() => notify('Exported PDF')" />
+    <Button testID="toast-error" label="Error toast" @press="() => notify('Export failed', true)" />
     <Button testID="export" label="Export…" @press="() => run('export')" />
     <Button testID="export-zip" label="Export with files" @press="exportWithFiles" />
     <Button testID="close" label="Close window" @press="() => void closeWindow(own)" />
