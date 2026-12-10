@@ -15,6 +15,7 @@ import IconButton from "../ui/IconButton.vue"
 import Segmented from "../ui/Segmented.vue"
 import type { SegmentedOption } from "../ui/types"
 import { menuBarHidden } from "./menuBar"
+import OfflineBadge from "./OfflineBadge.vue"
 import { COMMANDS, isEnabled, isRegistered, pageMenuEntries, run, shortcutOf, type CommandId } from "./commands"
 import { focusedMode, layout, type ViewMode } from "./layout"
 
@@ -51,6 +52,7 @@ const pageItems = computed(() => pageMenuEntries())
       <View class="mr-1 h-4 w-px bg-border" accessibilityElementsHidden />
       <slot name="title" />
       <slot name="status" />
+      <OfflineBadge />
     </View>
     <Segmented testID="view-mode" v-model="viewMode" :options="VIEW_OPTIONS" accessibilityLabel="View" size="sm" />
     <IconButton

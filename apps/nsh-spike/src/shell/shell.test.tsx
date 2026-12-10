@@ -91,6 +91,18 @@ test("the header shows the document's title, status and Save, and the menu bar t
   await app.keyboard.press("escape")
 })
 
+test("the header says Offline while there is no network, and going offline and back is announced", async () => {
+  const app = await open("./fixture/ShellApp.tsx", DESKTOP)
+  await app.waitFor("a split focused")
+  expect(app.shows("id:offline")).toBe(false)
+  await app.setNetworkState({ kind: "none" })
+  await app.waitFor("id:offline")
+  await app.waitFor("text:announced: Offline. Edits are saved on this device.")
+  await app.setNetworkState({ kind: "wifi" })
+  await app.waitUntil(() => !app.shows("id:offline"))
+  await app.waitFor("text:announced: Back online.")
+})
+
 test("the stored theme shows at launch", async () => {
   const app = await open("../../App.tsx", { ...DESKTOP, storage: { [THEME_KEY]: JSON.stringify({ mode: "catppuccin-mocha" }) } })
   await app.waitFor("Welcome to Mycel")

@@ -118,6 +118,13 @@ test("a toast appears over the window and Escape dismisses it", async () => {
   await app.waitUntil(() => !app.shows("Exported PDF"))
 })
 
+test("a toast is an alert, so screen readers read it as it shows (main announces each notice)", async () => {
+  const app = await fixture()
+  await app.press("id:toast")
+  await app.waitFor("Exported PDF")
+  expect(app.shows("role:alert[Exported PDF]")).toBe(true)
+})
+
 test("the export dialog opens on the format chosen last time", async () => {
   const app = await fixture({ storage: { [EXPORT_KEY]: JSON.stringify("export-html") } })
   // Read at start; the dialog is opened after it.
