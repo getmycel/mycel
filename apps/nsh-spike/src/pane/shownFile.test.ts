@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test"
-import { formatSize } from "./fileViews"
+import { applyTextEdit, formatSize, rebaseEdit } from "./fileViews"
 import type { PageFileEntry } from "./pageFiles"
 import { includedPaths, shownKind } from "./shownFile"
 
@@ -26,4 +26,16 @@ test("sizes read as main writes them", () => {
   expect(formatSize(1023)).toBe("1023 B")
   expect(formatSize(1536)).toBe("2 KB")
   expect(formatSize(5 * 1024 * 1024 + 300 * 1024)).toBe("5.3 MB")
+})
+
+test("two edits to the same text both land when they change different stretches, and clash when they touch the same one", () => {
+  const base = "alpha beta gamma"
+  const ours = { from: 0, to: 0, insert: ">> " }
+  const theirs = { from: 16, to: 16, insert: " delta" }
+  const ourOnTheirs = rebaseEdit(ours, theirs)!
+  const theirOnOurs = rebaseEdit(theirs, ours)!
+  expect(applyTextEdit(applyTextEdit(base, theirs), ourOnTheirs)).toBe(">> alpha beta gamma delta")
+  expect(applyTextEdit(applyTextEdit(base, ours), theirOnOurs)).toBe(">> alpha beta gamma delta")
+  // A replaced word under the other's edit is a clash.
+  expect(rebaseEdit({ from: 6, to: 10, insert: "BETA" }, { from: 8, to: 9, insert: "" })).toBeNull()
 })

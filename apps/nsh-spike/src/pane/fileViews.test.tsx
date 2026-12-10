@@ -137,3 +137,53 @@ test("another page in the pane shows its main document, not the file the last on
   await app.waitFor("First page text.")
   expect(app.shows("id:source-file")).toBe(false)
 })
+
+test("a .bib changed elsewhere while it is open keeps that change when the view saves, and the view shows it", async () => {
+  const { app, workspace } = await openNotes({ "refs.bib": BIB })
+  await app.press("id:file:refs.bib")
+  await app.waitFor("id:source-file-text")
+  // Another pane's Add source appends to the file meanwhile.
+  const other = "\n@misc{other, title = {Other}, year = {2001}}\n"
+  workspace.pages[0]!.files.set("refs.bib", new TextEncoder().encode(BIB + other))
+
+  await app.type("id:source-file-text", "@misc{web, title = {A page}, year = {2020}}\n")
+  await app.waitUntil(() => workspace.calls.includes("write p1 refs.bib"))
+  const stored = () => new TextDecoder().decode(Uint8Array.from(Object.values(workspace.pages[0]!.files.get("refs.bib")!)))
+  expect(stored()).toBe(`@misc{web, title = {A page}, year = {2020}}\n${BIB}${other}`)
+  await app.waitUntil(() => (app.value("id:source-file-text") ?? "").includes("@misc{other"))
+  expect(app.value("id:source-file-text")).toBe(stored())
+  await app.waitFor("id:bib-entry:other")
+})
+
+test("keys don't reach the hidden document while a file shows", async () => {
+  const { app } = await openNotes({ "archive.zip": "PK", "chapter.typ": "Chapter text." }, '= Notes\n\nFirst page text.\n\n#include "chapter.typ"')
+  // The document had the keys; then a file is shown from the rail.
+  await app.press("First page text.")
+  await app.press("id:file:archive.zip")
+  await app.waitFor("id:asset-file")
+  await app.keyboard.press("x")
+  await app.keyboard.press("enter")
+  await app.press("id:file:chapter.typ")
+  await app.waitFor("Chapter text.")
+  await app.keyboard.press("y")
+  await app.press("id:file:main.typ")
+  await app.waitFor("First page text.")
+  expect(app.texts().filter((t) => t.includes("page text"))).toEqual(["First page text."])
+})
+
+test("Download saves the asset where the user picks and says where", async () => {
+  const workspace = fakeWorkspace([{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text.", files: { "archive.zip": "PK-not-really-a-zip" } }])
+  const saved: { name: string; size: number }[] = []
+  const saveBytes = async (name: string, data: Uint8Array) => {
+    saved.push({ name, size: Object.keys(data as object).length })
+    return "/tmp/archive.zip"
+  }
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": { ...workspace.members, "Files.saveBytes": saveBytes } } })
+  await app.waitFor("id:page:Notes")
+  await app.press("id:page:Notes")
+  await app.press("id:file:archive.zip")
+  await app.waitFor("id:asset-file")
+  await app.press("id:asset-download")
+  await app.waitFor("Saved /tmp/archive.zip")
+  expect(saved).toEqual([{ name: "archive.zip", size: 19 }])
+})

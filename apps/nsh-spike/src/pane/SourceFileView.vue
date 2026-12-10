@@ -4,15 +4,20 @@
 // editor. Typing is saved after a pause (`fileViews.ts`), and the pane's
 // preview compiles again with it. A `.bib` lists the entries it defines
 // beside the text (below it in a narrow pane), following the typing after a
-// pause.
+// pause. A change made to the file elsewhere shows when this view saves
+// (`fileViews.ts`), placed into the text without moving the caret's line.
 import { Scroll, Text, View } from "nsh"
+import type { EditorRef } from "nsh/base"
 import { computed, onUnmounted, shallowRef, watch } from "vue"
 import { parseBibtex, type ReferenceTarget } from "../editor/refs/bibtex"
 import { previewFor } from "../preview/registry"
 import type { PaneContext } from "../shell/layout"
 import { editorSideWidth } from "../shell/sizes"
+import type { TextEdit } from "../source/sync"
+import { textEdit } from "../source/sync"
+import { PositionMap } from "../source/text"
 import CodeEditor from "../ui/CodeEditor.vue"
-import { createFileWriter, isBibFile, readPageText, type FileWriter } from "./fileViews"
+import { createFileWriter, isBibFile, readPageText, rebaseEdit, type FileWriter } from "./fileViews"
 
 const props = defineProps<{ pane: PaneContext; pageId: string; path: string }>()
 
@@ -29,6 +34,9 @@ const beside = computed(() => (editorSideWidth(props.pane.key) ?? 0) >= SIDE_BY_
 const count = computed(() => (entries.value.length === 1 ? "1 entry" : `${entries.value.length} entries`))
 
 let writer: FileWriter | undefined
+let editor: EditorRef | undefined
+/** The text as the editor has it. */
+let text = ""
 let parseTimer: ReturnType<typeof setTimeout> | undefined
 const listEntries = (text: string) => (entries.value = bib.value ? parseBibtex(text) : [])
 
@@ -36,23 +44,35 @@ const listEntries = (text: string) => (entries.value = bib.value ? parseBibtex(t
 watch(
   () => [props.pageId, props.path] as const,
   async ([id, path]) => {
-    const text = await readPageText(id, path)
+    const read = await readPageText(id, path)
     if (id !== props.pageId || path !== props.path) return
-    if (text !== null) {
-      writer = createFileWriter(id, path, text, () => previewFor(props.pane.key).session.compile.flush())
-      listEntries(text)
+    if (read !== null) {
+      text = read
+      writer = createFileWriter(id, path, read, { saved: () => previewFor(props.pane.key).session.compile.flush(), outside })
+      listEntries(read)
     }
-    initial.value = text
+    initial.value = read
   },
   { immediate: true },
 )
 
-function changed(text: string) {
-  writer?.write(text)
+function changed(value: string) {
+  text = value
+  writer?.write(value)
   if (!bib.value) return
   clearTimeout(parseTimer)
-  parseTimer = setTimeout(() => listEntries(text), PARSE_DELAY)
+  parseTimer = setTimeout(() => listEntries(value), PARSE_DELAY)
 }
+
+/** The file changed elsewhere by `edit` to `against`: into the editor, past what was typed since (unless typed at the same place). */
+function outside(edit: TextEdit, against: string) {
+  const typed = textEdit(against, text)
+  const at = typed ? rebaseEdit(edit, typed) : edit
+  if (!at || !editor) return
+  editor.edit([{ range: new PositionMap(text).range(at.from, at.to), text: at.insert }])
+}
+
+const ready = (ref: EditorRef) => (editor = ref)
 
 onUnmounted(() => {
   clearTimeout(parseTimer)
@@ -74,6 +94,7 @@ onUnmounted(() => {
         :initial="initial ?? ''"
         :accessibilityLabel="props.path"
         autoFocus
+        @ready="ready"
         @change="changed"
         @blur="() => void writer?.flush()"
       />
