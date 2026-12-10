@@ -6,35 +6,34 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### NSH port: desktop app on Native Shell + nsh-vue (2026-12-09, branch `port/nsh`, committed, not pushed)
+### NSH port: desktop app on Native Shell + nsh-vue (2026-12-10, branch `port/nsh`, committed, not pushed)
 
-Paused at the end of 2026-12-09. Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/nsh-spike`. The checklist is
-`apps/nsh-spike/PARITY.md` (its Decisions block records the choices: desktop only, Android stays on Tauri; its own
-database seeded once from Tauri's `mycel.sqlite`; function blocks with a body wait for nsh content node views; own
-updater channel and key; one menu model, the command registry).
+Repo `~/dev/git/mycel/mycel-nsh`, app in `apps/desktop-nsh` (renamed from `apps/nsh-spike` on 2026-12-10). The
+checklist is `apps/desktop-nsh/PARITY.md`; its Decisions block records the choices (desktop only, Android stays on
+Tauri; its own database seeded once from Tauri's `mycel.sqlite`; function blocks with a body wait for nsh content
+node views; own updater channel and key; one menu model; the contents rail left of the editor by default, with a
+Settings > Layout choice).
 
-- **State:** every lane is merged into `port/nsh` (A sidebar and store, B/B2/B3/B4 editor, C preview and panes,
-  D source, E dialogs and library, R native Rust, P packaging and CI, window wiring). `NATIVE_TODO.md` has one open
-  row, `workspace.writePageAttrs` (B4's stub: until Rust has `Pages::set_attrs`, a template or option changed in
-  the editor is not saved; spec and test in `NATIVE_TODO.md`). PARITY.md: 134 done, 78 partial, 62 open.
-- **Alt+F10 to the format toolbar is not done:** Linux buttons can't take the keyboard focus, so it needs a toolbar
-  mode bound with `keymap.bind` while the editor keeps focus. First attempt saved as
-  `~/dev/git/mycel/nsh-lanes/alt-f10-wip.patch`.
-- **`trail check`** flags a conflict at `.github/workflows/ci.yml:130` (the NSH CI job); look before pushing.
-- **Checked:** `nsh-vue check` clean, `nsh-vue test` 579 (576 passed, 3 skipped). Very little has been tried by
-  hand in the running app.
-- **Rules for the lanes:** every cargo/nsh/nsh-vue command goes through `scripts/build-lock.sh` (one build at a
-  time). Lane worktrees are in `~/dev/git/mycel/nsh-lanes/`; merge, never rebase.
-- **Next (final sweep):** "Files…" on a page with no files must open the file picker directly, as main does (I
-  briefed it wrong; it opens the rail now); the header rename of a linked file (`FileTitle` in `src/files/`, PARITY
-  line 56); folder import, file drops and `.zip` import; the missing-files notice UI; the "current project" mark;
-  the remaining [~] lines.
-- **Then Phase 2:** port `apps/web/e2e/smoke.ts` to `nsh test` in a real Linux window; light and dark screenshots
-  with the design checklist; a by-hand pass (folder projects, Import, Save As, linked files across a restart,
-  Universe templates, the update download); rename `apps/nsh-spike` to `apps/desktop-nsh`.
+- **State:** PARITY.md has 186 done, 80 partial and 4 open. Of the open ones, two are the deferred function blocks,
+  one is "Whole document" and one is the KDE/GNOME thumbnailer. `NATIVE_TODO.md` has no open stubs.
+- **Toolchain:** nsh 0.9.0 (CI, release workflow and README updated; `mycel-native` on `nsh-core` 0.9.0) with
+  nsh-vue 0.1.3. The installed nsh-vue 0.1.4 is an untagged local build that doesn't match `nsh.lock`; when 0.1.4
+  is tagged, update `nsh.lock`, `NSH_VUE_TAG` in both workflows and the README.
+- **Checked (2026-12-10, after the rename):** `nsh-vue check` clean; `nsh-vue test` 777: 708 passed, 0 failed,
+  69 skipped; clippy `-D warnings` clean. In a real window: the smoke step "menus" passes on 0.9, and the dev app
+  in dark mode shows rendered blocks with light ink and no white box.
+- **Known broken:** `screenshots.test.tsx` under nsh 0.9 lays the app out 390pt wide inside a 1280 window (narrow
+  layout, "id:source-editor never happened"). It isn't the KWin script or `setViewport`. The committed pictures are
+  from nsh 0.8; don't commit retaken ones over 3 MB.
+- **Gaps:** the menu bar's Alt peek (NSH sends no Alt while a field has focus); the contents rail holds a clicked
+  heading for 900 ms; 11 smoke steps not ported; DESIGN.md's visual findings; the packaged app was never launched;
+  `read_dropped` reads any absolute path the UI hands it.
+- **Rules for the lanes:** every cargo/nsh/nsh-vue command goes through `scripts/build-lock.sh`. Lane worktrees are
+  in `~/dev/git/mycel/nsh-lanes/`; merge, never rebase. Real-window tests go to the Lenovo (DP-3) through the KWin
+  script `~/.local/share/kwin/scripts/nsh-on-lenovo/`.
 - **Waiting on the user:** the repo secret `NSH_UPDATE_KEY` (key at `~/.nsh/mycel-nsh.secret`); the first
-  `nsh-v0.1.0` tag (NSH releases must stay prereleases, or Tauri's `releases/latest` feed breaks); builds on Windows
-  and macOS; macOS signing.
+  `nsh-v0.1.0` tag (NSH releases must stay prereleases, or Tauri's `releases/latest` feed breaks); Windows and macOS
+  builds; macOS signing; pushing and merging `port/nsh`. Republish the architecture page after the merge.
 
 ### NSH port, lane R: native Rust (2026-12-09, branch `port/nsh-native`, merged into `port/nsh`)
 

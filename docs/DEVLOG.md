@@ -1369,3 +1369,19 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - Alt+F10 is left: on Linux nsh's pressable buttons can't take keyboard focus, so Toolbar's arrows don't work.
 - nsh decorations can't draw after a block; problem messages are drawn in the content layer with space reserved.
 - `nsh-vue check` clean; `nsh-vue test` 579: 576 passed, 3 skipped. PARITY: 134 done, 78 partial, 62 open.
+
+## 2026-12-10 — NSH port: final sweep, nsh 0.9, rename to apps/desktop-nsh (port/nsh)
+
+- Merged the last lanes: template options reach the preview (`preview::main_of` with `defaultArgs`), the contents
+  rail's side as a setting (left by default), typing in a second pane on the same page, a failed read of the pages
+  shown in the tree, and dark-mode crops (transparent paper, ink inverted in dark).
+- Moved to nsh 0.9.0. It builds ext crates in another folder, so `include_dir` paths to `core/plugins` broke; the
+  crate now builds on `nsh-core` 0.9.0, and an empty font store sets `cfg(mycel_no_font_store)` so clippy stays clean.
+  0.9 windows came out 1 px narrower, which put the editor side at 519 against the 520 fold rule; the window tests
+  now open at 1400 wide and the narrow test compares against `NARROW_SIDE`.
+- `screenshots.test.tsx` fails on 0.9: the app lays out 390pt wide inside a 1280 window. Not the KWin script, not
+  `setViewport`. The smoke harness's real-window steps still pass. The dark crop fix was checked in the dev app
+  instead (Lenovo screen capture).
+- Renamed `apps/nsh-spike` to `apps/desktop-nsh` (workflows, README, PARITY, NATIVE_TODO, `parity.rs`, learnings).
+  Older DEVLOG entries keep the old name.
+- `nsh-vue test` 777: 708 passed, 0 failed, 69 skipped. PARITY: 186 done, 80 partial, 4 open.
