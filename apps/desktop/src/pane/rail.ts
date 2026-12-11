@@ -17,7 +17,11 @@ export const PIN_HOLD = 900
 
 export type Rail = ReturnType<typeof createRail>
 
-export function createRail(options: { now?: () => number } = {}) {
+/**
+ * `hidden` says when the editor is hidden under the Typst source: it stays
+ * mounted there, and its scrolls and places aren't the reader's.
+ */
+export function createRail(options: { now?: () => number; hidden?: () => boolean } = {}) {
   const now = options.now ?? (() => Date.now())
   /** The headings, numbered where the host knows how Typst did. */
   const outline = shallowRef<readonly OutlineEntry[]>([])
@@ -44,7 +48,7 @@ export function createRail(options: { now?: () => number } = {}) {
 
   async function spy() {
     const at = bridge
-    if (!at) return
+    if (!at || options.hidden?.()) return
     const places = await at.places()
     if (at !== bridge) return
     seen.value = activeHeading(outline.value, places, at.scroll())

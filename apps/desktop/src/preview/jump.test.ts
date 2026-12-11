@@ -20,6 +20,7 @@ function setup(
     port?: Parameters<typeof fakePort>[0]
     withBridge?: boolean
     source?: (file: string, offset: number) => boolean
+    sourceOpen?: () => boolean
   } = {},
 ) {
   const fake = fakePort({ serialize: async () => spans(), ...options.port })
@@ -40,6 +41,7 @@ function setup(
     openUrl: (url) => void opened.push(`url ${url}`),
     showPreview: () => void (mode = "split"),
     source: options.source,
+    sourceOpen: options.sourceOpen,
   })
   return { ...fake, bridge, session, scrolls, opened, jumps, mode: () => mode }
 }
@@ -205,6 +207,27 @@ test("with Follow off, or one side showing, the editor's scroll moves nothing", 
   edit.bridge.state.scroll = { offset: 300, viewport: 400, content: 2000 }
   await edit.jumps.followTop()
   expect(edit.scrolls).toEqual([])
+})
+
+test("the block editor hidden under the Typst source isn't followed, and is once it rests after", async () => {
+  let open = true
+  const t = setup({ sourceOpen: () => open })
+  t.session.scrollTop.value = 300
+  t.bridge.state.scroll = { offset: 0, viewport: 400, content: 2000 }
+  t.jumps.attach()
+  t.bridge.scrolled()
+  await t.jumps.followTop()
+  expect(t.scrolls).toEqual([])
+
+  // Back to blocks: the editor's steps back to its place aren't followed, its place once it rests is.
+  open = false
+  t.jumps.sourceClosed()
+  t.bridge.scrolled()
+  await sleep(SCROLL_IDLE + 40)
+  expect(t.scrolls).toEqual([])
+  await sleep(QUIET)
+  expect(t.scrolls).toEqual([0])
+  t.jumps.detach()
 })
 
 test("a reveal's own scrolling of the editor isn't followed for a moment", async () => {

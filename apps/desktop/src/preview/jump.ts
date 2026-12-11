@@ -95,6 +95,11 @@ export interface JumpOptions {
    * jumps it doesn't take.
    */
   source?: (file: string, offset: number) => boolean
+  /**
+   * Whether the pane's Typst source shows. The block editor stays mounted
+   * under it, hidden, and its scrolls and places there aren't the reader's.
+   */
+  sourceOpen?: () => boolean
   now?: () => number
 }
 
@@ -237,7 +242,7 @@ export function createJumps(options: JumpOptions) {
 
   // ---- Following the editor's scroll -------------------------------------------
 
-  const following = () => options.follow() && options.mode() === "split"
+  const following = () => options.follow() && options.mode() === "split" && !options.sourceOpen?.()
 
   /** Where each top-level block is drawn (by its index), for the compile of `anchorsFor`. */
   let anchors: ReadonlyMap<number, PagePoint> = new Map()
@@ -343,8 +348,19 @@ export function createJumps(options: JumpOptions) {
     scrollTimer = setTimeout(() => void refreshPlaces(bridge), SCROLL_IDLE)
   }
 
+  /**
+   * The block editor shows again after the Typst source: it lays the
+   * document out anew and goes back to its place in steps, which aren't
+   * followed. The preview lines up once it rests.
+   */
+  function sourceClosed() {
+    quietUntil = now() + QUIET
+    clearTimeout(scrollTimer)
+    scrollTimer = setTimeout(() => void followTop(), QUIET)
+  }
+
   function onCaretMove() {
-    if (options.mode() !== "split") return
+    if (options.mode() !== "split" || options.sourceOpen?.()) return
     clearTimeout(followTimer)
     followTimer = setTimeout(() => void showCaret(false), FOLLOW_DELAY)
   }
@@ -375,6 +391,7 @@ export function createJumps(options: JumpOptions) {
     locate,
     revealFirstError,
     followTop,
+    sourceClosed,
     attach,
     detach,
     /** Turning Follow on (or showing the preview beside the editor) lines them up at once. */

@@ -53,6 +53,7 @@ export function previewFor(key: PaneKey): PanePreview {
     openUrl: (url) => void openUrl(url).catch((error: unknown) => console.warn("couldn't open", url, error)),
     showPreview: () => setViewMode("split", key),
     source: (file, offset) => sourceModeOf(key).reveal(file, offset),
+    sourceOpen: () => sourceModeOf(key).open.value,
   })
   const made: PanePreview = { session, jumps, engine }
   previews.value = { ...previews.value, [key]: made }
