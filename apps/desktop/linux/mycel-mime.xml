@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Installed to /usr/share/mime/packages/ by the deb and rpm bundles.
+<!-- Not in nsh's packages yet: packagers install it to /usr/share/mime/packages/.
      `.typ` needs no entry: shared-mime-info already has text/vnd.typst. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/vnd.mycel+zip">
