@@ -89,7 +89,7 @@ it (`settle.rs`), and engines that had a replaced version get the new one. A lib
 library's version (main's `pinLocalImports`, in `Typst.templateStarter`). Universe packages are kept on disk under the
 app's data folder (`packages/<namespace>/<name>-<version>.tar.gz`), so `cachedPackages` / `clearPackageCache` are real.
 Family aliases: a font request for a family Mycel can't ship is answered with `alias_family` to its stand-in
-(`scripts/font-store.ts`'s alias table, copied into `settle.rs`), which helps only where an engine has the stand-in
+(`fonts/index.json`'s aliases, copied into `settle.rs`), which helps only where an engine has the stand-in
 (installed on the system or added to the library); the package ships the font store since lane N (PARITY "Runtime fonts").
 
 The workspaces (`listWorkspaces`, `currentWorkspace`, `createWorkspace`, `renameWorkspace`, `switchWorkspace`,

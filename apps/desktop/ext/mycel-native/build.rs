@@ -1,12 +1,12 @@
-//! Lists Mycel's font store (`fonts/store` at the repository's root, made by `bun run
-//! fonts`) as files the app ships: `fontstore.rs` registers the list, and `nsh
+//! Lists Mycel's font store (`fonts/store` at the repository's root, made by
+//! `scripts/fonts.sh`) as files the app ships: `fontstore.rs` registers the list, and `nsh
 //! package` copies each file to the bundled files' `@mycel-native/fonts/store/`.
 //!
 //! The store isn't `assets!()`: that marks `.otf`/`.ttf` files as fonts, which
 //! the engine reads and registers for the UI before the first frame (117 files,
 //! 37 MB). These are only for Typst, read when a document asks for a family.
 //!
-//! Without the store (a checkout that never ran `bun run fonts`) the list is
+//! Without the store (a checkout that never ran `scripts/fonts.sh`) the list is
 //! empty and the app answers font requests from `MYCEL_FONT_STORE` or not at
 //! all. `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that an error.
 
@@ -17,7 +17,7 @@ fn main() {
     println!("cargo::rerun-if-env-changed=MYCEL_REQUIRE_FONT_STORE");
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let store = manifest.join("../../../../fonts/store");
-    // Rerun when `bun run fonts` makes or changes it. Cargo takes a missing path as changed on every
+    // Rerun when `scripts/fonts.sh` makes or changes it. Cargo takes a missing path as changed on every
     // build, so where there is no store yet the nearest folder above it that exists is watched.
     match store.ancestors().find(|dir| dir.exists()) {
         // The folder's own entries are watched with it, `index.json` among them.
@@ -29,7 +29,7 @@ fn main() {
     let files = match store_files(&store) {
         Ok(files) => files,
         Err(reason) if required => panic!(
-            "MYCEL_REQUIRE_FONT_STORE is set but the font store can't be shipped: {reason} (run `bun run fonts` at the repository's root)"
+            "MYCEL_REQUIRE_FONT_STORE is set but the font store can't be shipped: {reason} (run `scripts/fonts.sh` at the repository's root)"
         ),
         Err(_) => Vec::new(),
     };

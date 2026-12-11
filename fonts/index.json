@@ -1,0 +1,248 @@
+{
+  "tex gyre adventor": [
+    "texgyreadventor-regular.otf",
+    "texgyreadventor-bold.otf",
+    "texgyreadventor-italic.otf",
+    "texgyreadventor-bolditalic.otf"
+  ],
+  "tex gyre bonum": [
+    "texgyrebonum-regular.otf",
+    "texgyrebonum-bold.otf",
+    "texgyrebonum-italic.otf",
+    "texgyrebonum-bolditalic.otf"
+  ],
+  "tex gyre cursor": [
+    "texgyrecursor-regular.otf",
+    "texgyrecursor-bold.otf",
+    "texgyrecursor-italic.otf",
+    "texgyrecursor-bolditalic.otf"
+  ],
+  "tex gyre heros": [
+    "texgyreheros-regular.otf",
+    "texgyreheros-bold.otf",
+    "texgyreheros-italic.otf",
+    "texgyreheros-bolditalic.otf"
+  ],
+  "tex gyre heros cn": [
+    "texgyreheroscn-regular.otf",
+    "texgyreheroscn-bold.otf",
+    "texgyreheroscn-italic.otf",
+    "texgyreheroscn-bolditalic.otf"
+  ],
+  "tex gyre pagella": [
+    "texgyrepagella-regular.otf",
+    "texgyrepagella-bold.otf",
+    "texgyrepagella-italic.otf",
+    "texgyrepagella-bolditalic.otf"
+  ],
+  "tex gyre schola": [
+    "texgyreschola-regular.otf",
+    "texgyreschola-bold.otf",
+    "texgyreschola-italic.otf",
+    "texgyreschola-bolditalic.otf"
+  ],
+  "tex gyre termes": [
+    "texgyretermes-regular.otf",
+    "texgyretermes-bold.otf",
+    "texgyretermes-italic.otf",
+    "texgyretermes-bolditalic.otf"
+  ],
+  "tex gyre chorus": [
+    "texgyrechorus-mediumitalic.otf"
+  ],
+  "tex gyre bonum math": [
+    "texgyrebonum-math.otf"
+  ],
+  "tex gyre dejavu math": [
+    "texgyredejavu-math.otf"
+  ],
+  "tex gyre pagella math": [
+    "texgyrepagella-math.otf"
+  ],
+  "tex gyre schola math": [
+    "texgyreschola-math.otf"
+  ],
+  "tex gyre termes math": [
+    "texgyretermes-math.otf"
+  ],
+  "source sans 3": [
+    "SourceSans3-Regular.otf",
+    "SourceSans3-Bold.otf",
+    "SourceSans3-RegularIt.otf",
+    "SourceSans3-BoldIt.otf"
+  ],
+  "source serif 4": [
+    "SourceSerif4-Regular.otf",
+    "SourceSerif4-Bold.otf",
+    "SourceSerif4-RegularIt.otf",
+    "SourceSerif4-BoldIt.otf"
+  ],
+  "fira sans": [
+    "FiraSans-Regular.otf",
+    "FiraSans-Bold.otf",
+    "FiraSans-Italic.otf",
+    "FiraSans-BoldItalic.otf"
+  ],
+  "fira mono": [
+    "FiraMono-Regular.otf",
+    "FiraMono-Bold.otf"
+  ],
+  "fira math": [
+    "FiraMath-Regular.otf"
+  ],
+  "ibm plex sans": [
+    "IBMPlexSans-Regular.otf",
+    "IBMPlexSans-Bold.otf",
+    "IBMPlexSans-Italic.otf",
+    "IBMPlexSans-BoldItalic.otf"
+  ],
+  "ibm plex mono": [
+    "IBMPlexMono-Regular.otf",
+    "IBMPlexMono-Bold.otf",
+    "IBMPlexMono-Italic.otf",
+    "IBMPlexMono-BoldItalic.otf"
+  ],
+  "roboto": [
+    "Roboto-Regular.otf",
+    "Roboto-Bold.otf",
+    "Roboto-Italic.otf",
+    "Roboto-BoldItalic.otf"
+  ],
+  "noto sans": [
+    "NotoSans-Regular.ttf",
+    "NotoSans-Bold.ttf",
+    "NotoSans-Italic.ttf",
+    "NotoSans-BoldItalic.ttf"
+  ],
+  "noto serif": [
+    "NotoSerif-Regular.ttf",
+    "NotoSerif-Bold.ttf",
+    "NotoSerif-Italic.ttf",
+    "NotoSerif-BoldItalic.ttf"
+  ],
+  "dejavu sans": [
+    "DejaVuSans.ttf",
+    "DejaVuSans-Bold.ttf",
+    "DejaVuSans-Oblique.ttf",
+    "DejaVuSans-BoldOblique.ttf"
+  ],
+  "new computer modern sans": [
+    "NewCMSans10-Regular.otf",
+    "NewCMSans10-Bold.otf",
+    "NewCMSans10-Oblique.otf",
+    "NewCMSans10-BoldOblique.otf"
+  ],
+  "new computer modern mono": [
+    "NewCMMono10-Regular.otf",
+    "NewCMMono10-Bold.otf",
+    "NewCMMono10-Italic.otf",
+    "NewCMMono10-BoldOblique.otf"
+  ],
+  "libertinus sans": [
+    "LibertinusSans-Regular.otf",
+    "LibertinusSans-Bold.otf",
+    "LibertinusSans-Italic.otf"
+  ],
+  "libertinus math": [
+    "LibertinusMath-Regular.otf"
+  ],
+  "stix two text": [
+    "STIXTwoText-Regular.otf",
+    "STIXTwoText-Bold.otf",
+    "STIXTwoText-Italic.otf",
+    "STIXTwoText-BoldItalic.otf"
+  ],
+  "stix two math": [
+    "STIXTwoMath-Regular.otf"
+  ],
+  "inconsolatazi4": [
+    "Inconsolatazi4-Regular.otf",
+    "Inconsolatazi4-Bold.otf"
+  ],
+  "open sans": [
+    "OpenSans-Regular.ttf",
+    "OpenSans-Bold.ttf",
+    "OpenSans-Italic.ttf",
+    "OpenSans-BoldItalic.ttf"
+  ],
+  "lato": [
+    "Lato-Regular.ttf",
+    "Lato-Bold.ttf",
+    "Lato-Italic.ttf",
+    "Lato-BoldItalic.ttf"
+  ],
+  "eb garamond": [
+    "EBGaramond-Regular.otf",
+    "EBGaramond-Bold.otf",
+    "EBGaramond-Italic.otf",
+    "EBGaramond-BoldItalic.otf"
+  ],
+  "font awesome 7 free": [
+    "FontAwesome7Free-Regular-400.otf",
+    "FontAwesome7Free-Solid-900.otf"
+  ],
+  "font awesome 7 brands": [
+    "FontAwesome7Brands-Regular-400.otf"
+  ],
+  "inter": [
+    "Inter-Regular.otf",
+    "Inter-Italic.otf",
+    "Inter-SemiBold.otf",
+    "Inter-SemiBoldItalic.otf",
+    "Inter-Bold.otf",
+    "Inter-BoldItalic.otf"
+  ],
+  "times new roman": "tex gyre termes",
+  "times": "tex gyre termes",
+  "tinos": "tex gyre termes",
+  "liberation serif": "tex gyre termes",
+  "nimbus roman": "tex gyre termes",
+  "nimbus roman no9 l": "tex gyre termes",
+  "nimbusromno9l": "tex gyre termes",
+  "source sans pro": "source sans 3",
+  "source serif pro": "source serif 4",
+  "inconsolata": "inconsolatazi4",
+  "arial": "tex gyre heros",
+  "helvetica": "tex gyre heros",
+  "helvetica neue": "tex gyre heros",
+  "liberation sans": "tex gyre heros",
+  "arimo": "tex gyre heros",
+  "nimbus sans": "tex gyre heros",
+  "nimbus sans l": "tex gyre heros",
+  "courier new": "tex gyre cursor",
+  "courier": "tex gyre cursor",
+  "liberation mono": "tex gyre cursor",
+  "cousine": "tex gyre cursor",
+  "nimbus mono": "tex gyre cursor",
+  "nimbus mono ps": "tex gyre cursor",
+  "palatino": "tex gyre pagella",
+  "palatino linotype": "tex gyre pagella",
+  "book antiqua": "tex gyre pagella",
+  "urw palladio l": "tex gyre pagella",
+  "bookman": "tex gyre bonum",
+  "bookman old style": "tex gyre bonum",
+  "itc bookman": "tex gyre bonum",
+  "century schoolbook": "tex gyre schola",
+  "new century schoolbook": "tex gyre schola",
+  "avant garde": "tex gyre adventor",
+  "itc avant garde gothic": "tex gyre adventor",
+  "zapf chancery": "tex gyre chorus",
+  "itc zapf chancery": "tex gyre chorus",
+  "consolas": "dejavu sans mono",
+  "menlo": "dejavu sans mono",
+  "monaco": "dejavu sans mono",
+  "sf mono": "dejavu sans mono",
+  "lucida console": "dejavu sans mono",
+  "andale mono": "dejavu sans mono",
+  "jetbrains mono": "dejavu sans mono",
+  "fira code": "dejavu sans mono",
+  "cascadia code": "dejavu sans mono",
+  "cascadia mono": "dejavu sans mono",
+  "source code pro": "dejavu sans mono",
+  "linux libertine": "libertinus serif",
+  "linux libertine o": "libertinus serif",
+  "latin modern roman": "new computer modern",
+  "lmroman10": "new computer modern",
+  "cmu serif": "new computer modern",
+  "computer modern": "new computer modern"
+}

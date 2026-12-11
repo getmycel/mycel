@@ -197,9 +197,9 @@ async fn resolve(
 }
 
 /// The families templates name that Mycel can't ship, each with the free
-/// family drawn in its place: `scripts/font-store.ts`'s aliases (the web
-/// app's font store `index.json`), lowercase. They help only where an
-/// engine has the stand-in (installed on the system or in the library).
+/// family drawn in its place: the font store's aliases (`fonts/index.json`),
+/// lowercase. They help only where an engine has the stand-in (installed on
+/// the system or in the library).
 const STAND_INS: &[(&str, &[&str])] = &[
     (
         "tex gyre termes",

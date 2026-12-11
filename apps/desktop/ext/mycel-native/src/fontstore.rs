@@ -1,7 +1,7 @@
 //! Mycel's font store: the fonts templates name that Typst doesn't ship
 //! (Inter, the face of the default template; TeX Gyre Termes, charged-ieee's
-//! and the stand-in for Times New Roman; …), as `scripts/font-store.ts`
-//! builds it into `fonts/store/` at the repository's root (`bun run fonts`). Its
+//! and the stand-in for Times New Roman; …), as `scripts/fonts.sh` puts it
+//! into `fonts/store/` at the repository's root (`fonts/README.md`). Its
 //! `index.json` maps each family, lowercase, to its files, or to the family
 //! that stands in for it (`"arial": "tex gyre heros"`).
 //!
@@ -9,8 +9,8 @@
 //! engine package's `withFontStore`); [`crate::settle`] does the same here,
 //! reading the files from disk. The app ships it ([`SHIPPED`], listed by
 //! `build.rs`), so the store is looked for in the app's bundled files
-//! (`@mycel-native/fonts/store/`), then (a development build) where `bun run
-//! fonts` writes it in this repository, then in `MYCEL_FONT_STORE`.
+//! (`@mycel-native/fonts/store/`), then (a development build) where
+//! `scripts/fonts.sh` writes it in this repository, then in `MYCEL_FONT_STORE`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ use nsh_core::element::{AssetFile, AssetKind};
 use nsh_core::image::AssetBase;
 use serde_json::Value;
 
-/// Where `bun run fonts` writes the store, from this crate's folder: looked in
+/// Where `scripts/fonts.sh` writes the store, from this crate's folder: looked in
 /// by development builds only, so a release binary names no build machine's path.
 const REPO_STORE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../fonts/store");
 
@@ -34,7 +34,7 @@ const BUNDLED_STORE: &str = concat!("@", env!("CARGO_PKG_NAME"), "/fonts/store")
 /// toolchain's description of the app, which `nsh package` copies from).
 #[cfg_attr(
     mycel_no_font_store,
-    expect(dead_code, reason = "a checkout without the font store (`bun run fonts` not run) lists no files")
+    expect(dead_code, reason = "a checkout without the font store (`scripts/fonts.sh` not run) lists no files")
 )]
 const fn store_file(uri: &'static str, source: &'static str) -> AssetFile {
     AssetFile {
@@ -45,7 +45,7 @@ const fn store_file(uri: &'static str, source: &'static str) -> AssetFile {
 }
 
 /// The store's files the app ships, `index.json` included: empty when the
-/// crate was built where `bun run fonts` never ran (`build.rs`).
+/// crate was built where `scripts/fonts.sh` never ran (`build.rs`).
 pub(crate) const SHIPPED: &[AssetFile] = include!(concat!(env!("OUT_DIR"), "/font_store_assets.rs"));
 
 /// The targets [`SHIPPED`] goes to: those whose bundled files are a folder
