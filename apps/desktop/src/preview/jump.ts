@@ -4,20 +4,21 @@
 // - Preview to editor: a click on a page selects and highlights its block.
 // - Editor to preview: with both sides showing, the preview follows the caret
 //   when it moves; `showCaret` centres and marks the caret's place.
-// - Editor scroll to preview: with Follow on, a pause in the editor's scrolling
-//   lines the preview up with the block at the editor's top. A scroll the app
-//   makes itself (a click revealing its block) isn't followed, or the preview
-//   would move away from what was clicked.
+// - Editor scroll to preview: with Follow on, the preview follows the editor's
+//   scrolling as it goes: where each top-level block is drawn is read once a
+//   compile, and the editor's offset is placed between the blocks around it
+//   (`previewOffset`). A scroll the app makes itself (a click revealing its
+//   block) isn't followed, or the preview would move away from what was clicked.
 //
 // It talks to the editor only through its bridge (`editor-bridge.ts`), to the
 // engine only through the port, and to the preview through its session.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { blockAt, cursorOffset } from "../native/engine"
-import type { EditorBridge, Stop } from "../pane/editor-bridge"
+import type { BlockPlace, EditorBridge, Stop } from "../pane/editor-bridge"
 import type { ViewMode } from "../shell/layout"
 import type { Issue } from "./compile"
-import { enginePort, type Jump, type PagePoint, type Serialized } from "./port"
+import { enginePort, type Jump, type PagePoint, type PageRect, type Serialized } from "./port"
 import type { PreviewSession } from "./session"
 
 /** The page's file in the engine: Mycel's preview compiles the page as `/doc.typ`. */
@@ -25,10 +26,51 @@ export const DOC_FILE = "/doc.typ"
 
 /** How long the caret rests before the preview follows it. */
 export const FOLLOW_DELAY = 200
-/** How long the editor's scrolling rests before the preview follows. */
+/** How long the editor's scrolling rests before the preview follows a last time. */
 export const SCROLL_IDLE = 120
-/** How far below the editor's top the block to line up is looked for. */
+/** The line below each side's top that is kept showing the same place. */
 export const PROBE_TOP = 48
+
+/** A block's top in the editor's content and in the preview's. */
+export interface Anchor {
+  editor: number
+  preview: number
+}
+
+/**
+ * Where editor offset `y` falls in the preview: between the blocks around it,
+ * as far along as it is in the editor. A block drawn above the one before it
+ * (a float, a figure placed at a page's top) is left out, so the preview
+ * never runs backwards while the editor goes on. `null` without anchors.
+ */
+export function previewOffset(anchors: readonly Anchor[], y: number): number | null {
+  const sorted = [...anchors].sort((a, b) => a.editor - b.editor)
+  const kept: Anchor[] = []
+  for (const anchor of sorted) {
+    const last = kept[kept.length - 1]
+    if (last && (anchor.preview < last.preview || anchor.editor <= last.editor)) continue
+    kept.push(anchor)
+  }
+  const first = kept[0]
+  if (!first) return null
+  if (y <= first.editor) return first.preview - (first.editor - y)
+  for (let i = 0; i + 1 < kept.length; i++) {
+    const a = kept[i]!
+    const b = kept[i + 1]!
+    if (y < b.editor) return a.preview + ((y - a.editor) / (b.editor - a.editor)) * (b.preview - a.preview)
+  }
+  const last = kept[kept.length - 1]!
+  return last.preview + (y - last.editor)
+}
+
+/** The first place a block is drawn: its earliest page, its top there. */
+export function firstRect(rects: readonly PageRect[]): PageRect | undefined {
+  let best: PageRect | undefined
+  for (const rect of rects) {
+    if (!best || rect.page < best.page || (rect.page === best.page && rect.y < best.y)) best = rect
+  }
+  return best
+}
 /** How long after a reveal the editor's own scrolling isn't followed. */
 export const QUIET = 700
 
@@ -75,8 +117,6 @@ export function createJumps(options: JumpOptions) {
 
   /** Until when scrolls of the editor are the app's own, not followed. */
   let quietUntil = 0
-  /** The newest scroll lookup. */
-  let alignSeq = 0
   let scrollTimer: ReturnType<typeof setTimeout> | undefined
   let followTimer: ReturnType<typeof setTimeout> | undefined
   let stops: Stop[] = []
@@ -199,36 +239,108 @@ export function createJumps(options: JumpOptions) {
 
   const following = () => options.follow() && options.mode() === "split"
 
-  /** Lines the preview up with the block at the top of the editor. */
-  async function followTop(): Promise<void> {
+  /** Where each top-level block is drawn (by its index), for the compile of `anchorsFor`. */
+  let anchors: ReadonlyMap<number, PagePoint> = new Map()
+  /** The source the anchors were read for. */
+  let anchorsFor: string | null = null
+  let anchorsLoading: Promise<void> | null = null
+
+  /** Reads where the top-level blocks are drawn, once per compile, when the editor's blocks are what was compiled. */
+  function loadAnchors(bridge: EditorBridge): Promise<void> {
+    const compiled = session.compile.compiled.value
+    if (compiled === anchorsFor || !compiled) return Promise.resolve()
+    anchorsLoading ??= (async () => {
+      try {
+        const ser = await serialized(bridge)
+        // Offsets are into what was compiled: an edit not compiled yet waits for its compile.
+        if (!ser || ser.result.source !== compiled) return
+        const top = ser.result.spans.filter((span) => span.path.length === 1)
+        const rects = await port().regions(session.engine(), DOC_FILE, top.map((span) => [span.start, span.end] as const))
+        const next = new Map<number, PagePoint>()
+        top.forEach((span, i) => {
+          const first = firstRect(rects[i] ?? [])
+          if (first) next.set(span.path[0]!, { page: first.page, x: first.x, y: first.y })
+        })
+        anchors = next
+        anchorsFor = compiled
+      } finally {
+        anchorsLoading = null
+      }
+    })()
+    return anchorsLoading
+  }
+
+  /** The editor's top-level blocks where it last laid them out, in its content's points. */
+  let places: readonly BlockPlace[] = []
+  let placesLoading: Promise<void> | null = null
+  /** Asked for again while a read was running: read once more after it. */
+  let placesAgain = false
+
+  /** Reads the anchors and the editor's places, one read at a time, then follows with them. */
+  function refreshPlaces(bridge: EditorBridge): Promise<void> {
+    if (placesLoading) {
+      placesAgain = true
+      return placesLoading
+    }
+    placesLoading = (async () => {
+      try {
+        await loadAnchors(bridge)
+        places = await bridge.places()
+      } finally {
+        placesLoading = null
+      }
+      applyScroll()
+      if (placesAgain) {
+        placesAgain = false
+        await refreshPlaces(bridge)
+      }
+    })()
+    return placesLoading
+  }
+
+  /** Scrolls the preview so its top shows what the editor's top shows, from the places read last. */
+  function applyScroll(): void {
     const bridge = options.bridge()
     if (!bridge || !following() || now() < quietUntil) return
     const scroll = bridge.scroll()
     // At the very top, the preview goes to its top too.
     if (scroll.offset <= 0) {
-      alignSeq++
-      session.view.value?.scrollTo(0, true)
+      if (session.scrollTop.value > 0) session.view.value?.scrollTo(0, false)
       return
     }
-    const seq = ++alignSeq
-    const places = await bridge.places()
-    const block = places.find((place) => place.top + place.height - scroll.offset > PROBE_TOP)
-    if (!block) return
-    const point = await pointOfBlock(bridge, block.path, block.text)
-    // Only the newest lookup counts, and not while the app scrolls the editor itself.
-    if (!point || seq !== alignSeq || now() < quietUntil) return
-    const target = session.contentPoint(point.page, point.x, point.y)
-    if (!target) return
-    const top = Math.max(0, target.top - (block.top - scroll.offset))
-    // Small differences stay put, so the preview doesn't twitch while the editor settles.
-    if (Math.abs(top - session.scrollTop.value) < 4) return
-    session.view.value?.scrollTo(top, true)
+    const pairs: Anchor[] = []
+    for (const place of places) {
+      const index = place.path.length === 1 ? place.path[0]! : -1
+      const point = anchors.get(index)
+      const target = point && session.contentPoint(point.page, point.x, point.y)
+      if (target) pairs.push({ editor: place.top, preview: target.top })
+    }
+    const line = previewOffset(pairs, scroll.offset + PROBE_TOP)
+    if (line === null) return
+    const top = Math.max(0, line - PROBE_TOP)
+    if (Math.abs(top - session.scrollTop.value) < 0.5) return
+    session.view.value?.scrollTo(top, false)
   }
 
+  /** Lines the preview up with the editor, with its places read anew. */
+  async function followTop(): Promise<void> {
+    const bridge = options.bridge()
+    if (!bridge || !following() || now() < quietUntil) return
+    await refreshPlaces(bridge)
+  }
+
+  /**
+   * Follows each scroll of the editor with its places read anew: the editor
+   * refines its blocks' heights as it lays out more of the document, and
+   * places a moment old would move the preview in a jump once corrected.
+   * Once more when it rests.
+   */
   function onEditorScroll() {
-    if (!following() || now() < quietUntil) return
+    const bridge = options.bridge()
+    if (!bridge || !following() || now() < quietUntil) return
+    void refreshPlaces(bridge)
     clearTimeout(scrollTimer)
-    scrollTimer = setTimeout(() => void followTop(), SCROLL_IDLE)
+    scrollTimer = setTimeout(() => void refreshPlaces(bridge), SCROLL_IDLE)
   }
 
   function onCaretMove() {

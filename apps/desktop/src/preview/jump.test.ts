@@ -4,7 +4,7 @@
 // on, and the first error's block is selected.
 import { expect, test } from "nsh/test"
 import type { ViewMode } from "../shell/layout"
-import { DOC_FILE, FOLLOW_DELAY, QUIET, SCROLL_IDLE, createJumps, pageLinkId } from "./jump"
+import { DOC_FILE, FOLLOW_DELAY, PROBE_TOP, QUIET, SCROLL_IDLE, createJumps, firstRect, pageLinkId, previewOffset } from "./jump"
 import { fakeBridge, fakePort, serialized, sleep } from "./fake"
 import { setEnginePort } from "./port"
 import { createPreviewSession } from "./session"
@@ -121,25 +121,74 @@ test("the caret moving while both sides show scrolls the preview to it only when
   t.jumps.detach()
 })
 
-test("the editor's scroll lines the preview up with the block at its top, once it rests", async () => {
-  const t = setup({ port: { jumpFromCursor: async () => [{ page: 0, x: 0, y: 200 }] } })
-  t.bridge.state.scroll = { offset: 300, viewport: 400, content: 2000 }
+test("the editor's scroll moves the preview as it goes, between the blocks around its top", async () => {
+  // The heading is drawn at y 100 and the paragraph at y 300 of the page (scale 600/595, page top 24).
+  const t = setup({
+    port: {
+      regions: async () => [
+        [{ page: 0, x: 0, y: 100, width: 10, height: 10 }],
+        [{ page: 0, x: 0, y: 300, width: 10, height: 10 }],
+      ],
+    },
+  })
+  t.session.compile.compiled.value = SOURCE
   t.bridge.state.places = [
-    { path: [0], text: "Title", top: 0, height: 40 },
-    { path: [1], text: "Body text", top: 320, height: 60 },
+    { path: [0], text: "", top: 0, height: 40 },
+    { path: [1], text: "", top: 400, height: 60 },
   ]
+  t.bridge.state.scroll = { offset: 200 - PROBE_TOP, viewport: 400, content: 2000 }
   t.jumps.attach()
   t.bridge.scrolled()
   t.bridge.scrolled()
-  expect(t.scrolls).toEqual([])
-  await sleep(SCROLL_IDLE + 80)
-  expect(t.scrolls.length).toBe(1)
-  expect(t.scrolls[0]).toBeGreaterThan(0)
+  await sleep(40)
+  // Halfway between the blocks in the editor is halfway between them in the preview.
+  const scale = 600 / 595
+  const halfway = 24 + 200 * scale
+  // Each scroll event reads the places afresh; the fake preview doesn't move, so each one scrolls it.
+  expect(t.scrolls.length).toBeGreaterThan(0)
+  for (const top of t.scrolls) expect(Math.abs(top - (halfway - PROBE_TOP))).toBeLessThan(1)
+  // The preview is there now: the read once the editor rests moves nothing more.
+  t.session.scrollTop.value = t.scrolls[0]!
+  const settled = t.scrolls.length
+  await sleep(SCROLL_IDLE + 40)
+  expect(t.scrolls.length).toBe(settled)
+
+  // The editor laid the paragraph out lower meanwhile: the next scroll follows its places as they are now.
+  t.bridge.state.places = [
+    { path: [0], text: "", top: 0, height: 40 },
+    { path: [1], text: "", top: 600, height: 60 },
+  ]
+  t.bridge.state.scroll = { offset: 150 - PROBE_TOP, viewport: 400, content: 2000 }
+  t.bridge.scrolled()
+  await sleep(40)
+  expect(t.scrolls.length).toBe(settled + 1)
+  expect(Math.abs(t.scrolls[settled]! - (24 + (100 + (150 / 600) * 200) * scale - PROBE_TOP))).toBeLessThan(1)
   t.jumps.detach()
+})
+
+test("the editor's offset falls between its anchors, and a block drawn above the one before is skipped", () => {
+  const anchors = [
+    { editor: 0, preview: 100 },
+    { editor: 400, preview: 300 },
+    // A figure floated to the page's top: drawn above the paragraph before it.
+    { editor: 500, preview: 50 },
+    { editor: 800, preview: 500 },
+  ]
+  expect(previewOffset(anchors, 200)).toBe(200)
+  expect(previewOffset(anchors, 600)).toBe(300 + (200 / 400) * 200)
+  expect(previewOffset(anchors, 900)).toBe(600)
+  expect(previewOffset([], 10)).toBe(null)
+})
+
+test("a block's first place is its earliest page, its top there", () => {
+  const rect = (page: number, y: number) => ({ page, x: 0, y, width: 1, height: 1 })
+  expect(firstRect([rect(2, 10), rect(1, 300), rect(1, 40)])).toEqual(rect(1, 40))
+  expect(firstRect([])).toBe(undefined)
 })
 
 test("the editor at its top takes the preview to its top", async () => {
   const t = setup()
+  t.session.scrollTop.value = 300
   t.bridge.state.scroll = { offset: 0, viewport: 400, content: 2000 }
   await t.jumps.followTop()
   expect(t.scrolls).toEqual([0])

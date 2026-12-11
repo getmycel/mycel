@@ -2,19 +2,18 @@
 // preview and the rail ask of it (blocks, caret, block places) and what they
 // make it do (reveal a block, take the focus, take another pane's edit).
 //
-// The editor scrolls itself, and NSH's RichEditor neither reports its scroll
-// nor takes a scroll command. The view (`Editor.vue`) works both out and gives
-// them to the bridge through the box: the offset from where the first block
-// lies on the page against where it lies in the content (measured after a
-// wheel, a caret move or a resize), and a scroll by revealing a marker placed
-// in the content. `onScroll` is heard when the offset, the viewport or the
-// content changes.
+// The editor scrolls itself. The view (`Editor.vue`) gives the bridge its
+// scroll through the box: the offset NSH's RichEditor reports each time it
+// moves (`onScroll`; until the first report, measured from where the first
+// block lies on the page against where it lies in the content), and a scroll
+// by revealing a marker placed in the content. The bridge's `onScroll` is
+// heard when the offset, the viewport or the content changes.
 //
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import { chain, scrollIntoView, setTextSelection, type RichDecoration, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { DURATION, REVEAL_FADE } from "../ui/motion"
 import type { BlockPlace, CaretLocation, EditorBridge, EditorScroll, Stop } from "../pane/editor-bridge"
-import { blockAt, nodeSize, rangeAt, topBlocks } from "./blocks"
+import { blockAt, nodeSize, rangeAt, topBlocks, type BlockRange } from "./blocks"
 import { docAttrsOf, setDocAttrs } from "./frontmatter/docAttr"
 
 /** The editor's box, as its view measures it. */
@@ -112,10 +111,10 @@ export function caretLocation(editor: RichEditorSession): CaretLocation | null {
   return { path: block.path, text: editor.textBetween(at.start, head) }
 }
 
-/** The top-level blocks and their boxes in the editor's content. */
-export function blockPlaces(editor: RichEditorSession): BlockPlace[] {
+/** The top-level blocks and their boxes in the editor's content (`blocks`: its top-level blocks, when known). */
+export function blockPlaces(editor: RichEditorSession, blocks: readonly BlockRange[] = topBlocks(editor.getJSON())): BlockPlace[] {
   const places: BlockPlace[] = []
-  for (const block of topBlocks(editor.getJSON())) {
+  for (const block of blocks) {
     const rect = editor.nodeRect(block.from) as { y: number; height: number } | null
     if (rect) places.push({ path: block.path, text: "", top: rect.y, height: rect.height })
   }
@@ -195,6 +194,13 @@ export function createEditorBridge(editor: RichEditorSession, box: EditorBox): E
     stops.push(once)
     return once
   }
+  /** The top-level blocks, until the document changes. */
+  let blocks: BlockRange[] | null = null
+  listen(
+    editor.on("transaction", (event) => {
+      if ((event as { docChanged: boolean }).docChanged) blocks = null
+    }),
+  )
   return {
     blocks: () => JSON.stringify(editor.getJSON()),
     caret: () => caretLocation(editor),
@@ -208,7 +214,11 @@ export function createEditorBridge(editor: RichEditorSession, box: EditorBox): E
     revealBlock: (path, prefix) => Promise.resolve(revealPath(editor, path, prefix)),
     scroll: (): EditorScroll => ({ offset: box.offset(), viewport: box.viewport(), content: box.content() }),
     onScroll: (listener) => listen(box.onResize(listener)),
-    places: () => Promise.resolve(blockPlaces(editor)),
+    // The blocks are read once a change, not once a scroll: the places are asked for each frame.
+    places: () => {
+      blocks ??= topBlocks(editor.getJSON())
+      return Promise.resolve(blockPlaces(editor, blocks))
+    },
     focus: () => editor.focus(),
     scrollTo: (offset, animated) => box.scrollTo(offset, animated ?? false),
     setBlocks: (blocks) => replaceBlocks(editor, blocks),

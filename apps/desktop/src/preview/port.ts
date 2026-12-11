@@ -7,7 +7,7 @@
 import * as engine from "../native/engine"
 import { isNotNative } from "../native/not-native"
 
-export type { BlockSpan, Compiled, CompileDetails, Jump, PagePoint, Serialized } from "../native/engine"
+export type { BlockSpan, Compiled, CompileDetails, Jump, PagePoint, PageRect, Serialized } from "../native/engine"
 
 export interface EnginePort {
   /** Compiles `source` in engine `id`; pages are PNGs `width` pixels wide; `defaultArgs` are the page's default-template options. */
@@ -20,6 +20,8 @@ export interface EnginePort {
   jumpFromCursor(id: engine.EngineId, path: string, offset: number): Promise<engine.PagePoint[]>
   /** `blocks` serialized with each block's span, or `null` where Rust can't say yet. */
   serialize(blocks: string): Promise<engine.Serialized | null>
+  /** Where each byte range of `path` is drawn in the last compile (outline entries left out), empty where Rust can't say. */
+  regions(id: engine.EngineId, path: string, ranges: engine.Ranges): Promise<engine.PageRect[][]>
 }
 
 /** `run` with `NotNative` turned into `fallback`: any other failure is the caller's. */
@@ -37,6 +39,7 @@ const facade: EnginePort = {
   details: (id) => degrade(() => engine.compileDetails(id), null),
   jumpFromClick: (id, page, x, y) => degrade(() => engine.jumpFromClick(id, page, x, y), null),
   jumpFromCursor: (id, path, offset) => degrade(() => engine.jumpFromCursor(id, path, offset), []),
+  regions: (id, path, ranges) => degrade(() => engine.regions(id, path, ranges), []),
   serialize: (blocks) => degrade(() => engine.serialize(blocks), null),
 }
 

@@ -31,6 +31,9 @@ export function fakePort(over: Partial<EnginePort> = {}) {
     async jumpFromClick(): Promise<Jump | null> {
       return null
     },
+    async regions() {
+      return []
+    },
     async jumpFromCursor(): Promise<PagePoint[]> {
       return []
     },

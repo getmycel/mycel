@@ -149,8 +149,17 @@ const root = ref<ViewRef>()
 const marker = ref<ViewRef>()
 const markerTop = ref(0)
 
-/** Reads the scroll: the first block's place in the content less its place on the page, from the viewport's top. */
+/** Whether NSH has reported the scroll itself: then it isn't measured any more. */
+let scrollReported = false
+/** The editor's own report of its scroll, each time it moves (each frame of a smooth scroll). */
+function onEditorScroll(offset: number) {
+  scrollReported = true
+  box.setOffset(Math.max(0, offset))
+}
+
+/** Reads the scroll: the first block's place in the content less its place on the page, from the viewport's top (until NSH reports it). */
 async function measureScroll() {
+  if (scrollReported) return
   const frame = await root.value?.measure()
   try {
     const inContent = editor.nodeRect(0) as { y: number } | null
@@ -528,6 +537,7 @@ const classes = computed(() => ({
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => { box.setContent(e.contentSize.height); laidOut++; measureSoon() }"
+      @scroll="(e) => onEditorScroll(e.offset.y)"
       @pasteFiles="(e) => void addImages(e.paste.files, null)"
       testID="editor"
       class="flex-1"
