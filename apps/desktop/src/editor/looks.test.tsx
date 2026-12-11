@@ -4,30 +4,15 @@ import { expect, open, test } from "nsh/test"
 
 const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
 
-test("headings show the number Typst gave them, in the template's font, size and colour", async () => {
+test("headings show the number Typst gave them, in the editor's own font and colour", async () => {
   const app = await open("./fixture/LooksApp.tsx", DESKTOP)
   await app.waitFor("id:page-1")
   await app.waitUntil(() => app.texts().includes("1.1"))
   expect(app.texts()).toContain("1")
+  // The template's heading font and colour stay in the preview.
   const heading = app.spanStyle("id:editor >> text:Background")
-  expect(heading.fontFamily).toBe("DejaVu Sans Mono")
-  expect(heading.color.toLowerCase()).toContain("1f4e9c")
-  // Typst's 16.5pt on an 11pt body is 1.5 times the editor's 16.
-  expect(heading.fontSize).toBe(24)
-  expect(app.spanStyle("id:editor >> text:Introduction").fontSize).toBe(30)
-  // The number is in the heading's look too.
-  expect(app.spanStyle("id:heading-number >> text:1.1").fontFamily).toBe("DejaVu Sans Mono")
-})
-
-test("with Mycel's own look, headings keep their numbers in the editor's own font and colour", async () => {
-  const app = await open("./fixture/LooksApp.tsx", DESKTOP)
-  await app.waitFor("id:page-1")
-  await app.waitUntil(() => app.spanStyle("id:editor >> text:Background").fontFamily === "DejaVu Sans Mono")
-  await app.press("id:fx-own-look")
-  await app.waitUntil(() => app.spanStyle("id:editor >> text:Background").fontFamily !== "DejaVu Sans Mono")
-  const heading = app.spanStyle("id:editor >> text:Background")
+  expect(heading.fontFamily).not.toBe("DejaVu Sans Mono")
   expect(heading.color.toLowerCase()).not.toContain("1f4e9c")
-  expect(app.texts()).toContain("1.1")
   expect(app.spanStyle("id:heading-number >> text:1.1").fontFamily).not.toBe("DejaVu Sans Mono")
 })
 
