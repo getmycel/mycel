@@ -34,6 +34,7 @@ import { followLooks } from "./followLooks"
 import { loadEditorLook } from "./editorLook"
 import { useHeadingNumbers } from "./headingNumbers"
 import { problemLine, useBlockProblems } from "./blockProblems"
+import { useBlockGap } from "./blockGap"
 import { COLUMN_GUTTER, clampEditorZoom, columnGutter, editorZoom, sizedText, zoomKeysPlugin } from "./zoom"
 import { COLUMN_SETTLE_MS, columnPoints } from "./oneColumn"
 import { wheelFactor } from "../preview/zoom"
@@ -265,6 +266,7 @@ const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, 
 
 /** The last compile's problems on ordinary blocks: a rule beside each and its messages under it (`blockProblems.ts`). */
 const blockProblems = useBlockProblems(editor, shared.context, tick, laidOut)
+useBlockGap(editor, tick, zoom)
 /** A problem message's classes at the zoom. */
 const problemClass = (severity: "error" | "warning"): string =>
   `${sizedText(12, 16, zoom.value)} ${severity === "error" ? "text-destructive" : "text-muted-foreground"}`

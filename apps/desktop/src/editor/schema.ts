@@ -154,9 +154,9 @@ const MycelStrike = Strike.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-x"
 const MycelHorizontalRule = HorizontalRule.extend({ addInputRules: () => [] })
 
 /** The keys of the decorations the app sets on a document (`editor.setDecorations` needs a plugin of each). */
-export const DECORATION_KEYS = ["mycelReveal", "mycelDiagnostics", "mycelHeadingLook"] as const
+export const DECORATION_KEYS = ["mycelReveal", "mycelDiagnostics", "mycelHeadingLook", "mycelBlockGap"] as const
 
-/** A plugin per decoration key: the revealed block's flash, the compile's problems on their blocks, the headings' looks. */
+/** A plugin per decoration key: the revealed block's flash, the compile's problems on their blocks, the headings' looks, the room between blocks. */
 const MycelDecorations = defineExtension({
   name: "mycelDecorations",
   addProseMirrorPlugins: () => DECORATION_KEYS.map((key) => new RichEditorPlugin(key)),
