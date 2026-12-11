@@ -24,7 +24,23 @@ const extras: Record<string, string> = {
     "  table.cell(colspan: 2)[wide], [c],\n" +
     "  table.cell(rowspan: 2)[tall], [x], [y],\n" +
     "  [z], [w],\n)\n",
+  // From Typst's manual: a heading or quote written as a call keeps its
+  // arguments, a rule read as a line stays one, and a divider is Typst's.
+  "heading call": "#heading(numbering: none)[Abstract]\n\n#heading(level: 2, outlined: false)[Aside]\n",
+  "quote call": "#quote(attribution: [Plato])[\n  I know nothing.\n]\n\n#quote(attribution: [Plato])[One line.]\n",
+  "line rule": "A\n\n#line(length: 100%)\n\nB\n\n#divider()\n\nC\n",
+  "own template": "#let conf(title: none, doc) = {\n  doc\n}\n#show: conf.with(\n  title: [Paper],\n)\n\nBody\n",
 }
+
+test("a page's own template reads its signature from its setup", async () => {
+  const { definedFunctions } = await import("../native/engine")
+  const found = definedFunctions("#let conf(title: none, doc) = {\n  doc\n}")
+  expect(found.map((f) => f.name)).toEqual(["conf"])
+  expect(found[0]?.params.map((p) => [p.name, p.kind, p.default])).toEqual([
+    ["title", "named", "none"],
+    ["doc", "positional", null],
+  ])
+})
 
 test("the table extra imports as a table block", () => {
   const doc = JSON.parse(Typst.toBlocks(extras.table!)) as { content: { type: string; attrs?: Record<string, unknown> }[] }
