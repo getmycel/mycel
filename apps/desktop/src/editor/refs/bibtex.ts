@@ -20,11 +20,13 @@ export interface ReferenceTarget {
   path?: number[]
 }
 
-/** A reference as `@key` or `@key[supplement]`, or `undefined`. */
+/** A reference as `@key`, `@key[supplement]` or `#cite(<key>, ..)` (templates' form), or `undefined`. */
 export function referenceKey(source: string): { key: string; supplement: string | null } | undefined {
-  const match = /^@([\p{L}\p{N}_][\p{L}\p{N}_:.-]*?)(?:\[(.*)\])?$/su.exec(source.trim())
-  if (!match) return undefined
-  return { key: match[1]!, supplement: match[2] ?? null }
+  const text = source.trim()
+  const match = /^@([\p{L}\p{N}_][\p{L}\p{N}_:.-]*?)(?:\[(.*)\])?$/su.exec(text)
+  if (match) return { key: match[1]!, supplement: match[2] ?? null }
+  const cite = /^#cite\(\s*<([\p{L}\p{N}_][\p{L}\p{N}_:.-]*)>\s*(?:,[^()]*)?\)$/su.exec(text)
+  return cite ? { key: cite[1]!, supplement: null } : undefined
 }
 
 // ---- Reading ----------------------------------------------------------------------
