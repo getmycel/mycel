@@ -48,7 +48,11 @@ const sourceOpen = computed(() => sourceModeOf(props.pane.key).open.value)
 let lastShown = 0
 watch(
   () => [props.source, shown.value, session.pixels.value, props.engine, sourceOpen.value, JSON.stringify(props.defaultArgs ?? null)] as const,
-  ([source, visible, pixels, _engine, open], before) => {
+  (next, before) => {
+    // The getter returns a new array each time, so it runs on any re-render of the pane
+    // (a hover, a scroll): only a change to one of its values compiles.
+    if (before && next.every((value, i) => Object.is(value, before[i]))) return
+    const [source, visible, pixels, , open] = next
     if (visible && pixels > 0) lastShown = pixels
     const ask = compileAsk(visible, pixels, lastShown, open)
     // Showing the preview: what it has waited for compiles now.
