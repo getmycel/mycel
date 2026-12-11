@@ -46,7 +46,9 @@ jobs:
     if: inputs.platforms != 'windows'
     name: macos
     runs-on: macos-latest # Apple silicon
-    timeout-minutes: 90
+    # A cold run took 90 minutes to get through the tests; the universal
+    # package then builds the crate for both processors.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
 
