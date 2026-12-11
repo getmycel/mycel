@@ -7,10 +7,7 @@ packages/editor/test/fixtures/tiptap-out/
 packages/engine/pkg/
 packages/engine/pkg-convert/
 packages/engine/fonts/
-apps/web/public/fonts/
-apps/web/bench-results.jsonl
-apps/web/bench-source.typ
-apps/web/selftest-results.json
+/fonts/store/
 .agents
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/

@@ -1,4 +1,4 @@
-//! Lists Mycel's font store (`apps/web/public/fonts/store`, made by `bun run
+//! Lists Mycel's font store (`fonts/store` at the repository's root, made by `bun run
 //! fonts`) as files the app ships: `fontstore.rs` registers the list, and `nsh
 //! package` copies each file to the bundled files' `@mycel-native/fonts/store/`.
 //!
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 fn main() {
     println!("cargo::rerun-if-env-changed=MYCEL_REQUIRE_FONT_STORE");
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
-    let store = manifest.join("../../../web/public/fonts/store");
+    let store = manifest.join("../../../../fonts/store");
     // Rerun when `bun run fonts` makes or changes it. Cargo takes a missing path as changed on every
     // build, so where there is no store yet the nearest folder above it that exists is watched.
     match store.ancestors().find(|dir| dir.exists()) {

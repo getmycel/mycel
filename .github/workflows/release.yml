@@ -1,6 +1,6 @@
 # Releases of the desktop app (apps/desktop, Native Shell): Linux AppImage,
 # deb, rpm and the self-update archive. macOS and Windows are TODO below;
-# Android is not built for now (apps/desktop-mobile, Tauri, has no release).
+# Android is not built for now (it will be the NSH app's android target).
 #
 # - Push a tag `v<version>`: the bundles and the signed update feed are
 #   attached to a DRAFT GitHub release. Nothing is published by this workflow:
@@ -80,21 +80,18 @@ jobs:
           workspaces: apps/desktop/ext/mycel-native -> target
 
       # The font store the app ships (`ext/mycel-native/build.rs` lists it; Package
-      # fails without it). `bun run fonts` copies Typst's fonts from the cargo
-      # registry (hence the fetch) and the store's files from CTAN mirrors.
+      # fails without it). `bun run fonts` fetches the store's files from CTAN mirrors.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
 
       - uses: actions/cache@v6
         with:
-          path: apps/web/public/fonts/store
+          path: fonts/store
           key: font-store-${{ hashFiles('scripts/font-store.ts') }}
 
       - name: Fonts
-        run: |
-          cargo fetch --manifest-path apps/desktop/ext/mycel-native/Cargo.toml
-          bun run fonts
+        run: bun run fonts
 
       - name: Install nsh
         run: |

@@ -1437,3 +1437,29 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   `bun install` links `@mycel/*` into the clone.
 - Since every worktree now sees one core checkout, `core:claim` / `core:release` keep a claim in the
   clone's git dir (`mycel-app-claim.json`); a claim whose worktree is gone counts as free.
+
+## 2026-12-11: The Tauri shell is gone
+
+- Removed `apps/desktop-mobile` (the Tauri 2 shell, kept only for an unreleased Android build), the
+  root Cargo workspace it was the only member of, `scripts/updater-manifest.ts` (Tauri's update feed)
+  and `apps/web/e2e/csp.ts` (it tested the web build under `tauri.conf.json`'s CSP). Android will be
+  the NSH app's `android` target.
+- Kept: the `.mycel` MIME type and the thumbnailer, now `apps/desktop/linux/` (the thumbnailer runs
+  `Mycel --thumbnail`). `nsh package` can't ship them, so packagers install them; the AUR packages do.
+- CI's "Rust (clippy + tests)" job (a required check) now runs clippy on
+  `apps/desktop/ext/mycel-native`; its cargo tests run in the NSH job (`nsh-vue test`).
+- Not yet: `apps/web` still has its Tauri code paths (`desktop.ts`, `native-host.ts`,
+  `native-store.ts`, `@tauri-apps/api`), all dead now. They go when the web apps move to their own
+  repository.
+
+## 2026-12-11: The web app moved to getmycel/mycel-web
+
+- `apps/web`, `apps/web-host` and `integrations/opencloud` moved to `getmycel/mycel-web`, made with
+  `git filter-repo` from `45f9fce` so their history came along (260 commits). `themes/` is in both
+  repositories for now.
+- This repository is now the desktop app (and the landing page). CI lost the Web job and the
+  app.getmycel.dev deploy; the Bun workspace is `apps/*` alone (core's packages were only for the
+  web app), and Dependabot now watches the root `bun.lock`.
+- The font store moved from `apps/web/public/fonts/store` to `fonts/store/` at the root
+  (`scripts/font-store.ts`, `ext/mycel-native/build.rs`, `fontstore.rs`, the CI and release caches).
+  `scripts/copy-fonts.ts` (Typst's fonts for the web app) went with the web app.

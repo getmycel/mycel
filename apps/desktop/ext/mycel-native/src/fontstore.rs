@@ -1,7 +1,7 @@
 //! Mycel's font store: the fonts templates name that Typst doesn't ship
 //! (Inter, the face of the default template; TeX Gyre Termes, charged-ieee's
 //! and the stand-in for Times New Roman; …), as `scripts/font-store.ts`
-//! builds it into `apps/web/public/fonts/store/` (`bun run fonts`). Its
+//! builds it into `fonts/store/` at the repository's root (`bun run fonts`). Its
 //! `index.json` maps each family, lowercase, to its files, or to the family
 //! that stands in for it (`"arial": "tex gyre heros"`).
 //!
@@ -22,7 +22,7 @@ use serde_json::Value;
 
 /// Where `bun run fonts` writes the store, from this crate's folder: looked in
 /// by development builds only, so a release binary names no build machine's path.
-const REPO_STORE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/fonts/store");
+const REPO_STORE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../fonts/store");
 
 /// The store's folder among the app's bundled files: where `nsh package`
 /// puts [`SHIPPED`] (`asset:/@<package>/…` is `<bundled files>/@<package>/…`).

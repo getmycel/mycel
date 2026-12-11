@@ -10,7 +10,10 @@ changed, what's next, and gotchas found.
 
 The desktop app is `apps/desktop` (Native Shell + nsh-vue) and replaced the Tauri desktop app. It took over the
 Tauri app id `dev.getmycel.mycel` and opens the same `~/.local/share/dev.getmycel.mycel/mycel.sqlite` (no seed).
-`apps/desktop-mobile` (Tauri) stays for Android, which isn't released. The checklist is `apps/desktop/PARITY.md`;
+The Tauri shell (`apps/desktop-mobile`, kept for Android) was removed on 2026-12-11; Android will be the
+NSH app's android target. The same day the web app (`apps/web`, `apps/web-host`,
+`integrations/opencloud`) moved to `getmycel/mycel-web` with its history; the web sections below are
+history, kept for reference. The font store is now `fonts/store/` at the root. The checklist is `apps/desktop/PARITY.md`;
 its Decisions block records the choices (desktop only; function blocks with a body wait for nsh content node
 views; one menu model; the contents rail left by default, with a Settings > Layout choice).
 
