@@ -1,7 +1,0 @@
-[Thumbnailer Entry]
-# Installed to /usr/share/thumbnailers/ by the deb and rpm bundles. File
-# managers (KDE's KIO, GNOME's) run it for a .mycel and cache the PNG it
-# writes: page 1, which the app stores inside the file (src/thumbnail.rs).
-TryExec=mycel-app
-Exec=mycel-app --thumbnail %i %o %s
-MimeType=application/vnd.mycel+zip;
