@@ -31,7 +31,15 @@ export function templateWithSetup(template: TemplateAttr, setup: Setup): Templat
   const importAt = setup.before.length
   const next: TemplateAttr = { ...template, preamble: [...setup.before, ...setup.between, ...setup.after], importAt }
   if (template.class) next.class = { ...template.class, at: importAt + setup.between.length }
+  // The metadata stays where it was, or last when the setup got shorter.
+  const length = (next.preamble as string[]).length
+  if (template.document && template.document.at > length) next.document = { ...template.document, at: length }
   return next
+}
+
+/** `template` with new `#set document(..)` arguments. */
+export function templateWithDocument(template: TemplateAttr, args: TemplateAttr["args"]): TemplateAttr {
+  return template.document ? { ...template, document: { ...template.document, args } } : template
 }
 
 /**
