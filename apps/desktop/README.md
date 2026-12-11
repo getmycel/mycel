@@ -8,7 +8,7 @@ Each `X.vue` compiles into `.nsh-vue/out/` at the same path (`nsh-vue.json`), wh
 
 - nsh 0.9.0 (`nsh --version`): the release archive from `https://github.com/longbridge/nsh/releases/download/v0.9.0/nsh-<os>-<arch>.tar.gz`, or `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.9.0 sh`.
 - The nsh-vue compiler, 0.1.4: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.4 nsh-vue`.
-- Rust, and on Linux GTK 4.14+ with its development packages (`libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev`). The `core/` submodule must be checked out (`git submodule update --init`): `ext/mycel-native` builds `mycel-world` and `mycel-doc-model` from it.
+- Rust, and on Linux GTK 4.14+ with its development packages (`libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev`). `ext/mycel-native` fetches Mycel's libraries (mycel-core) and plugins (mycel-plugins) as cargo git dependencies, and nsh fetches the themes (mycel-themes); no Bun or Node.
 
 CI pins the same versions (`.github/workflows/ci.yml`, job "NSH app (check + tests)").
 
@@ -35,7 +35,7 @@ nsh-vue test    # App.test.tsx and the other tests, headless
 
 `nsh-vue package` compiles the .vue files, then runs `nsh package`. Output goes to `.nsh/out/`. The first Linux build compiles the Rust runner in release mode (about 5 minutes); the other formats reuse it.
 
-Run `bun run fonts` at the repository's root first: the package ships Mycel's font store (Inter for the default template, TeX Gyre and the other families templates name; 37 MB) from `fonts/store/`, as plain files under `nsh/assets/@mycel-native/fonts/store/` (`ext/mycel-native/build.rs`; desktop and iOS packages, not Android's, whose bundled files aren't plain files). Without it the package has no store and documents fall back to the system's fonts; `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that a build error.
+Run `scripts/fonts.sh` at the repository's root first: the package ships Mycel's font store (Inter for the default template, TeX Gyre and the other families templates name; 37 MB) from `fonts/store/`, as plain files under `nsh/assets/@mycel-native/fonts/store/` (`ext/mycel-native/build.rs`; desktop and iOS packages, not Android's, whose bundled files aren't plain files). Without it the package has no store and documents fall back to the system's fonts; `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that a build error.
 
 ```sh
 nsh-vue package --target linux                    # Mycel/ and Mycel.tar.gz, plus Mycel-<version>-linux-<arch>.tar.gz (the update archive)

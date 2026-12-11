@@ -4,7 +4,9 @@
 //
 //   bun parity/parity.ts <the database> <the folder parity.rs wrote>
 //
-// Run from the crate folder, after `bun install` at the repository's root.
+// A development tool, and the one place here that needs Bun: run it from
+// the crate folder, with a mycel-core checkout (after `bun install` there)
+// where the imports below point (they still name the old `core/` layout).
 import { Database } from "bun:sqlite"
 import { deepEqual } from "node:assert/strict"
 import { readFileSync, existsSync } from "node:fs"

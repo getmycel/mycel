@@ -6,6 +6,32 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### No Bun in the desktop repository (2026-12-11, branch `chore/no-bun` off `main`)
+
+- **Done:** this repository builds with Cargo, nsh and curl only.
+  - **Core** is three cargo git dependencies of `ext/mycel-native` (`mycel-world`,
+    `mycel-doc-model`, `mycel-convert`), pinned to a commit on core's `main`. The `core/`
+    submodule, `.gitmodules` and `scripts/core-link.ts` (the shared clone and its claim) are gone;
+    AGENTS.md "Changing core, plugins or themes" has the `[patch]` for building against a clone.
+  - **Plugins** moved out of core into getmycel/mycel-plugins (tag v0.1.0, with their history):
+    a crate that builds every version into the app (`mycel_plugins::{specs, files}`, what
+    `plugins.rs` did with `include_dir!` over `core/plugins`), and a `package.json` for the web
+    app's catalog. Core keeps test copies in `examples/plugins/` (mycel-core#3).
+  - **Themes** are getmycel/mycel-themes (tag v0.1.0): an NSH dependency (`nsh.json`),
+    `import { THEME_FILES } from "mycel-themes"` in `themes.ts`; `themes/` is gone.
+  - **Fonts:** `scripts/font-store.ts` became `scripts/fonts.sh` (bash, curl) with the list in
+    `fonts/files.txt` and the index in `fonts/index.json` (byte-identical to the script's), notes
+    in `fonts/README.md`. CI's cache key is `fonts/files.txt`.
+  - **Removed:** `package.json`, `bun.lock`, Bun in CI and the release, Dependabot's bun entry
+    (the file is gone), and `apps/site`, which moved to mycel-web.
+- **Checked** with `bun`, `node` and `npm` shadowed by failing stubs on PATH: `nsh-vue check`,
+  clippy, `nsh-vue test` (708 passed, 0 failed) and `nsh-vue package --target linux --format deb`
+  (same files as 0.1.0's deb); `scripts/fonts.sh`
+  refetched a deleted and a corrupted file and left a store identical to the old one.
+- **Next:** merge mycel-core#3, then this and mycel-web's branch (`chore/shared-repos`). The AUR
+  `mycel` PKGBUILD needs rework at the next release (no bun, no submodule, `scripts/fonts.sh`).
+  `parity/parity.ts` is the one Bun tool left (a development check against yjs).
+
 ### NSH desktop app: released as Mycel 0.1.0 (2026-12-10, `port/nsh` merged in PR #24)
 
 The desktop app is `apps/desktop` (Native Shell + nsh-vue) and replaced the Tauri desktop app. It took over the
