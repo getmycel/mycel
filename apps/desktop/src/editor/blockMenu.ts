@@ -24,6 +24,7 @@ import {
 import type { MenuEntry } from "../ui/types"
 import { blockAt, deleteBlock, duplicateBlock, insertBlockBelow, nodeSize } from "./blocks"
 import { FORMAT_MARKS, MARK_BUTTONS, clearFormatting, formatState, removeLink, toggleFormat, type FormatMark } from "./format"
+import { selectionRange } from "./selection"
 
 /** The kinds "Turn into…" offers, with how each is made and recognised. */
 const TURN_INTO: readonly { id: string; label: string; node: string; attrs?: Record<string, unknown>; command: RichCommand }[] = [
@@ -71,7 +72,7 @@ export interface MenuTarget {
 /** The menu's target for `editor`'s selection. */
 export function menuTarget(editor: RichEditorSession): MenuTarget {
   const format = formatState(editor)
-  const head = editor.selection.head ?? 0
+  const { head } = selectionRange(editor)
   const table = editor.findParentNode("table", head) as { node: RichNodeJSON } | null
   const firstRow = table?.node.content?.[0]?.content ?? []
   const kind = [...TURN_INTO].reverse().find((turn) => editor.isActive(turn.node, turn.attrs ?? null))?.id ?? null
@@ -157,7 +158,7 @@ function keepTracks(editor: RichEditorSession, id: string, column: number, span:
 
 /** The column the caret's cell starts at, and how many it spans. */
 function cellColumn(editor: RichEditorSession): { column: number; span: number } {
-  const head = editor.selection.head ?? 0
+  const { head } = selectionRange(editor)
   const row = editor.findParentNode("tableRow", head) as { pos: number; node: RichNodeJSON } | null
   if (!row) return { column: 0, span: 1 }
   let at = row.pos + 1

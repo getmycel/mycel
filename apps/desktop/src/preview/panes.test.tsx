@@ -164,3 +164,29 @@ test("the rail's Contents shows the numbers Typst printed before the headings", 
   await app.press("id:contents-entry:35")
   await caretIn(app, "35")
 })
+
+test("opening a selected block's source and closing it leaves the preview where it was", async () => {
+  const app = await open(APP, DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.press("id:editor >> text:Filler paragraph 12 runs on long enough that the page fills up and the editor has plenty to scroll through.")
+  await app.keyboard.press("end")
+  await app.type("id:editor", "\n")
+  await app.paste("id:editor", { text: "#figure(table(columns: 2, [Alpha cell], [Beta cell]), caption: [Tabled]) <tab-x>\n\nSee @tab-x." })
+  await app.waitFor("id:block-render", { timeout: 10_000 })
+  await app.wait(1500)
+  const rest = Number(said(app, "preview a "))
+  expect(rest).toBeGreaterThan(100)
+  // A selected block has no caret head: it was read as the document's start, and the preview went there.
+  const seen: number[] = []
+  const watchFor = async (ms: number) => {
+    for (let t = 0; t < ms; t += 50) {
+      seen.push(Number(said(app, "preview a ")))
+      await app.wait(50)
+    }
+  }
+  await app.press("id:block-render")
+  await watchFor(1000)
+  await app.keyboard.press("escape")
+  await watchFor(1000)
+  expect(Math.min(...seen)).toBeGreaterThan(rest - 100)
+})

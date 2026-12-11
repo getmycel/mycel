@@ -11,6 +11,7 @@ import {
   type RichCommand,
   type RichEditorSession,
 } from "nsh/base"
+import { selectionRange } from "./selection"
 
 /** The marks the bubble toggles, in its order. */
 export const FORMAT_MARKS = ["bold", "italic", "underline", "strike", "highlight", "code"] as const
@@ -55,8 +56,7 @@ export interface FormatState {
 /** The selection's format, read from `editor`. */
 export function formatState(editor: RichEditorSession): FormatState {
   const selection = editor.selection
-  const from = Math.min(selection.anchor ?? 0, selection.head ?? 0)
-  const to = Math.max(selection.anchor ?? 0, selection.head ?? 0)
+  const { from, to } = selectionRange(editor)
   const inCode = editor.isActive("codeBlock")
   const canFormat = editor.isEditable && selection.type === "text" && from !== to && !inCode
   const active = Object.fromEntries(FORMAT_MARKS.map((mark) => [mark, editor.isActive(mark)])) as Record<FormatMark, boolean>
@@ -95,9 +95,9 @@ export function normalizeHref(input: string): string {
 
 /** The range a link edit applies to: the selection, or the whole link at the caret. */
 export function linkRange(editor: RichEditorSession): { from: number; to: number } | null {
-  const selection = editor.selection
-  const from = Math.min(selection.anchor ?? 0, selection.head ?? 0)
-  const to = Math.max(selection.anchor ?? 0, selection.head ?? 0)
+  // A selected block isn't text to link.
+  if (editor.selection.type === "node") return null
+  const { from, to } = selectionRange(editor)
   if (from !== to) return { from, to }
   const range = editor.getMarkRange(from, "link") as { from: number; to: number } | null
   return range && range.from !== range.to ? range : null

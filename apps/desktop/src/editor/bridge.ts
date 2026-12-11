@@ -14,6 +14,7 @@ import { chain, scrollIntoView, setTextSelection, type RichDecoration, type Rich
 import { DURATION, REVEAL_FADE } from "../ui/motion"
 import type { BlockPlace, CaretLocation, EditorBridge, EditorScroll, Stop } from "../pane/editor-bridge"
 import { blockAt, nodeSize, rangeAt, topBlocks, type BlockRange } from "./blocks"
+import { selectionRange } from "./selection"
 import { docAttrsOf, setDocAttrs } from "./frontmatter/docAttr"
 
 /** The editor's box, as its view measures it. */
@@ -103,10 +104,13 @@ export function firstTextPosition(node: RichNodeJSON, from: number): number | nu
 
 /** The caret's block and the text before it in its textblock, or `null` without a caret's block. */
 export function caretLocation(editor: RichEditorSession): CaretLocation | null {
-  const head = editor.selection.head ?? 0
+  // A selected block has no head (`selection.ts`), and no text comes before it: resolving there gives the
+  // parent's start, the document's at the top level.
+  const { head } = selectionRange(editor)
   const doc = editor.getJSON()
   const block = blockAt(doc, head)
   if (!block) return null
+  if (editor.selection.type === "node") return { path: block.path, text: "" }
   const at = editor.resolve(head) as { start: number }
   return { path: block.path, text: editor.textBetween(at.start, head) }
 }

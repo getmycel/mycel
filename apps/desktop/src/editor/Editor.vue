@@ -24,6 +24,7 @@ import OptionList from "../ui/OptionList.vue"
 import { popupMenu } from "../ui/menu"
 import { menuEntries, menuTarget, runMenuEntry } from "./blockMenu"
 import { topBlockAt } from "./blocks"
+import { selectionRange } from "./selection"
 import FormatBubble from "./FormatBubble.vue"
 import { FORMAT_BUTTONS, FORMAT_MARKS, LINK_BUTTONS, applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
 import { createToolbarKeys } from "./toolbarKeys"
@@ -397,7 +398,7 @@ const entries = computed(() => (tick.value, menuEntries(menuTarget(editor))))
 
 /** Runs a menu entry on the caret's block. */
 function choose(id: string) {
-  runMenuEntry(editor, id, editor.selection.head ?? 0, { editLink: startLinkEdit })
+  runMenuEntry(editor, id, selectionRange(editor).head, { editLink: startLinkEdit })
   editor.focus()
 }
 
@@ -406,9 +407,7 @@ function openContextMenu(event: ContextMenuEvent) {
   if (!editor.isEditable) return
   if (event.pointerType !== null) {
     const pos = editor.posAtPageCoords(event.pagePosition)
-    const selection = editor.selection
-    const from = Math.min(selection.anchor ?? 0, selection.head ?? 0)
-    const to = Math.max(selection.anchor ?? 0, selection.head ?? 0)
+    const { from, to } = selectionRange(editor)
     if (pos !== null && (pos < from || pos > to)) editor.dispatch({ steps: [], selection: { type: "text", anchor: pos, head: pos } })
   }
   void popupMenu(menuEntries(menuTarget(editor)), choose, event.pagePosition)
@@ -419,7 +418,7 @@ type Rect = { x: number; y: number; width: number; height: number }
 const handle = computed<{ start: number; rect: Rect } | null>(() => {
   tick.value
   if (!editor.isEditable) return null
-  const block = topBlockAt(editor.getJSON(), editor.selection.head ?? 0)
+  const block = topBlockAt(editor.getJSON(), selectionRange(editor).head)
   const rect = block ? (editor.nodeRect(block.from) as Rect | null) : null
   return block && rect ? { start: block.from, rect } : null
 })
