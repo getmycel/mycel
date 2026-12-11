@@ -1,6 +1,6 @@
 import type { RichNodeJSON } from "nsh/base"
 import { expect, test } from "nsh/test"
-import { computeLooks, computeProblems, layoutCache, problemBlocks, problemDecorations, rawDisplay, type LooksPort } from "./looks"
+import { computeLooks, computeProblems, cropDensity, cropPixels, layoutCache, problemBlocks, problemDecorations, rawDisplay, type LooksPort } from "./looks"
 
 // "Hi", then a math block and a raw Typst comment: positions 0, 4 and 5.
 const doc: RichNodeJSON = {
@@ -141,7 +141,8 @@ test("on text wider than the editor's column, a rendered block is cut from the p
       main: '#show: mycel-default\n#include "/layout.typ"\n',
       source: HEADER + rule + SOURCE,
       ranges: JSON.stringify([[19 + rule.length, 26 + rule.length]]),
-      width: 1408,
+      // Drawn as wide as the preview's widest page needs: a page the rule doesn't reach isn't stretched.
+      width: 1904,
     },
   ])
   // 440pt wide, and as tall as the drawn page says: 2000 / 1408 of that.
@@ -194,4 +195,13 @@ test("a failed compile's problems land on their blocks without its pages", async
   expect(problems?.get(0)?.list).toEqual([{ severity: "error", message: "unknown variable: nope" }])
   expect(regions).toBe(0)
   expect(await computeProblems(port(), doc, "Hi\n", issues)).toBeNull()
+})
+
+test("crops are drawn as sharp as the screen shows them, never below the old density", () => {
+  // 110% on a 2× screen shows 1.6 × 1.1 × 2 pixels per point.
+  expect(Math.abs(cropDensity(1.1, 2) - 3.52)).toBeLessThan(1e-9)
+  expect(cropDensity(1, 1)).toBe(3.2)
+  expect(cropDensity(1, Number.NaN)).toBe(3.2)
+  expect(cropPixels(595, cropDensity(1.1, 2))).toBe(Math.round(595 * 3.52))
+  expect(cropPixels(595, 20)).toBe(4000)
 })

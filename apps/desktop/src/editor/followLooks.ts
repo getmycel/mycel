@@ -12,9 +12,10 @@
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import type { RichEditorSession } from "nsh/base"
 import { watch } from "nsh-vue"
+import { pixelRatio } from "nsh"
 import type { PageSize } from "../native/engine"
 import type { EditorContext } from "./editorContext"
-import { computeLooks, computeProblems, cropPixels, engineLooksPort, layoutCache, type CompileIssue, type LooksPort } from "./looks"
+import { computeLooks, computeProblems, cropDensity, cropPixels, engineLooksPort, layoutCache, type CompileIssue, type LooksPort } from "./looks"
 
 /** What a pane's last compile was. */
 export interface CompiledState {
@@ -33,9 +34,9 @@ export interface CompiledState {
   dark: boolean
 }
 
-/** The pixel width to draw pages of `sizes` at for crops. */
-export function cropPageWidth(sizes: readonly PageSize[]): number {
-  return cropPixels(Math.max(...sizes.map((size) => size.width)))
+/** The pixel width to draw pages of `sizes` at for crops, `density` pixels per point. */
+export function cropPageWidth(sizes: readonly PageSize[], density?: number): number {
+  return cropPixels(Math.max(...sizes.map((size) => size.width)), density)
 }
 
 /**
@@ -52,8 +53,8 @@ export function followLooks(
   let cache = layoutCache()
   let cacheDark = false
   return watch(
-    () => [compiled(), context.column.value] as const,
-    async ([state, column]) => {
+    () => [compiled(), context.column.value, context.zoom.value] as const,
+    async ([state, column, zoom]) => {
       if (!state) return
       const run = ++runs
       if (!state.ok || !state.pageSizes?.length) {
@@ -68,14 +69,16 @@ export function followLooks(
         cache = layoutCache()
         cacheDark = state.dark
       }
+      // Drawn as sharp as the screen shows them at this zoom.
+      const density = cropDensity(zoom, pixelRatio())
       const looks = await computeLooks(
-        port(state.engine, cropPageWidth(state.pageSizes), state.dark),
+        port(state.engine, cropPageWidth(state.pageSizes, density), state.dark),
         editor.getJSON(),
         state.source,
         state.issues,
         state.pageSizes,
         state.pages,
-        { column, cache },
+        { column, cache, density },
       )
       if (run !== runs || !looks) return
       context.looks.value = looks

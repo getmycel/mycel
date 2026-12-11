@@ -18,7 +18,7 @@ import type { BlockSpan, EditorRegions, PageSize, Ranges, RangeText, Serialized 
 import { degrade } from "../preview/port"
 import { rangeAt } from "./blocks"
 import { NO_HEADING_LOOKS, type HeadingLooks } from "./headingLook"
-import { DOC_PATH, LAYOUT_PATH, blocksToLayOut, layoutMain, layoutPageSize, layoutRule, pngSize, withRule } from "./oneColumn"
+import { DOC_PATH, LAYOUT_PATH, RENDER_PT, blocksToLayOut, layoutMain, layoutPageSize, layoutRule, pngSize, withRule } from "./oneColumn"
 
 /** A rectangle of a page image, in points, and the page it is cut from. */
 export interface BlockCrop {
@@ -115,11 +115,21 @@ export const CROP_PAD = 2
 export const CROP_PIXELS_PER_PT = 3.2
 
 /** The widest page image crops are cut from, in pixels. */
-const MAX_PAGE_PIXELS = 2400
+const MAX_PAGE_PIXELS = 4000
 
-/** The pixel width to draw a page `width` points wide at for crops. */
-export function cropPixels(width: number): number {
-  return Math.min(Math.round(width * CROP_PIXELS_PER_PT), MAX_PAGE_PIXELS)
+/**
+ * Pixels per point to draw crops at: as many as the screen shows them at
+ * (`RENDER_PT` at editor zoom `zoom`, times the screen's pixel `ratio`), so
+ * text isn't stretched, and never fewer than `CROP_PIXELS_PER_PT`.
+ */
+export function cropDensity(zoom: number, ratio: number): number {
+  const shown = RENDER_PT * zoom * ratio
+  return Number.isFinite(shown) ? Math.max(CROP_PIXELS_PER_PT, shown) : CROP_PIXELS_PER_PT
+}
+
+/** The pixel width to draw a page `width` points wide at for crops, `density` pixels per point. */
+export function cropPixels(width: number, density: number = CROP_PIXELS_PER_PT): number {
+  return Math.min(Math.round(width * density), MAX_PAGE_PIXELS)
 }
 
 /**
@@ -165,13 +175,18 @@ async function oneColumnCrops(
   pageSizes: readonly PageSize[],
   column: number,
   cache: LayoutCache,
+  density: number,
 ): Promise<Map<number, BlockCrop[]>> {
   const rule = layoutRule(regions.textArea, column)
   const chosen = blocksToLayOut(regions.rects, rule.pageWidth !== null)
   const size = layoutPageSize(pageSizes, rule)
   if (!chosen.length || !size) return new Map()
   const { text, shift } = withRule(source, spans, rule.rule)
-  if (cache.text === text) return cache.crops
+  // Every page is drawn as wide, the layout's narrower ones and those its rule didn't reach (as wide as the preview's):
+  // drawn for the widest, none is stretched.
+  const pixels = cropPixels(Math.max(size.width, ...pageSizes.map((page) => page.width)), density)
+  const key = `${pixels}\n${text}`
+  if (cache.text === key) return cache.crops
   const main = await port.previewMain()
   const laidMain = main === null ? null : layoutMain(main)
   if (laidMain === null) return new Map()
@@ -179,7 +194,7 @@ async function oneColumnCrops(
     const range = ranges[i]
     return range ? [[range[0] + shift, range[1] + shift] as const] : []
   })
-  const found = await port.layoutRegions(laidMain, text, shifted, cropPixels(size.width))
+  const found = await port.layoutRegions(laidMain, text, shifted, pixels)
   if (!found) return new Map()
   const images = new Map(found.pages.map((page) => [page.page, page]))
   const crops = new Map<number, BlockCrop[]>()
@@ -198,7 +213,7 @@ async function oneColumnCrops(
     })
     if (list.length === wide.length) crops.set(block, list)
   })
-  cache.text = text
+  cache.text = key
   cache.crops = crops
   return crops
 }
@@ -267,7 +282,7 @@ export async function computeLooks(
   issues: readonly CompileIssue[],
   pageSizes: readonly PageSize[],
   pages: readonly string[],
-  layout: { column: number; cache: LayoutCache } = { column: 0, cache: layoutCache() },
+  layout: { column: number; cache: LayoutCache; density?: number } = { column: 0, cache: layoutCache() },
 ): Promise<Looks | null> {
   const serialized = await port.serialize(JSON.stringify(doc))
   if (!serialized || serialized.source !== compiled) return null
@@ -281,7 +296,7 @@ export async function computeLooks(
   const regions = rendered.length ? await port.editorRegions(ranges) : null
   if (regions) {
     const images = new Map(regions.pages.map((page) => [page.page, page.image]))
-    const laidOut = await oneColumnCrops(port, compiled, serialized.spans, ranges, regions, pageSizes, layout.column, layout.cache)
+    const laidOut = await oneColumnCrops(port, compiled, serialized.spans, ranges, regions, pageSizes, layout.column, layout.cache, layout.density ?? CROP_PIXELS_PER_PT)
     rendered.forEach(({ path, node }, i) => {
       const crops = laidOut.get(i) ?? (regions.rects[i] ?? []).flatMap((rect) => {
         const image = images.get(rect.page) ?? pages[rect.page]
