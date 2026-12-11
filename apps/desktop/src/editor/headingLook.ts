@@ -94,7 +94,7 @@ export function headingTextStyle(style: TextStyle, bodySize: number | null, zoom
 export interface PlacedHeading {
   from: number
   to: number
-  /** Its level (1 to 6). */
+  /** Its level (1 to 6), 0 for the document's title (a `title` block). */
   level: number
   /** Its number (`2.1`), empty for none. */
   number: string
@@ -102,28 +102,29 @@ export interface PlacedHeading {
   style: ViewTextStyle | null
 }
 
-/** The looks of `looks` on the headings of `doc` (stale paths and non-headings skipped), at editor zoom `zoom`. */
+/** The looks of `looks` on the headings and titles of `doc` (stale paths and other blocks skipped), at editor zoom `zoom`. A title has no number. */
 export function placeHeadings(doc: RichNodeJSON, looks: HeadingLooks, zoom: number): PlacedHeading[] {
   return looks.headings.flatMap((look) => {
     const at = rangeAt(doc, look.path)
-    if (!at || at.node.type !== "heading") return []
+    const title = at?.node.type === "title"
+    if (!at || (at.node.type !== "heading" && !title)) return []
     return [
       {
         from: at.from,
         to: at.to,
-        level: Number(at.node.attrs?.level ?? 1),
-        number: headingNumber(look.text, look.own),
+        level: title ? 0 : Number(at.node.attrs?.level ?? 1),
+        number: title ? "" : headingNumber(look.text, look.own),
         style: look.style ? headingTextStyle(look.style, looks.bodySize, zoom) : null,
       },
     ]
   })
 }
 
-/** The editor's node styles for `placed`: per level, the look of its first heading. */
+/** The editor's node styles for `placed`: per level, the look of its first heading; `title`, the first title's. */
 export function headingNodeStyles(placed: readonly PlacedHeading[]): Record<string, ViewTextStyle> {
   const styles: Record<string, ViewTextStyle> = {}
   for (const heading of placed) {
-    const key = `heading[level=${heading.level}]`
+    const key = heading.level === 0 ? "title" : `heading[level=${heading.level}]`
     if (heading.style && !styles[key]) styles[key] = heading.style
   }
   return styles

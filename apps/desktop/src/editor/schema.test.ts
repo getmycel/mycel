@@ -30,6 +30,7 @@ const extras: Record<string, string> = {
   "quote call": "#quote(attribution: [Plato])[\n  I know nothing.\n]\n\n#quote(attribution: [Plato])[One line.]\n",
   "line rule": "A\n\n#line(length: 100%)\n\nB\n\n#divider()\n\nC\n",
   "own template": "#let conf(title: none, doc) = {\n  doc\n}\n#show: conf.with(\n  title: [Paper],\n)\n\nBody\n",
+  "title blocks": "#import \"@preview/charged-ieee:0.1.4\": ieee\n#set document(title: [A paper])\n#show: ieee.with(\n  title: [Paper],\n)\n\n#title()\n\n#title[Its *own* title] <top>\n\nBody\n",
 }
 
 test("a page's own template reads its signature from its setup", async () => {

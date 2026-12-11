@@ -7,12 +7,15 @@ import { computed, ref } from "vue"
 import Editor from "../../Editor.vue"
 
 const START = `#import "@preview/charged-ieee:0.1.4": ieee
+#set document(title: [A paper], author: "T. Tungsten")
 #set text(size: 9pt)
 #show: ieee.with(
   title: [A paper],
   abstract: [Short *abstract*.],
   date: "2026",
 )
+
+#title()
 
 = Intro
 

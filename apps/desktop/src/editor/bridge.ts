@@ -87,7 +87,7 @@ export function textLength(prefix: string): number {
 }
 
 /** Blocks that hold text directly, where a caret goes. */
-const TEXTBLOCKS = new Set(["paragraph", "heading", "codeBlock"])
+const TEXTBLOCKS = new Set(["paragraph", "heading", "title", "codeBlock"])
 
 /** The position of the first text in `node` (which starts at `from`), descending into its first children; `null` for an atom. */
 export function firstTextPosition(node: RichNodeJSON, from: number): number | null {

@@ -32,6 +32,7 @@ const TURN_INTO: readonly { id: string; label: string; node: string; attrs?: Rec
   { id: "h1", label: "Heading 1", node: "heading", attrs: { level: 1 }, command: setBlockType("heading", { level: 1 }) },
   { id: "h2", label: "Heading 2", node: "heading", attrs: { level: 2 }, command: setBlockType("heading", { level: 2 }) },
   { id: "h3", label: "Heading 3", node: "heading", attrs: { level: 3 }, command: setBlockType("heading", { level: 3 }) },
+  { id: "title", label: "Title", node: "title", command: setBlockType("title") },
   { id: "bullet", label: "Bulleted list", node: "bulletList", command: command("toggleBulletList") },
   { id: "numbered", label: "Numbered list", node: "orderedList", command: command("toggleOrderedList") },
   { id: "task", label: "Task list", node: "taskList", command: command("toggleTaskList") },

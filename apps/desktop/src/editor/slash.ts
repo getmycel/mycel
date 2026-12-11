@@ -38,9 +38,10 @@ export interface SlashItem {
 
 /** The blocks the menu offers, in order. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
-  { id: "h1", label: "Heading 1", hint: "=", keywords: "title h1", command: setBlockType("heading", { level: 1 }) },
+  { id: "h1", label: "Heading 1", hint: "=", keywords: "h1", command: setBlockType("heading", { level: 1 }) },
   { id: "h2", label: "Heading 2", hint: "==", keywords: "subtitle h2", command: setBlockType("heading", { level: 2 }) },
   { id: "h3", label: "Heading 3", hint: "===", keywords: "h3", command: setBlockType("heading", { level: 3 }) },
+  { id: "title", label: "Title", hint: "#title", keywords: "document title", command: setBlockType("title") },
   { id: "bullet", label: "Bulleted list", hint: "-", keywords: "ul unordered", command: command("toggleBulletList") },
   { id: "numbered", label: "Numbered list", hint: "+", keywords: "ol ordered enum", command: command("toggleOrderedList") },
   { id: "task", label: "Task list", hint: "[ ]", keywords: "todo checkbox", command: command("toggleTaskList") },

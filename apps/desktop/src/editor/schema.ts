@@ -21,7 +21,7 @@ import { SourceAtom } from "#components";
 
 /** The block types every block attribute goes on. */
 const BLOCK_TYPES = [
-  "paragraph", "heading", "bulletList", "orderedList", "listItem", "taskList", "taskItem",
+  "paragraph", "heading", "title", "bulletList", "orderedList", "listItem", "taskList", "taskItem",
   "blockquote", "codeBlock", "horizontalRule", "image", "mathBlock", "rawTypst", "functionBlock", "functionCall", "table",
 ]
 
@@ -122,6 +122,16 @@ const MycelImage = defineExtension({
   addNodeView: () => SourceAtom,
 })
 
+
+/**
+ * Typst 0.15's title (core's `title`): `#title[..]` with its own text, or
+ * `#title()` while it has none, over which the editor draws the title
+ * `set document(title: ..)` gives (`Editor.vue`).
+ */
+const Title = defineExtension({
+  name: "title",
+  node: { group: "block", content: "inline*", defining: true },
+})
 /** A call to a (package) function with a body of blocks: `#theorem[..]`. */
 const FunctionBlock = defineExtension({
   name: "functionBlock",
@@ -216,6 +226,7 @@ export function mycelExtensions(options: MycelExtensionOptions = {}): RichExtens
     atom(sourceAtom("mathInline", "src", true)),
     atom(sourceAtom("rawTypst", "source", false)),
     atom(sourceAtom("rawInline", "source", true)),
+    Title,
     FunctionBlock,
     atom(FunctionCall),
     atom(MycelImage),
