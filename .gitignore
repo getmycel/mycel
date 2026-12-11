@@ -18,3 +18,4 @@ screenshots/
 
 # trail keeps its learnings and caches in ~/.trail, not in the repo
 .trail/
+/.cargo/
