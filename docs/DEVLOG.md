@@ -1496,3 +1496,39 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Web side** (mycel-web `chore/shared-repos`): `vue-tsc`, the theme tests (22) and a build
   whose `dist/plugins/index.json` lists `@mycel/callouts:0.1.0` and `@mycel/github-card:0.2.0`, as
   before.
+
+## 2026-12-11: Preview and editor fixes
+
+- **Preview scroll:** the editor's `@scroll` (NSH reports each frame) now sets the offset; the
+  measured offset is used only until the first report. The top-level blocks are cached until a
+  document change, since the places are asked for every frame.
+- **Needless compiles:** PreviewPane's compile watch returned a new array on every re-render;
+  it now returns early when every value is `Object.is`-equal. That exposed a second bug: a
+  labelled figure opened as raw Typst and closed with Escape compiled the same, so nothing
+  recompiled and it never got its render back. `BlockLook.typst` (the block's Typst, by UTF-8
+  byte span) lets `SourceAtom.vue` match the call's look.
+- **Appendix crops clipped** with the Contents rail open: the one-column relayout's page rule
+  doesn't reach template parts drawn outside the body (Laurea's appendices), so those pages kept
+  their width but were cut as if body-wide. The engine now returns each laid-out page's size
+  (`PageImage.size`, from the SVG `view_box`). It first had no effect: the layout path has no
+  document (size 0), and then `native/engine.ts` dropped `size`. Checked with a probe of the
+  real Laurea template.
+- **Pixelated crops:** density is `RENDER_PT × zoom × pixelRatio` (at least 3.2 px/pt), with
+  pages capped at 4000 px. Every page is drawn for the widest one, so none is stretched.
+- **Preview jump on clicking a block:** a node selection has no `head`, so `head ?? 0` sent the
+  jump to the document's start; `resolve(head).start` at a top-level node gives the same.
+  `selection.ts`'s `selectionRange` covers text, node and all selections; the caret, menus,
+  paste, links and the block handle use it.
+- **Templates (subagent):** the editor's table cells default `colspan`/`rowspan` to 1 and Tiptap
+  links keep `target`/`rel`/`class`. Both read back as a change, so SAMK pages opened read-only.
+  A new engine now gets today's date before its first compile (`datetime.today()` defaults).
+  An imported template page takes the template's `title` when it is made.
+- **Core** (`3e2036c`, branch `jump-skip-outline`): a jump from the cursor skips the
+  table-of-contents copies of a heading's span.
+- **Gotcha:** don't run `cargo fmt` in `ext/mycel-native`; the crate isn't rustfmt-formatted and
+  it rewrote 17 files.
+- **Gotcha:** splitting a file into commits with `git apply --cached --unidiff-zero` misplaced
+  pure insertions. Building each version with `patch` from the base worked.
+- **Checks:** clippy clean, `nsh-vue check`, `nsh-vue test` 729 passed, 0 failed, 69 skipped.
+  Under load, an unrelated UI test (`fileViews` `.bib`, panes Contents numbers) sometimes fails,
+  a different one each run.

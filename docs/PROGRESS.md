@@ -6,6 +6,23 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Preview and editor fixes (2026-12-11, on `main`)
+
+- **Done** (10 commits, DEVLOG 2026-12-11 "Preview and editor fixes"):
+  - The preview follows the editor's scroll each frame (NSH's `onScroll`).
+  - A page compiles only when its inputs change.
+  - The editor's blocks have room between them (`blockGap.ts`).
+  - SAMK template pages open editable, and a page made from a template takes the template's title at once.
+  - Block renders are cut at each layout page's own width (a template's appendix with the Contents rail open), and drawn at the screen's density.
+  - A block keeps its render after it is opened and closed with Escape.
+  - Clicking a block (a node selection) no longer reads its place as the document's start (`selection.ts`).
+- **Core:** the jump that skipped table-of-contents copies is `3e2036c` on mycel-core branch
+  `jump-skip-outline` (worktree `mycel-core-dev`), pushed, not merged. This checkout builds
+  against it through the untracked `.cargo/config.toml` patch, which stays in place.
+- **Next:** merge the core branch, then move `ext/mycel-native/Cargo.toml`'s core `rev` to the
+  merged commit. Until then the app that CI builds lacks the ToC jump fix. None of the fixes were
+  tried in the running app by the agent. The user saw the clipping, the crops and the jumps fixed.
+
 ### No Bun in the desktop repository (2026-12-11, branch `chore/no-bun` off `main`)
 
 - **Done:** this repository builds with Cargo, nsh and curl only.
