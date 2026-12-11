@@ -251,6 +251,10 @@ pub struct PageImage {
     /// The page keeps paper of its own and is drawn as it is (main's
     /// `data-opaque`); otherwise it is ink alone, recoloured in a dark theme.
     pub opaque: bool,
+    /// The page's size in points. Every page is drawn as wide, so a page of
+    /// another width than the rest (a template's appendix that a layout's
+    /// set rule doesn't reach) is told by this, not by its image.
+    pub size: crate::PageSize,
 }
 
 /// Where blocks are, and pages to crop them from.
@@ -305,16 +309,22 @@ pub(crate) fn editor_regions(
         let drawn = reuse(typst_utils::hash128(&plain.svg), &|| {
             draw_svg(&plain.svg, width, dark).map(|(drawn, _)| drawn)
         })?;
-        pages.push((plain.page, drawn));
+        // A layout's pages come without their document: the size is the SVG's.
+        let size = view_box(&plain.svg).unwrap_or_default();
+        pages.push((plain.page, drawn, size));
     }
     for number in missing {
         let Some(page) = document.and_then(|document| document.pages().get(number)) else {
             continue;
         };
         let drawn = reuse(typst_utils::hash128(page), &|| draw_page(page, width, dark))?;
-        pages.push((number, drawn));
+        let size = crate::PageSize {
+            width: page.frame.width().to_pt(),
+            height: page.frame.height().to_pt(),
+        };
+        pages.push((number, drawn, size));
     }
-    pages.sort_by_key(|(number, _)| *number);
+    pages.sort_by_key(|(number, _, _)| *number);
     // Only the pages drawn now stay: the next call's pages are mostly these.
     drawn()
         .lock()
@@ -324,10 +334,11 @@ pub(crate) fn editor_regions(
         rects: rects(found.rects),
         pages: pages
             .into_iter()
-            .map(|(number, drawn)| PageImage {
+            .map(|(number, drawn, size)| PageImage {
                 page: u32::try_from(number).unwrap_or(u32::MAX),
                 image: drawn.image,
                 opaque: drawn.opaque,
+                size,
             })
             .collect(),
         text_area: found.text_area.map(|area| TextArea {
@@ -628,6 +639,20 @@ mod tests {
         assert_eq!((corner.red(), corner.green(), corner.blue(), corner.alpha()), (0xfd, 0xf6, 0xe3, 255));
         let (_, dark) = light_and_dark(&page.image);
         assert!(dark > 20, "the ink stays dark");
+    }
+
+    #[test]
+    fn a_page_of_another_width_should_keep_its_size_without_its_document() {
+        let doc = "A\n#set page(width: 300pt)\nB";
+        let (mut engine, _) = compiled("", "");
+        let at = doc.len() - 1;
+        let main = "#set page(width: 200pt, height: 100pt, margin: 10pt)\n#include \"/layout.typ\"\n";
+        // As a layout is drawn: without the document, its pages as SVG.
+        let found = engine.layout_regions(main, "/layout.typ", doc, &[(at, doc.len())], 2.0);
+        let regions = editor_regions(found, None, 300, false, (9105, Purpose::Regions)).unwrap();
+        forget(9105);
+        let page = regions.pages.iter().find(|page| page.page == 1).expect("B's page");
+        assert_eq!((page.size.width, page.size.height), (300.0, 100.0));
     }
 
     #[test]

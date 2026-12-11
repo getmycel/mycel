@@ -98,7 +98,11 @@ interface LayoutCall {
 }
 
 /** A port whose document has a header, its text 455pt wide; `inColumn` puts the math block in a column of its page. */
-function headedPort(layouts: LayoutCall[], mains: string[], options: { inColumn?: boolean; main?: string | null; stillInColumn?: boolean } = {}) {
+function headedPort(
+  layouts: LayoutCall[],
+  mains: string[],
+  options: { inColumn?: boolean; main?: string | null; stillInColumn?: boolean; laidSize?: { width: number; height: number } } = {},
+) {
   return port([], {
     serialize: async () => ({
       source: HEADED,
@@ -122,7 +126,7 @@ function headedPort(layouts: LayoutCall[], mains: string[], options: { inColumn?
       layouts.push({ main, source, ranges: JSON.stringify(ranges), width })
       return {
         rects: [[{ page: 0, x: 70, y: 30, width: 300, height: 20, ...(options.stillInColumn ? { column: true } : {}) }]],
-        pages: [{ page: 0, image: LAID }],
+        pages: [{ page: 0, image: LAID, ...(options.laidSize ? { size: options.laidSize } : {}) }],
       }
     },
   })
@@ -143,6 +147,12 @@ test("on text wider than the editor's column, a rendered block is cut from the p
   // 440pt wide, and as tall as the drawn page says: 2000 / 1408 of that.
   expect(looks?.blocks.get(4)?.crops).toEqual([{ image: LAID, page: { width: 440, height: 625 }, x: 70, y: 30, width: 300, height: 20 }])
   expect(looks?.blocks.get(5)?.crops).toEqual([])
+})
+
+test("a laid-out page the rule didn't reach (a template's appendix) is cut at its own width", async () => {
+  const looks = await computeLooks(headedPort([], [], { laidSize: { width: 595, height: 842 } }), doc, HEADED, [], [PAGE], [], { column: 300, cache: layoutCache() })
+  // Drawn as wide as the 440pt pages, it is still a 595pt page: its rect is in its own points.
+  expect(looks?.blocks.get(4)?.crops[0]?.page).toEqual({ width: 595, height: (595 * 2000) / 1408 })
 })
 
 test("the layout is kept while the laid-out text is the same, and made again at a new width", async () => {

@@ -181,16 +181,19 @@ async function oneColumnCrops(
   })
   const found = await port.layoutRegions(laidMain, text, shifted, cropPixels(size.width))
   if (!found) return new Map()
-  const images = new Map(found.pages.map((page) => [page.page, page.image]))
+  const images = new Map(found.pages.map((page) => [page.page, page]))
   const crops = new Map<number, BlockCrop[]>()
   chosen.forEach((block, i) => {
     const wide = (found.rects[i] ?? []).filter((rect) => rect.width > 0 && rect.height > 0)
     if (!wide.length || wide.some((rect) => rect.column)) return
     const list = wide.flatMap((rect) => {
-      const image = images.get(rect.page)
-      if (!image) return []
+      const drawn = images.get(rect.page)
+      if (!drawn) return []
+      const image = drawn.image
+      // A page the layout's rule didn't reach (a template's appendix, drawn after the body) keeps its own width.
+      const width = drawn.size && drawn.size.width > 0 ? drawn.size.width : size.width
       const pixels = pngSize(image)
-      const page = pixels ? { width: size.width, height: (size.width * pixels.height) / pixels.width } : size
+      const page = pixels ? { width, height: (width * pixels.height) / pixels.width } : { width, height: size.height }
       return [{ image, page, x: rect.x, y: rect.y, width: rect.width, height: rect.height }]
     })
     if (list.length === wide.length) crops.set(block, list)

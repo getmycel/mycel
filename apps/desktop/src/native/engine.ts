@@ -131,6 +131,8 @@ export interface PageImage {
   page: number
   /** PNG `data:` URI, `width` pixels wide. */
   image: string
+  /** The page's size in points (every page is drawn as wide, whatever its own width). */
+  size?: PageSize
 }
 
 /** `editorRegions`: where blocks are, and pages to crop them from. */
@@ -276,7 +278,7 @@ export type Ranges = readonly (readonly [number, number])[]
 type NativeRect = { page: number; x: number; y: number; width: number; height: number; whole: boolean; column: boolean }
 type NativeEditorRegions = {
   rects: NativeRect[][]
-  pages: { page: number; image: string }[]
+  pages: { page: number; image: string; size?: { width: number; height: number } | null }[]
   textArea?: { pageWidth: number; left: number; right: number } | null
 }
 type NativeManifest = {
@@ -305,7 +307,7 @@ function toRect(rect: NativeRect): PageRect {
 function toEditorRegions(found: NativeEditorRegions): EditorRegions {
   return {
     rects: found.rects.map((rects) => rects.map(toRect)),
-    pages: found.pages.map(({ page, image }) => ({ page, image })),
+    pages: found.pages.map(({ page, image, size }) => ({ page, image, ...(size ? { size: { width: size.width, height: size.height } } : {}) })),
     ...(found.textArea ? { textArea: { ...found.textArea } } : {}),
   }
 }

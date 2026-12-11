@@ -256,6 +256,8 @@ test("regions find a block on the page, with its text and the text area", async 
   // Every page a block is on is drawn for crops: the preview's own page keeps its white paper.
   expect(found.pages.map((p) => p.page)).toEqual([0])
   expect(found.textArea?.pageWidth).toBe(200)
+  // Each page says its size: a layout's page may be wider than the rest.
+  expect(found.pages[0]?.size?.width).toBe(200)
   const [heading] = await texts(96, "/doc.typ", ranges)
   expect(heading?.text).toBe("Title")
   await closeEngine(96)
