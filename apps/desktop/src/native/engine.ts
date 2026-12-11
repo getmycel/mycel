@@ -572,14 +572,21 @@ export function texts(engineId: EngineId, path: string, ranges: Ranges): Promise
 
 /** The functions package `spec` exports (the template's, for its options), fetched first if needed. */
 export function packageFunctions(engineId: EngineId, spec: string): Promise<FunctionInfo[]> {
-  return Typst.packageFunctions(engineId, spec).then((found) =>
-    found.map((f) => ({
-      name: f.name,
-      docs: f.docs ?? null,
-      params: f.params.map((p) => ({ name: p.name ?? null, kind: paramKind(p.kind), default: p.default ?? null })),
-      ...(f.reexported ? { reexported: true } : {}),
-    })),
-  )
+  return Typst.packageFunctions(engineId, spec).then((found) => found.map(functionInfo))
+}
+
+/** The functions Typst `code` defines with `#let f(..) = ..`: a template the page defines in its own preamble. */
+export function definedFunctions(code: string): FunctionInfo[] {
+  return Typst.definedFunctions(code).map(functionInfo)
+}
+
+function functionInfo(f: ReturnType<typeof Typst.definedFunctions>[number]): FunctionInfo {
+  return {
+    name: f.name,
+    docs: f.docs ?? null,
+    params: f.params.map((p) => ({ name: p.name ?? null, kind: paramKind(p.kind), default: p.default ?? null })),
+    ...(f.reexported ? { reexported: true } : {}),
+  }
 }
 
 /** The packages engine `engineId`'s last compile used (`@preview/x:1.0.0`). */

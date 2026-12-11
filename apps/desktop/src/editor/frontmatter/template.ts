@@ -116,6 +116,8 @@ export function argKind(value: string): ArgKind {
 
 /** `"Where it came from"`: `@preview/charged-ieee:0.1.4` as "charged-ieee 0.1.4". */
 export function packageLabel(spec: string): string {
+  // A template the page defines in its own setup (`#let conf(..) = ..`).
+  if (!spec) return "Defined in this page"
   const match = /^@([^/]+)\/([^:]+):(.+)$/.exec(spec)
   if (!match) return spec
   const [, namespace, name, version] = match

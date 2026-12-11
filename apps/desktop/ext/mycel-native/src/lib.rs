@@ -786,6 +786,13 @@ impl Typst {
         Ok(found.functions.into_iter().map(inspect::FunctionInfo::from).collect())
     }
 
+    /// The functions Typst `code` defines (`#let conf(..) = ..`), read from
+    /// its syntax: the signature of a template a page defines in its own
+    /// preamble, which no package has.
+    pub fn defined_functions(code: String) -> Vec<inspect::FunctionInfo> {
+        mycel_world::defined_functions(&code).into_iter().map(inspect::FunctionInfo::from).collect()
+    }
+
     /// Package `spec`'s plugin manifest, fetched first when needed; rejects
     /// when it isn't a usable plugin, saying why.
     pub async fn plugin_manifest(spec: String) -> Result<inspect::PluginManifest, String> {
