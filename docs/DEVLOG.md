@@ -1532,3 +1532,16 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Checks:** clippy clean, `nsh-vue check`, `nsh-vue test` 729 passed, 0 failed, 69 skipped.
   Under load, an unrelated UI test (`fileViews` `.bib`, panes Contents numbers) sometimes fails,
   a different one each run.
+
+## 2026-12-11 — Template patterns from the Typst 0.15 manual (branch `template-patterns`, core branch `template-patterns`)
+
+- **What:** plan items A12 and A14–A17 (`docs/template-compat-plan.md`), plus a bodyless `#link("https://..")` as a link mark and `#cite(<key>)` as a reference chip.
+  - **Templates the page defines** (`#let conf(..) = {..}` then `#show: conf.with(..)`, Typst's tutorial): a header with an empty `package`; the `#let` stays in the preamble and no import is written. The options form reads the signature with core's new `defined_functions` (syntax only: names, kinds, default source, `///` docs), desktop `Typst.definedFunctions`.
+  - **Rules** write `#divider()` (0.15), unless read as `#line(length: 100%)` (`form: "line"`).
+  - **`#heading(..)[..]`** is a heading with `args`; **`#quote(..)[..]`** with arguments is a blockquote with `args` (and `inline` for a one-line body). A bare `#quote[..]` stays a call.
+  - **`#counter(heading).update(0)`** stays raw Typst (it was a function block named `counter(heading).update`).
+- **Gotcha:** NSH's editor holds `args: []` on a blockquote that has none (where Tiptap keeps `null`), so the serializer treats empty `args` as "Mycel's own quote" (`#quote(block: true)`).
+- **Sweep** (`~/dev/mycel-template-sweep/a12-rust.jsonl`, 941 templates): identical 821 → 824, headers 812 → 817, function blocks 5,662 → 5,524. No regressions; tudelft-thesis-novanext's new 0.1.1 starter doesn't settle even before import.
+- **Gotcha:** the sweep's `templates` binary reached 8.3 GB on touying-ambrosia and the kernel's OOM killer took the agent session with it, twice. Run sweeps in a capped scope: `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 target/release/examples/templates --all --json ..`. touying-ambrosia's line was copied from the Dec 6 run (it fails the same way).
+- **Checks:** core clippy clean, `cargo test --workspace`, editor `bun test` 186 passed (fixtures regenerated); desktop clippy clean, `nsh-vue check`, `nsh-vue test` 734 passed, 0 failed, 69 skipped.
+- **Left:** A13 (document metadata fields, a title block), the figure, grid, footnote and term-list nodes.
