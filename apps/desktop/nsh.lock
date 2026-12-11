@@ -8,6 +8,16 @@
       "module": "mycel-native"
     },
     {
+      "name": "mycel-themes",
+      "version": "0.1.0",
+      "source": "git+https://github.com/getmycel/mycel-themes",
+      "commit": "9db912373ab61766f17f17a9be7dca6a4eef1574",
+      "dir": "github.com/getmycel/mycel-themes/0.1.0",
+      "exports": {
+        "mycel-themes": "index.ts"
+      }
+    },
+    {
       "name": "nsh-vue",
       "version": "0.1.4",
       "source": "git+https://github.com/Snoozyman/nsh-vue",

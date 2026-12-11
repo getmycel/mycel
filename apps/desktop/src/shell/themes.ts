@@ -1,15 +1,10 @@
-// Mycel's colour themes, the repo's `themes/*.json` (the web app's
-// `theme-files.ts`, read the same way), and how one becomes NSH's theme: each
+// Mycel's colour themes, from the mycel-themes package (getmycel/mycel-themes,
+// the web app reads the same files), and how one becomes NSH's theme: each
 // Mycel colour mapped onto the shadcn token names NSH's classes and `nsh/base`
 // read (`nshColors`). Pure: `theme.ts` applies and remembers the choice.
 //
-// The files are bundled: a new theme file needs its import below.
-import catppuccinFrappe from "../../../../themes/catppuccin/frappe.json"
-import catppuccinLatte from "../../../../themes/catppuccin/latte.json"
-import catppuccinMacchiato from "../../../../themes/catppuccin/macchiato.json"
-import catppuccinMocha from "../../../../themes/catppuccin/mocha.json"
-import mycelDark from "../../../../themes/mycel/dark.json"
-import mycelLight from "../../../../themes/mycel/light.json"
+// A new theme arrives with a new mycel-themes version in `nsh.json`.
+import { THEME_FILES } from "mycel-themes"
 
 /** Every colour a theme file sets (`themes/theme.schema.json`). */
 export const THEME_COLORS = [
@@ -82,18 +77,9 @@ export function parseThemeFile(path: string, data: unknown): Theme {
   }
 }
 
-/** The bundled files by their repo path. */
-const FILES: Record<string, unknown> = {
-  "themes/mycel/light.json": mycelLight,
-  "themes/mycel/dark.json": mycelDark,
-  "themes/catppuccin/latte.json": catppuccinLatte,
-  "themes/catppuccin/frappe.json": catppuccinFrappe,
-  "themes/catppuccin/macchiato.json": catppuccinMacchiato,
-  "themes/catppuccin/mocha.json": catppuccinMocha,
-}
 
 /** Every theme, in Settings order: Mycel first, then the families by name, each by `order` then label. */
-export const THEMES: readonly Theme[] = Object.entries(FILES)
+export const THEMES: readonly Theme[] = Object.entries(THEME_FILES)
   .map(([path, data]) => parseThemeFile(path, data))
   .sort((a, b) => {
     const rank = (t: Theme) => (t.family === "Mycel" ? "" : t.family)
