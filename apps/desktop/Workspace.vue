@@ -11,7 +11,6 @@ import { Typst } from "mycel-native"
 import { computed, onUnmounted, shallowRef, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
 import EditorZoomBar from "./src/editor/EditorZoomBar.vue"
-import { followEditorLook } from "./src/editor/editorLook"
 import { setPageOpener } from "./src/editor/links/pages"
 import { ENGINE, useDocument } from "./src/files/document"
 import { useFileCommands } from "./src/files/fileCommands"
@@ -88,8 +87,6 @@ const store = createWorkspaceStore(props.backend ?? nativeBackend, {
   confirmDelete,
   confirmDeleteWorkspace,
 })
-// The editors' look follows the workspace's setting ("Mycel's own look").
-followEditorLook(() => store.settings.value)
 /** Shows page `id` in the focused pane (`side`: beside it; the second pane has no page of its own yet). */
 const showPage = (id: string, side: boolean) => (side ? openToSide(id) : void pages.open(id))
 const pages = usePages({ changed: () => void store.refresh() })

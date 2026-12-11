@@ -33,7 +33,6 @@ import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
-import { loadEditorLook } from "./editorLook"
 import { useHeadingNumbers } from "./headingNumbers"
 import { problemLine, useBlockProblems } from "./blockProblems"
 import { useBlockGap } from "./blockGap"
@@ -95,8 +94,6 @@ linkKey.capturing = true
 /** Ctrl/⌘ +, − and 0 zoom the editor (`zoom.ts`). */
 const zoomKeys = zoomKeysPlugin()
 void editorZoom.load()
-// The workspace's editor look (`editorLook.ts`), when nothing has set it yet.
-void loadEditorLook()
 /** The window's editor zoom, which this editor's text, column and rendered blocks scale by. */
 const zoom = computed(() => editorZoom.get())
 watch(zoom, (value) => (shared.context.zoom.value = value), { immediate: true })
@@ -260,7 +257,7 @@ const format = computed(() => (tick.value, formatState(editor)))
 /** Moves with each layout of the document, after which places in it are read again. */
 const laidOut = ref(0)
 
-/** Headings as the template sets them: their looks, and their numbers drawn in the content layer (`headingNumbers.ts`). */
+/** The headings' numbers as the template prints them, drawn in the content layer (`headingNumbers.ts`). */
 const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, (level) =>
   // The heading's typography without its margin: the number sits on its first line.
   ["font-bold text-foreground", headingSize(level)].join(" "),
@@ -559,7 +556,7 @@ const classes = computed(() => ({
     <RichEditor
       :editor="editor"
       :classes="classes"
-      :styles="{ marks: marksLook, content: contentRoom, nodes: headingNumbers.nodeStyles.value }"
+      :styles="{ marks: marksLook, content: contentRoom }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => { box.setContent(e.contentSize.height); laidOut++; measureSoon() }"
@@ -601,11 +598,11 @@ const classes = computed(() => ({
           :style="{ left: shown.left, top: shown.top }"
           @layout="(e) => headingNumbers.measured(shown.from, e.bounds.size.width)"
         >
-          <Text testID="heading-number" :class="shown.className" :style="shown.style">{{ shown.number }}</Text>
+          <Text testID="heading-number" :class="shown.className">{{ shown.number }}</Text>
         </View>
         <!-- The document's title over each empty title block, as Typst prints it there. -->
         <View v-for="shown in documentTitles" :key="`title-${shown.from}`" testID="document-title" class="absolute opacity-50" :style="{ left: shown.left, top: shown.top }">
-          <Text :class="titleClass" :style="headingNumbers.nodeStyles.value.title ?? null">{{ shown.text }}</Text>
+          <Text :class="titleClass">{{ shown.text }}</Text>
         </View>
         <!-- Each ordinary block's problems, under it in the room its decoration leaves (`blockProblems.ts`). -->
         <View
