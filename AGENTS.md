@@ -86,7 +86,13 @@ What it takes from the other repositories, each pinned:
   ```
 
   For a theme, point `nsh.json`'s `mycel-themes` at the clone with `"path"` for the time being.
-  Remove the patch before committing: CI builds the pinned commits.
+  CI builds the pinned commits. While the patch is in place, `Cargo.lock` loses the pinned
+  `source` lines: leave that change out of commits.
+- **Core has one worktree for this.** The maintainer's checkout keeps the patch in place,
+  pointing at `mycel-core-dev`, a worktree of core beside the `mycel-core` clone (which stays
+  on `main`). Core work happens there: switch branches inside `mycel-core-dev` instead of
+  adding core worktrees, so the app always builds against the branch it shows. One session
+  works in it at a time.
 - Each library repository has its own `AGENTS.md` or README; their Rust and Typst rules are the
   same as below.
 
@@ -168,6 +174,7 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
 
 - **One worktree, one branch, one session.** Name the worktree after its branch. Never
   `git checkout` or `git switch` inside a worktree: make another worktree for the other branch.
+  The exception is core's `mycel-core-dev` (see "Changing core, plugins or themes").
   Start new work from a fresh `origin/main`, and run `scripts/fonts.sh` there (or copy
   `fonts/store/` from the main checkout). When the branch is merged, `cargo clean` there, then
   `git worktree remove` it and delete the branch.
