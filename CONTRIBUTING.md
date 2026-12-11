@@ -17,17 +17,16 @@ This will change; this file will say when.
 
 ## Licenses
 
-The app is [AGPL-3.0-or-later](LICENSE). The libraries ([mycel-core](https://github.com/getmycel/mycel-core), the `core/` submodule), `@mycel/sdk`, the built-in plugins and the `.typ` files compiled with documents are [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. See the README.
+The app is [AGPL-3.0-or-later](LICENSE). The libraries ([mycel-core](https://github.com/getmycel/mycel-core)), `@mycel/sdk`, the plugins ([mycel-plugins](https://github.com/getmycel/mycel-plugins)) and the `.typ` files compiled with documents are [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option; the themes ([mycel-themes](https://github.com/getmycel/mycel-themes)) are MIT. See the README.
 
 ## Building
 
 The README's "Building" section and [`AGENTS.md`](AGENTS.md) list every command. In short:
 
 ```sh
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-bun install && bun run build:wasm && bun run fonts && bun run test
-bun run dev
+scripts/fonts.sh
+(cd apps/desktop/ext/mycel-native && cargo clippy --all-targets -- -D warnings)
+(cd apps/desktop && nsh-vue check && nsh-vue test)
 ```
 
 ## Automated replies

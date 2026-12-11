@@ -42,7 +42,8 @@ Android come later. The web app (Typst compiled to WebAssembly, in a Web Worker)
 - **Desktop:** open and save `.typ` and `.mycel` files, which reload when they change on disk;
   system fonts; native menus.
 - **Themes.** Mycel Light and Dark plus the four Catppuccin flavours, chosen in Settings
-  (Ctrl/⌘+,) or following the system. A theme is one JSON file in [`themes/`](themes/README.md),
+  (Ctrl/⌘+,) or following the system. A theme is one JSON file in
+  [mycel-themes](https://github.com/getmycel/mycel-themes),
   and every colour drawn as text is checked for 4.5:1 contrast.
 - **Works offline.** Pages live in SQLite as Yjs documents (IndexedDB in the browser), so
   sync can attach to the same data later.
@@ -63,12 +64,11 @@ Android come later. The web app (Typst compiled to WebAssembly, in a Web Worker)
 
 ## Building
 
-You need Rust (stable), [Bun](https://bun.sh), nsh 0.9 and the nsh-vue compiler.
+You need Rust (stable), nsh 0.9, the nsh-vue compiler and curl. No Bun or Node: Cargo and nsh
+fetch the libraries, plugins and themes.
 
 ```sh
-git submodule update --init           # the libraries, in core/
-bun install
-bun run fonts                         # the font store the app ships, in fonts/store/
+scripts/fonts.sh                      # the font store the app ships, in fonts/store/
 ```
 
 The desktop app is in `apps/desktop`. Its
@@ -76,12 +76,6 @@ The desktop app is in `apps/desktop`. Its
 (`nsh-vue dev`, `nsh-vue test`, `nsh-vue package`). A `v*` tag builds the Linux release
 (`.github/workflows/release.yml`). An Android app
 will be the same NSH app once it is ready.
-
-The landing page, getmycel.dev (a Cloudflare Worker with static assets, deployed with Wrangler):
-
-```sh
-(cd apps/site && bun run deploy)
-```
 
 Tests:
 
@@ -92,32 +86,33 @@ Tests:
 
 ## Layout
 
-The libraries are in their own repository,
-[mycel-core](https://github.com/getmycel/mycel-core), included here as the `core/` submodule.
-Clone with `git clone --recurse-submodules` (or run `git submodule update --init`).
-
 | Path | What |
 |---|---|
-| `core/crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
-| `core/crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
-| `core/crates/convert` | `.docx` and Markdown import |
-| `core/sdk`, `core/plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
 | `apps/desktop` | The desktop app: Native Shell + nsh-vue, with the native Typst engine |
-| `apps/site` | getmycel.dev, the landing page, on Cloudflare Workers |
-| `themes` | The colour themes |
+| `fonts` | The font store's file list and index ([`fonts/README.md`](fonts/README.md)) |
+
+The rest of Mycel is in its own repositories, which this one pins:
+
+| Repository | What |
+|---|---|
+| [mycel-core](https://github.com/getmycel/mycel-core) | The libraries: the block document model and its conversion to and from `.typ`, the Typst `World` and compile engine, `.docx` and Markdown import, and the `@mycel/sdk` Typst package (cargo git dependencies) |
+| [mycel-plugins](https://github.com/getmycel/mycel-plugins) | Mycel's plugins, Typst packages with `[tool.mycel]` (a cargo git dependency) |
+| [mycel-themes](https://github.com/getmycel/mycel-themes) | The colour themes (an NSH dependency) |
+| [mycel-web](https://github.com/getmycel/mycel-web) | The web app, its OpenCloud integration and the getmycel.dev landing page |
 
 Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## License
 
-- **The app** (`apps/desktop`, `apps/site`, and the server to come):
+- **The app** (`apps/desktop`, and the server to come):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
-- **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and
-  packages under `core/`), the `@mycel/sdk` Typst package, the
-  built-in plugins, and the Typst files compiled with your documents (`default-template.typ`,
+- **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core)), the `@mycel/sdk`
+  Typst package, the plugins ([mycel-plugins](https://github.com/getmycel/mycel-plugins)), and
+  the Typst files compiled with your documents (`default-template.typ`,
   `preview-checkboxes.typ`): [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+  The themes ([mycel-themes](https://github.com/getmycel/mycel-themes)) are MIT.
 
 Your documents and everything you export are yours. Fonts in the font store and templates or
 packages from Typst Universe keep their own licenses.

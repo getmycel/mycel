@@ -1463,3 +1463,36 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - The font store moved from `apps/web/public/fonts/store` to `fonts/store/` at the root
   (`scripts/font-store.ts`, `ext/mycel-native/build.rs`, `fontstore.rs`, the CI and release caches).
   `scripts/copy-fonts.ts` (Typst's fonts for the web app) went with the web app.
+
+## 2026-12-11: No Bun here; plugins and themes in repositories of their own
+
+- **Why:** the desktop app is Rust and nsh; Bun was left only for the core submodule's workspace,
+  the font store script, the landing page and the shared-clone script. Plugins and themes were
+  used by both apps but lived in core and in each app.
+- **Core:** cargo git dependencies (`mycel-world`, `mycel-doc-model`, `mycel-convert`) at
+  core's `main` (`ad39b52`). Cargo checks out the whole repository, so `include_str!` paths
+  outside a crate (the SDK in `sdk/`) still work; the one thing that didn't was the app's own
+  `include_dir!` over `core/plugins`. A first try moved that embed into `mycel-world` behind a
+  feature (mycel-core#2, closed); the plugins became their own repository instead.
+- **getmycel/mycel-plugins** (MIT/Apache, v0.1.0, history from core's `plugins/`): a crate with
+  `specs()` and `files()` (from `plugins.rs`) and a test that each `typst.toml` matches its
+  folders, and a `package.json` for the web app. Core keeps test copies in `examples/plugins/`
+  (mycel-core#3).
+- **getmycel/mycel-themes** (MIT, v0.1.0, history from mycel-web's `themes/`): the files,
+  `index.ts` with `THEME_FILES`, and a Bun test (listed, colours, 4.5:1). nsh takes it as a
+  `github` dependency like nsh-vue: a repo with an `nsh.json` that names its exports, resolved
+  by tag (`nsh.lock` records the commit). JSON imports inside it bundle fine.
+- **Gotcha:** both new repos were made with `git filter-repo` from local clones, which carried
+  the source repos' tags; mycel-themes had the app's `v0.1.0`. Delete stale tags before tagging.
+- **Fonts:** `scripts/fonts.sh` replaces `font-store.ts`; the list (`fonts/files.txt`, 117 paths)
+  and `fonts/index.json` were generated once from the old script, index byte-identical. The magic
+  check (`od -tx1 -N4`) keeps HTML bot pages out, as before. Deleting one file and corrupting
+  another, a rerun fetched those two and the store matched the old one file for file.
+- **Gate:** with `bun`, `bunx`, `node`, `npm` and `npx` shadowed by failing stubs on PATH:
+  `nsh-vue check`, clippy, `nsh-vue test` and `nsh-vue package --target linux --format deb`
+  all passed, none of the stubs was called. `nsh-vue test`: 708 passed, 0 failed, 69 skipped
+  (3m 33s). The deb holds the same 127 files as the 0.1.0 deb built from source for the AUR, the
+  plugins' sources are in the binary and the themes in `bundle.nshc`.
+- **Web side** (mycel-web `chore/shared-repos`): `vue-tsc`, the theme tests (22) and a build
+  whose `dist/plugins/index.json` lists `@mycel/callouts:0.1.0` and `@mycel/github-card:0.2.0`, as
+  before.
