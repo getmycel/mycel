@@ -1497,7 +1497,6 @@ mod tests {
         dir
     }
 
-    #[cfg(unix)]
     fn paths(found: &[DroppedFile]) -> Vec<&str> {
         found.iter().map(|f| f.path.as_str()).collect()
     }
