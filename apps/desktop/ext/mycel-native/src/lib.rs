@@ -883,20 +883,20 @@ impl Samples {
     }
 }
 
-/// The web app's documents, the same files.
+/// The web app's documents: copies of getmycel/mycel-web's `apps/web/src/` files (`../typst/`), kept the same.
 const SAMPLES: &[(&str, &str)] = &[
-    ("sample.typ", include_str!("../../../../web/src/sample.typ")),
+    ("sample.typ", include_str!("../typst/sample.typ")),
     (
         "sample-ieee.typ",
-        include_str!("../../../../web/src/sample-ieee.typ"),
+        include_str!("../typst/sample-ieee.typ"),
     ),
     (
         "default-template.typ",
-        include_str!("../../../../web/src/default-template.typ"),
+        include_str!("../typst/default-template.typ"),
     ),
     (
         "preview-checkboxes.typ",
-        include_str!("../../../../web/src/preview-checkboxes.typ"),
+        include_str!("../typst/preview-checkboxes.typ"),
     ),
 ];
 
