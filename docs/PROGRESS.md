@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Template patterns from the Typst 0.15 manual (2026-12-11, branch `template-patterns` here and in core, not committed)
+
+- **Done:** plan items A12 and A14–A17 (templates the page defines, `#divider()`, heading and quote calls, method calls stay raw), bodyless web links and `#cite(<key>)` chips. Details and numbers in the DEVLOG.
+- **To merge:** core's `template-patterns` first (in `mycel-core-dev`), then move `ext/mycel-native/Cargo.toml`'s core `rev` to the merge and merge this branch. Republish the architecture page from `main` after.
+- **Next:** A13 (document metadata, a title block), then the figure node; grid, footnote and term lists after.
+
 ### Preview and editor fixes (2026-12-11, on `main`)
 
 - **Done** (10 commits, DEVLOG 2026-12-11 "Preview and editor fixes"):
