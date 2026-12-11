@@ -87,6 +87,10 @@ watch(
   () => previewFollow.get() && props.pane.mode === "split",
   (on) => on && jumps.lineUp(),
 )
+// Back from the Typst source: the block editor finds its place again before the preview follows it.
+watch(sourceOpen, (open, was) => {
+  if (was && !open) jumps.sourceClosed()
+})
 onUnmounted(() => releasePreview(props.pane.key))
 
 /** Where each error's block is (by path), looked up when the errors change. */
