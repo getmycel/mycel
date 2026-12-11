@@ -10,10 +10,10 @@ use serde_json::Value;
 /// Where the page is in the engine's project.
 pub(crate) const DOC_PATH: &str = "/doc.typ";
 
-/// Mycel's default template, which looks like the editor (the web app's file).
-const DEFAULT_TEMPLATE: &str = include_str!("../../../../web/src/default-template.typ");
-/// Task items as checkboxes (the web app's file).
-const CHECKBOXES: &str = include_str!("../../../../web/src/preview-checkboxes.typ");
+/// Mycel's default template, which looks like the editor (a copy of the web app's, `../typst/`).
+const DEFAULT_TEMPLATE: &str = include_str!("../typst/default-template.typ");
+/// Task items as checkboxes (a copy of the web app's, `../typst/`).
+const CHECKBOXES: &str = include_str!("../typst/preview-checkboxes.typ");
 /// The default template's function.
 const DEFAULT_NAME: &str = "mycel-default";
 /// The page's options for the default template: `[{ name, value }]`.
