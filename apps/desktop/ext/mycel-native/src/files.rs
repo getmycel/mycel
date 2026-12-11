@@ -1497,10 +1497,13 @@ mod tests {
         dir
     }
 
+    #[cfg(unix)]
     fn paths(found: &[DroppedFile]) -> Vec<&str> {
         found.iter().map(|f| f.path.as_str()).collect()
     }
 
+    // Symlinks need admin rights or developer mode on Windows: these run on Unix.
+    #[cfg(unix)]
     #[test]
     fn a_dropped_folder_should_come_under_its_name_without_git_links_or_big_files() {
         let dir = folder("drop-folder");
@@ -1525,6 +1528,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_dropped_file_or_link_should_come_under_its_own_name() {
         let dir = folder("drop-file");
