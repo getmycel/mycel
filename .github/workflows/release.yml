@@ -50,8 +50,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-        with:
-          submodules: true
 
       - name: Version matches the tag
         run: |
@@ -80,18 +78,14 @@ jobs:
           workspaces: apps/desktop/ext/mycel-native -> target
 
       # The font store the app ships (`ext/mycel-native/build.rs` lists it; Package
-      # fails without it). `bun run fonts` fetches the store's files from CTAN mirrors.
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
+      # fails without it). `scripts/fonts.sh` fetches the store's files from CTAN mirrors.
       - uses: actions/cache@v6
         with:
           path: fonts/store
-          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
+          key: font-store-${{ hashFiles('fonts/files.txt') }}
 
       - name: Fonts
-        run: bun run fonts
+        run: scripts/fonts.sh
 
       - name: Install nsh
         run: |
@@ -187,8 +181,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          submodules: true
       - uses: dtolnay/rust-toolchain@stable
       - name: Install nsh
         run: |
@@ -213,8 +205,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          submodules: true
       - uses: dtolnay/rust-toolchain@stable
       - name: Install nsh
         run: |
