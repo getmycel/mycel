@@ -105,7 +105,7 @@ pub(crate) fn describe(request: &Request) -> String {
 
 /// Today's date on this machine, as year, month (1–12) and day (1–31): what
 /// `datetime.today()` gives a document. In local time where the system says
-/// what it is (Unix), else in UTC.
+/// what it is (Unix, Windows), else in UTC.
 pub(crate) fn today() -> (i32, u8, u8) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -136,8 +136,27 @@ fn utc_offset_seconds(unix_seconds: i64) -> i64 {
     }
 }
 
+/// How far local time is ahead of UTC now, in seconds (`today` asks only
+/// about now, which is what Windows answers for).
+#[cfg(windows)]
+fn utc_offset_seconds(_unix_seconds: i64) -> i64 {
+    use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+    // What `GetTimeZoneInformation` returns while daylight saving time is on
+    // (and 1 while it is off); the crate names only the failure.
+    const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
+    let mut info = TIME_ZONE_INFORMATION::default();
+    // SAFETY: the call writes only into `info`, which lives for the call.
+    let id = unsafe { GetTimeZoneInformation(&mut info) };
+    if id == windows_sys::Win32::System::Time::TIME_ZONE_ID_INVALID {
+        return 0;
+    }
+    // Windows counts minutes behind UTC: UTC = local + bias.
+    let bias = info.Bias + if id == TIME_ZONE_ID_DAYLIGHT { info.DaylightBias } else { info.StandardBias };
+    -i64::from(bias) * 60
+}
+
 /// How far local time is ahead of UTC: unknown here, so none.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn utc_offset_seconds(_unix_seconds: i64) -> i64 {
     0
 }

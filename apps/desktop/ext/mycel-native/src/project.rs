@@ -244,7 +244,7 @@ pub(crate) fn is_granted(path: &Path) -> bool {
 
 /// `path` made canonical, when it lies in a granted folder.
 fn granted(path: &Path) -> Result<PathBuf, String> {
-    let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let real = dunce::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if is_granted(&real) {
         Ok(real)
     } else {
@@ -253,7 +253,7 @@ fn granted(path: &Path) -> Result<PathBuf, String> {
 }
 
 fn canonical(path: &Path) -> Result<String, String> {
-    let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let real = dunce::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     real.to_str()
         .map(str::to_owned)
         .ok_or_else(|| format!("{} isn't a UTF-8 path", real.display()))
@@ -273,7 +273,7 @@ fn folder_of(path: &str) -> Result<PathBuf, String> {
 fn inside_real(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let bad = || format!("{rel} is outside the project's folder");
     let path = inside(root, rel).ok_or_else(bad)?;
-    let real_root = std::fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let real_root = dunce::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     // The deepest folder that exists already decides where the file lands.
     let mut dir = path.parent();
     while let Some(d) = dir {
@@ -283,7 +283,7 @@ fn inside_real(root: &Path, rel: &str) -> Result<PathBuf, String> {
         dir = d.parent();
     }
     if let Some(d) = dir {
-        let resolved = std::fs::canonicalize(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        let resolved = dunce::canonicalize(d).map_err(|e| format!("{}: {e}", d.display()))?;
         if !resolved.starts_with(&real_root) {
             return Err(bad());
         }
@@ -494,7 +494,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mycel-nsh-project-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::canonicalize(dir).unwrap()
+        dunce::canonicalize(dir).unwrap()
     }
 
     fn write(path: &Path, text: &str) {
