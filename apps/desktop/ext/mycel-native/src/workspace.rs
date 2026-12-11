@@ -1346,9 +1346,10 @@ impl Pages {
         .map_err(|e| e.to_string())?
     }
 
-    /// Makes a workspace page titled `title` from Typst `source` and its
-    /// `files` (an import): at the end of the top level, linked to nothing,
-    /// its title following its first heading from then on. Returns its id.
+    /// Makes a workspace page from Typst `source` and its `files` (an
+    /// import): at the end of the top level, linked to nothing, titled by its
+    /// template's `title` when it has one, else `title`, and following its
+    /// content from then on. Returns its id.
     pub async fn import(
         title: String,
         source: String,
@@ -1368,7 +1369,7 @@ impl Pages {
                 files,
             });
             let opened = lock(&workspace);
-            make_page(&opened, &title, |doc| filling.write(&opened.store, doc), now_millis())
+            import_page(&opened, &title, &filling, now_millis())
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1680,21 +1681,35 @@ fn linked_page(opened: &Opened, path: &str) -> Result<Option<String>, String> {
     Ok(here.then_some(id))
 }
 
-/// Makes a page of the tree titled `title` at the end of the top level,
-/// `fill` giving its document what it holds; saves it and the index.
-/// Returns its id.
+/// Makes the page of an import (`Workspace::import`): titled by its
+/// template's `title` from the start, as its first edit would (a template's
+/// starter would otherwise be named after its package until then), else
+/// `title`. Returns its id.
+fn import_page(opened: &Opened, title: &str, filling: &Filling, now: i64) -> Result<String, String> {
+    make_page(
+        opened,
+        |doc| template_title(doc).unwrap_or_else(|| title.to_owned()),
+        |doc| filling.write(&opened.store, doc),
+        now,
+    )
+}
+
+/// Makes a page of the tree at the end of the top level, `fill` giving its
+/// document what it holds and `title` its title from it; saves it and the
+/// index. Returns its id.
 fn make_page(
     opened: &Opened,
-    title: &str,
+    title: impl FnOnce(&Doc) -> String,
     fill: impl FnOnce(&Doc) -> Result<(), String>,
     now: i64,
 ) -> Result<String, String> {
     let id = new_id()?;
     let doc = ydoc::new_doc();
     fill(&doc)?;
+    let title = title(&doc);
     save(&opened.store, &opened.page_name(&id), &doc, &Snapshot::default())?;
     let before = opened.index.transact().snapshot();
-    tree::create(&opened.index, &id, title, None, "page", now)?;
+    tree::create(&opened.index, &id, &title, None, "page", now)?;
     save_index(opened, &before)?;
     record_links(opened, &id, page_links_of(&doc))?;
     Ok(id)
@@ -1726,7 +1741,7 @@ pub(crate) fn copy_linked(workspace: &Handle, path: &str) -> Result<String, Stri
     };
     make_page(
         &opened,
-        &title,
+        |_| title,
         |doc| {
             let update = Update::decode_v1(&state).map_err(|e| e.to_string())?;
             doc.transact_mut().apply_update(update).map_err(|e| e.to_string())
@@ -2696,9 +2711,19 @@ mod tests {
     fn an_imported_page_should_hold_its_source_and_files() {
         let opened = empty_workspace();
         let fill = filling("= Imported");
-        let id = make_page(&opened, "Imported", |doc| fill.write(&opened.store, doc), 1).unwrap();
+        let id = import_page(&opened, "Imported", &fill, 1).unwrap();
         assert_eq!(page_source(&opened, &id), "= Imported\n");
         assert!(tree::exists(&opened.index, &id));
+    }
+
+    #[test]
+    fn an_imported_template_starter_should_take_the_template_s_title_at_once() {
+        let opened = empty_workspace();
+        let fill = filling("#import \"@preview/paper:0.1.0\": paper\n#show: paper.with(title: [Thesis title])\n\n= Introduction");
+        let id = import_page(&opened, "paper", &fill, 1).unwrap();
+        assert_eq!(info(&tree_entry(&opened.index, &id)).title, "Thesis title");
+        let plain = import_page(&opened, "notes", &filling("= Introduction"), 2).unwrap();
+        assert_eq!(info(&tree_entry(&opened.index, &plain)).title, "notes");
     }
 
     fn empty_workspace() -> Opened {
