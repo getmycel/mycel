@@ -43,3 +43,29 @@ test("the front matter sits above the text and scrolls away with it", async () =
   await app.scroll("id:editor", 200)
   await app.waitUntil(() => app.layout("id:front-matter")!.y < top - 100)
 })
+
+test("the document's metadata shows as fields of its own, and an edit writes #set document", async () => {
+  const app = await open("./fixture/FrontApp.tsx", DESKTOP)
+  await app.waitFor("id:front-matter")
+  await app.waitFor("id:front-group:document")
+  expect(app.shows("id:front-group:template")).toBe(true)
+  expect(app.shows("id:front-document:title")).toBe(true)
+  expect(app.shows("id:front-document:author")).toBe(true)
+  await app.type("label:Author", "x")
+  await app.waitUntil(() => source(app).includes(`#set document(title: [A paper], author: "T. Tungstenx")`))
+  // The setup keeps its other line, and the metadata isn't in it.
+  await app.press("id:front-setup-toggle")
+  await app.waitFor("id:front-setup")
+  expect(app.shows("#set text(size: 9pt)")).toBe(true)
+})
+
+test("an empty title block shows the document's title, and text typed into it becomes its own", async () => {
+  const app = await open("./fixture/FrontApp.tsx", DESKTOP)
+  await app.waitFor("id:document-title")
+  expect(app.shows("id:document-title >> text:A paper")).toBe(true)
+  await app.press("id:document-title")
+  // Key by key: `type` would take the front matter's first field, the first input in the editor.
+  for (const key of "mine") await app.keyboard.press(key)
+  await app.waitUntil(() => source(app).includes("#title[mine]"))
+  expect(app.shows("id:document-title")).toBe(false)
+})

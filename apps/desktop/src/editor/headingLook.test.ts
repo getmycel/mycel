@@ -1,6 +1,6 @@
 import type { RichNodeJSON } from "nsh/base"
 import { expect, test } from "nsh/test"
-import { headingNodeStyles, headingNumber, headingTextStyle, isTintedColor, numberSpacers, placeHeadings } from "./headingLook"
+import { headingNumber, numberSpacers, placeHeadings } from "./headingLook"
 import { computeLooks, type LooksPort } from "./looks"
 
 const STYLE = { family: "New Computer Modern", size: 14.4, weight: 700, italic: false, color: "#1f4e9c" }
@@ -13,19 +13,7 @@ test("a heading's number is what Typst printed before its own text", () => {
   expect(headingNumber("2.1 Background", "Backgrounds")).toBe("")
 })
 
-test("only a tinted colour shows: greys would vanish in one of the themes", () => {
-  expect(isTintedColor("#1f4e9c")).toBe(true)
-  expect(isTintedColor("#000000")).toBe(false)
-  expect(isTintedColor("#f5f5f5")).toBe(false)
-  expect(isTintedColor(null)).toBe(false)
-})
 
-test("a heading's style sets its family, size relative to the body, weight, style and tint", () => {
-  expect(headingTextStyle(STYLE, 12, 1)).toEqual({ fontFamily: "New Computer Modern", fontSize: 19.2, lineHeight: 24, fontWeight: 700, fontStyle: "normal", color: "#1f4e9c" })
-  expect(headingTextStyle({ ...STYLE, italic: true, color: "#222222", weight: 650 }, null, 1)).toEqual({ fontFamily: "New Computer Modern", fontWeight: 700, fontStyle: "italic" })
-  // The editor zoom scales the size.
-  expect(headingTextStyle(STYLE, 12, 1.5).fontSize).toBe(28.8)
-})
 
 const doc: RichNodeJSON = {
   type: "doc",
@@ -36,7 +24,7 @@ const doc: RichNodeJSON = {
   ],
 }
 
-test("looks go on the headings their paths still name: a style per level, a spacer per measured number", () => {
+test("looks go on the headings their paths still name, a spacer per measured number", () => {
   const looks = {
     headings: [
       { path: [0], text: "2.1 Background", own: "Background", style: STYLE },
@@ -45,13 +33,11 @@ test("looks go on the headings their paths still name: a style per level, a spac
     ],
     bodySize: 12,
   }
-  const placed = placeHeadings(doc, looks, 1)
+  const placed = placeHeadings(doc, looks)
   expect(placed.map((h) => [h.from, h.level, h.number])).toEqual([[0, 2, "2.1"], [18, 2, "2.2"]])
-  // The first heading of a level gives the level its look.
-  expect(headingNodeStyles(placed)).toEqual({ "heading[level=2]": placed[0]!.style! })
   expect(numberSpacers(placed, new Map(), 1)).toEqual([])
-  // 20 points of number and half an em (19.2) of room after it.
-  expect(numberSpacers(placed, new Map([[0, 20]]), 1)).toEqual([{ from: 1, kind: "widget", widget: "heading-number", side: -1, spec: { class: "w-[30px] h-px" } }])
+  // 20 points of number and half an em of the body (16) of room after it.
+  expect(numberSpacers(placed, new Map([[0, 20]]), 1)).toEqual([{ from: 1, kind: "widget", widget: "heading-number", side: -1, spec: { class: "w-[28px] h-px" } }])
 })
 
 test("a compile's looks carry how each heading printed and the body size", async () => {

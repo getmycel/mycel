@@ -25,6 +25,8 @@ export interface TemplateAttr {
   args: TemplateArg[]
   closure?: { param: string; at: number }
   class?: { pattern: string; show: string; at: number }
+  /** The setup's `#set document(..)`: title, author, keywords, .. (core's `DocumentSet`). */
+  document?: { args: TemplateArg[]; argsEnd?: string[]; at: number; multiline?: boolean }
   [other: string]: unknown
 }
 
@@ -51,6 +53,19 @@ export function unwrapContent(code: string): string | undefined {
     else if (c === "]" && --depth === 0) return i === text.length - 1 ? text.slice(1, -1) : undefined
   }
   return undefined
+}
+
+/**
+ * The title the header's `set document(title: ..)` gives `template`, as plain
+ * text (core's `documentTitle`): a content block's markup without `*`, `_`,
+ * `` ` `` and `\`, or a plain string. `undefined` for none or other code.
+ */
+export function documentTitle(template: TemplateAttr | null | undefined): string | undefined {
+  const value = template?.document?.args.find((arg) => arg.name === "title")?.value
+  if (typeof value !== "string") return undefined
+  const plain = /^"([^"\\]*)"$/.exec(value.trim())?.[1]
+  const text = (plain ?? unwrapContent(value)?.replace(/[*_`\\]/g, ""))?.trim()
+  return text || undefined
 }
 
 /** `markup` as a content block, escaping brackets that don't pair up so it always parses (`a ] b` becomes `[a \] b]`). */

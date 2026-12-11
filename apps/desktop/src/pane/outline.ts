@@ -24,7 +24,7 @@ interface JsonNode {
 }
 
 /** Blocks whose children are text, not more blocks. */
-const TEXTBLOCKS = new Set(["paragraph", "heading", "codeBlock"])
+const TEXTBLOCKS = new Set(["paragraph", "heading", "title", "codeBlock"])
 
 /** The plain text of a node. */
 const textOf = (node: JsonNode): string => node.text ?? (node.content ?? []).map(textOf).join("")

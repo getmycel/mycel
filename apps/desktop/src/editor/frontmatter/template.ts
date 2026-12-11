@@ -31,7 +31,15 @@ export function templateWithSetup(template: TemplateAttr, setup: Setup): Templat
   const importAt = setup.before.length
   const next: TemplateAttr = { ...template, preamble: [...setup.before, ...setup.between, ...setup.after], importAt }
   if (template.class) next.class = { ...template.class, at: importAt + setup.between.length }
+  // The metadata stays where it was, or last when the setup got shorter.
+  const length = (next.preamble as string[]).length
+  if (template.document && template.document.at > length) next.document = { ...template.document, at: length }
   return next
+}
+
+/** `template` with new `#set document(..)` arguments. */
+export function templateWithDocument(template: TemplateAttr, args: TemplateAttr["args"]): TemplateAttr {
+  return template.document ? { ...template, document: { ...template.document, args } } : template
 }
 
 /**
@@ -116,6 +124,8 @@ export function argKind(value: string): ArgKind {
 
 /** `"Where it came from"`: `@preview/charged-ieee:0.1.4` as "charged-ieee 0.1.4". */
 export function packageLabel(spec: string): string {
+  // A template the page defines in its own setup (`#let conf(..) = ..`).
+  if (!spec) return "Defined in this page"
   const match = /^@([^/]+)\/([^:]+):(.+)$/.exec(spec)
   if (!match) return spec
   const [, namespace, name, version] = match

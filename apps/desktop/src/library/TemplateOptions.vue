@@ -19,7 +19,9 @@ const ownLayout = computed(() => source.value?.ownLayout() ?? false)
 const template = computed(() => source.value?.template() ?? null)
 const signature = computed(() => source.value?.signature())
 const showLabel = computed(() => (template.value ? templateShowLabel(template.value) : ""))
-const from = computed(() => (template.value?.package ? `from ${template.value.package}` : "(Mycel's default template)"))
+const from = computed(() =>
+  !template.value ? "(Mycel's default template)" : template.value.package ? `from ${template.value.package}` : "defined in this page",
+)
 const loading = computed(() => !signature.value)
 const noOptions = computed(() => !!signature.value && namedParams(signature.value).length === 0)
 const docs = computed(() => signature.value?.docs?.split("\n")[0] ?? "")

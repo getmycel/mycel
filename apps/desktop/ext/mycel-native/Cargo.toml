@@ -13,10 +13,10 @@ publish = false
 nsh-core = "0.9.0"
 # Mycel's libraries (getmycel/mycel-core), pinned to a commit on its main. To
 # build against a local clone, see "Changing core" in AGENTS.md.
-mycel-world = { git = "https://github.com/getmycel/mycel-core", rev = "ad39b52addd9c63b2fa64fd9525b99e31ba682f4", features = ["system-fonts"] }
-mycel-doc-model = { git = "https://github.com/getmycel/mycel-core", rev = "ad39b52addd9c63b2fa64fd9525b99e31ba682f4" }
+mycel-world = { git = "https://github.com/getmycel/mycel-core", rev = "68d86c49023863995b681d021adf15af14a851c5", features = ["system-fonts"] }
+mycel-doc-model = { git = "https://github.com/getmycel/mycel-core", rev = "68d86c49023863995b681d021adf15af14a851c5" }
 # Importing .docx and Markdown (no Typst dependency).
-mycel-convert = { git = "https://github.com/getmycel/mycel-core", rev = "ad39b52addd9c63b2fa64fd9525b99e31ba682f4" }
+mycel-convert = { git = "https://github.com/getmycel/mycel-core", rev = "68d86c49023863995b681d021adf15af14a851c5" }
 # Mycel's own plugins, built into the app (getmycel/mycel-plugins).
 mycel-plugins = { git = "https://github.com/getmycel/mycel-plugins", tag = "v0.1.0" }
 serde_json = "1"

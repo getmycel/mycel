@@ -8,7 +8,9 @@ import { View } from "nsh"
 import { computed, onUnmounted, shallowRef, watch } from "vue"
 import { notify } from "../dialogs/toasts"
 import type { PickedBytes } from "../library/pick"
+import { QUIET } from "../preview/jump"
 import { previewFor } from "../preview/registry"
+import { sourceModeOf } from "../source/sourceMode"
 import type { PaneContext } from "../shell/layout"
 import { editorSideWidth } from "../shell/sizes"
 import DocumentRail from "./DocumentRail.vue"
@@ -36,8 +38,13 @@ const emit = defineEmits<{
   changed: []
 }>()
 
-const rail = createRail()
+const sourceOpen = computed(() => sourceModeOf(props.pane.key).open.value)
+const rail = createRail({ hidden: () => sourceOpen.value })
 const { session } = previewFor(props.pane.key)
+// Back from the Typst source: the current heading is read again once the editor has found its place.
+watch(sourceOpen, (open, was) => {
+  if (was && !open) setTimeout(() => rail.refresh(), QUIET)
+})
 
 watch(
   () => editorBridge(props.pane.key),

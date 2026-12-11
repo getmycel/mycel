@@ -184,6 +184,66 @@ Re-run after A3, since the preamble changes what is serialized. Then bucket the 
 
 Present these collapsed (B1) instead of converting them.
 
+### Additions from the Typst 0.15.1 manual (2026-12-11)
+
+Found by reading the manual (tutorial §2.4 and reference §3.6) against the importer, using two probe files run through `to_json` on core `main` df6773c. Each item says how the block is written back, since the round trip must stay identical and the `.typ` must stay portable.
+
+#### A12. Templates defined in the same file (S/M) — done 2026-12-11
+
+- **Problem:** the tutorial's own template (§2.4.2–2.4.4) is `#let conf(..) = {..}` followed by `#show: conf.with(..)`, with no import. The importer finds no header and makes one raw block of both. `resolve` (`crates/doc-model/src/import.rs:369`) only looks at imports.
+- **Change:** also resolve the show rule's function against a `#let` the preamble defines. `Template.package` becomes optional, or `Template` gets a local marker.
+- **Write-back:** the preamble verbatim (the `#let` included), and the show rule as today.
+
+#### A13. Document metadata and `#title()` (M) — done 2026-12-11
+
+- **Problem:** in 0.15 the title is metadata (`#set document(title: [..], author: ..)`, §3.6.6) and templates print it with `title()` (§3.6.22, tutorial §2.4.5). Today `#set document` is an opaque preamble string, and `#title()` is a bodyless function call shown as a crop.
+- **Change:**
+  - Parse `#set document(..)` into fields (title, author, keywords, date, description) in the Setup box (B1). Use the title for the page name (B14).
+  - Add a native title block whose text is the document title, or its own body.
+- **Write-back:** the `#set document(..)` statement in its preamble position, with unknown arguments kept verbatim. The block writes `#title()`, or `#title[..]` when it has a body of its own.
+- **Status (2026-12-11):** the metadata half is done.
+  - The importer lifts the header's first plain `#set document(..)` out of the preamble into `Template.document` (its arguments, its preamble index `at`, `multiline`). The serializer writes it back at that index.
+  - The front matter shows its arguments as a "Document" group of fields, beside the template's own options.
+  - A page with no template `title` takes the document's title as its name (`template_title` in `workspace.rs`). Unlike the template's title, the document's title may be a plain string.
+  - The title block: `#title()` and a one-line `#title[..]` are a `title` node (inline content). An empty one writes `#title()`, and the desktop editor draws the document's title over it, dimmed, in the template's look for titles; typing into it gives it a body of its own. `#title[]`, a multi-line body or any argument stays a call.
+  - Not done: a document that defines or imports its own `title` function still gets the block (its `.typ` is unaffected). The web app needs CSS for `is-document-title` to show the title it carries.
+
+#### A14. `#divider()` for horizontal rules (S) — done 2026-12-11
+
+- **Problem:** 0.15 has `divider` (§3.6.5), a thematic break that templates restyle with `#show divider: ..`. Mycel writes every rule as `#line(length: 100%)` (`crates/doc-model/src/serialize.rs:304`), so a template's divider style never applies. That covers the slash menu, `---`, Markdown and docx. The importer turns `#divider()` into a function call.
+- **Change:** import both forms as `horizontalRule`. Mark the ones read as `#line` with `form: "line"`.
+- **Write-back:** `form: "line"` writes `#line(length: 100%)`; any other rule writes `#divider()`.
+- **Caveat:** the `.typ` then needs Typst 0.15 or later. Update the slash menu hint (`#line`) in both editors.
+
+#### A15. Headings written as function calls (S) — done 2026-12-11
+
+- **Problem:** templates use `#heading(numbering: none)[Abstract]` (and `outlined:`, `bookmarked:`, `level:`) for unnumbered front matter. It is imported as a function block with `inline: true`.
+- **Change:** import it as a `heading` whose `args` attribute keeps the other named arguments. `level:` goes into `level` (default 1).
+- **Write-back:** `= ..` when `args` is empty, and the function form when it isn't.
+
+#### A16. Calls on call results are not function blocks (S, a bug) — done 2026-12-11
+
+- **Problem:** `#counter(heading).update(0)` becomes a function block named `counter(heading).update`. The callee check in `code_expr_block` (`import.rs:817`) lets any field access through, including one on a call. This is the usual appendix line, next to `#set heading(numbering: "A.1")`.
+- **Change:** accept only an identifier path (`ident_path`). Anything else becomes `rawTypst`, which B2 already keeps from cropping.
+
+#### A17. Quotes under a set rule (S) — done 2026-12-11
+
+- **Problem:** the manual's example (§3.6.17) is `#set quote(block: true)` followed by `#quote(attribution: [Plato])[..]`. Only the literal `#quote(block: true)[..]` becomes a blockquote today; this form is a function block.
+- **Change:** any `#quote(..)[..]` alone on its line becomes a blockquote with `attribution` (inline content) and `block` attributes.
+- **Write-back:** the arguments as read. A quote without `block: true` stays without it.
+
+#### Design notes for A8 and A9 from the manual
+
+- **Figure (A9):** Typst works out the kind from the body (§3.6.8), so store `kind` only when the file gives it.
+  - **Two forms:** the body as a positional argument (`figure(image(..), caption: [..])`, the common one) and as a trailing body. Record which was read so it writes back the same way.
+  - **Parts:** the caption is inline content. The body is an image, a table (reuse `import/table.rs`) or code. `placement`, `supplement` and `gap` are kept verbatim.
+- **Grid (A9):** the usual form is `#grid(columns: .., [a], [b])`, and its cells come through as code strings today. Parse it with the table importer.
+- **Footnote (A8):** a footnote attaches to the word before it, even across a space (§3.6.9). Make it an inline atom with an editable body. Keep the reuse form `#footnote(<fn>)` raw.
+- **Still open, as the probe shows:** `#cite(<key>)` and `#link("url")` without a body (A8); `#pagebreak()`, `#v(..)` and `#lorem(..)` drawn as crops (B9); term lists, the only markup in the manual's syntax table (§3.1.2) without a node; and calls with two bodies (`#enum(..)[x][y]`, `#grid[..][..]`).
+- **Desktop:** a bodyless call is a `functionCall` atom drawn as a crop, so a figure's caption can only be edited as source. `functionBlock` has no node view (`apps/desktop/src/editor/schema.ts:119`). Check how its name and arguments show (`#block(fill: ..)[..]`, `#columns(2)[..]`) before adding figure and quote nodes.
+
+**Order:** A16, then A12, A14 and A15, then A13 and the figure node.
+
 ## Part B — How blocks are presented and how they function
 
 ### What the screenshots show

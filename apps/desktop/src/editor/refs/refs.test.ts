@@ -68,6 +68,10 @@ test("a reference reads as its key and supplement; the document's bibliography n
   expect(referenceKey("@knuth84")).toEqual({ key: "knuth84", supplement: null })
   expect(referenceKey("@knuth84[p. 3]")).toEqual({ key: "knuth84", supplement: "p. 3" })
   expect(referenceKey("hello")).toBeUndefined()
+  // Templates cite with the function: `#cite(<key>)`, also with other arguments.
+  expect(referenceKey("#cite(<knuth84>)")).toEqual({ key: "knuth84", supplement: null })
+  expect(referenceKey("#cite(<knuth84>, form: \"prose\")")).toEqual({ key: "knuth84", supplement: null })
+  expect(referenceKey("#cite(label(\"knuth84\"))")).toBeUndefined()
   expect(bibliographyFiles(editorOf().getJSON())).toEqual(["refs.bib"])
   expect(bibliographyFiles(editorOf("= A\n").getJSON())).toBeUndefined()
 })

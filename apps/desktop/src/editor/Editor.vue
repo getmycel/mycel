@@ -23,7 +23,8 @@ import ActionMenu from "../ui/ActionMenu.vue"
 import OptionList from "../ui/OptionList.vue"
 import { popupMenu } from "../ui/menu"
 import { menuEntries, menuTarget, runMenuEntry } from "./blockMenu"
-import { topBlockAt } from "./blocks"
+import { topBlockAt, topBlocks } from "./blocks"
+import { documentTitle } from "../library/templateOptions"
 import { selectionRange } from "./selection"
 import FormatBubble from "./FormatBubble.vue"
 import { FORMAT_BUTTONS, FORMAT_MARKS, LINK_BUTTONS, applyLink, formatState, removeLink, setColor, toggleFormat, type FormatMark } from "./format"
@@ -32,7 +33,6 @@ import LinkBubble from "./LinkBubble.vue"
 import { openEditorContext } from "./editorContext"
 import { createEditorExtras } from "./extras"
 import { followLooks } from "./followLooks"
-import { loadEditorLook } from "./editorLook"
 import { useHeadingNumbers } from "./headingNumbers"
 import { problemLine, useBlockProblems } from "./blockProblems"
 import { useBlockGap } from "./blockGap"
@@ -94,8 +94,6 @@ linkKey.capturing = true
 /** Ctrl/⌘ +, − and 0 zoom the editor (`zoom.ts`). */
 const zoomKeys = zoomKeysPlugin()
 void editorZoom.load()
-// The workspace's editor look (`editorLook.ts`), when nothing has set it yet.
-void loadEditorLook()
 /** The window's editor zoom, which this editor's text, column and rendered blocks scale by. */
 const zoom = computed(() => editorZoom.get())
 watch(zoom, (value) => (shared.context.zoom.value = value), { immediate: true })
@@ -259,11 +257,34 @@ const format = computed(() => (tick.value, formatState(editor)))
 /** Moves with each layout of the document, after which places in it are read again. */
 const laidOut = ref(0)
 
-/** Headings as the template sets them: their looks, and their numbers drawn in the content layer (`headingNumbers.ts`). */
+/** The headings' numbers as the template prints them, drawn in the content layer (`headingNumbers.ts`). */
 const headingNumbers = useHeadingNumbers(editor, shared.context, tick, laidOut, (level) =>
   // The heading's typography without its margin: the number sits on its first line.
   ["font-bold text-foreground", headingSize(level)].join(" "),
 )
+
+/** A title block's classes: its own type, larger than a heading's. */
+const titleClass = computed(() => `font-bold text-foreground ${sizedText(36, 44, zoom.value)}`)
+/**
+ * The empty title blocks (`#title()`) and where the content layer draws the
+ * title `set document(title: ..)` gives over each, dimmed: the text Typst
+ * prints there. Without one, a hint.
+ */
+const documentTitles = computed(() => {
+  tick.value
+  laidOut.value
+  const text = documentTitle(template.value) ?? "Document title"
+  return topBlocks(editor.getJSON()).flatMap((block) => {
+    if (block.node.type !== "title" || block.node.content?.length) return []
+    try {
+      const box = editor.nodeRect(block.from) as { x: number } | null
+      const line = editor.coordsAtPos(block.from + 1) as { y: number } | null
+      return box && line ? [{ from: block.from, text, left: box.x, top: line.y }] : []
+    } catch {
+      return []
+    }
+  })
+})
 
 /** The last compile's problems on ordinary blocks: a rule beside each and its messages under it (`blockProblems.ts`). */
 const blockProblems = useBlockProblems(editor, shared.context, tick, laidOut)
@@ -490,6 +511,7 @@ const classes = computed(() => ({
   content: "py-8",
   nodes: {
     heading: "font-bold text-foreground mt-4",
+    title: `${titleClass.value} mt-4`,
     "heading[level=1]": headingSize(1),
     "heading[level=2]": headingSize(2),
     "heading[level=3]": headingSize(3),
@@ -534,7 +556,7 @@ const classes = computed(() => ({
     <RichEditor
       :editor="editor"
       :classes="classes"
-      :styles="{ marks: marksLook, content: contentRoom, nodes: headingNumbers.nodeStyles.value }"
+      :styles="{ marks: marksLook, content: contentRoom }"
       :placeholders="{ paragraph: EMPTY_LINE_HINT }"
       bubbleMenuPlacement="bottom"
       @contentSizeChange="(e) => { box.setContent(e.contentSize.height); laidOut++; measureSoon() }"
@@ -576,7 +598,11 @@ const classes = computed(() => ({
           :style="{ left: shown.left, top: shown.top }"
           @layout="(e) => headingNumbers.measured(shown.from, e.bounds.size.width)"
         >
-          <Text testID="heading-number" :class="shown.className" :style="shown.style">{{ shown.number }}</Text>
+          <Text testID="heading-number" :class="shown.className">{{ shown.number }}</Text>
+        </View>
+        <!-- The document's title over each empty title block, as Typst prints it there. -->
+        <View v-for="shown in documentTitles" :key="`title-${shown.from}`" testID="document-title" class="absolute opacity-50" :style="{ left: shown.left, top: shown.top }">
+          <Text :class="titleClass">{{ shown.text }}</Text>
         </View>
         <!-- Each ordinary block's problems, under it in the room its decoration leaves (`blockProblems.ts`). -->
         <View
@@ -597,6 +623,7 @@ const classes = computed(() => ({
             :template="template!"
             @save="(args) => extras.template.saveArgs(args)"
             @saveSetup="(setup) => extras.template.saveSetup(setup)"
+            @saveDocument="(args) => extras.template.saveDocument(args)"
             @openOptions="() => showDialog('options')"
           />
         </View>

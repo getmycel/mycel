@@ -11,7 +11,7 @@ const LABEL = /<([\p{L}\p{N}_][\p{L}\p{N}_:.-]*)>\s*$/u
 const INLINE_LABEL = /^<([\p{L}\p{N}_][\p{L}\p{N}_:.-]*)>$/u
 
 /** Textblocks hold inline content; the walk stops there (after reading their inline labels). */
-const TEXTBLOCKS = new Set(["paragraph", "heading", "codeBlock"])
+const TEXTBLOCKS = new Set(["paragraph", "heading", "title", "codeBlock"])
 /** Atoms: nothing to walk into. */
 const ATOMS = new Set(["mathBlock", "rawTypst", "functionCall", "image", "horizontalRule"])
 

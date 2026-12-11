@@ -229,7 +229,7 @@ test("open files are listed apart with a dot for unsaved changes; the menu shows
   await app.waitFor("id:page:Second")
 })
 
-test("the workspace dialog names a workspace and sets the editor's look", async () => {
+test("the workspace dialog renames a workspace", async () => {
   const app = await launch()
   await app.press("id:workspace-settings")
   await app.waitFor("id:workspace-dialog")
@@ -237,7 +237,6 @@ test("the workspace dialog names a workspace and sets the editor's look", async 
   expect(app.shows("Delete workspace…")).toBe(true)
   await app.clear("id:workspace-name")
   await app.type("id:workspace-name", "Home")
-  await app.press("id:editor-look:mycel")
   await app.press("id:workspace-save")
   await app.waitUntil(() => !app.shows("id:workspace-dialog"))
   await app.press("id:space-switcher")

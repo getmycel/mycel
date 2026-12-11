@@ -239,7 +239,7 @@ async function headingLooksOf(port: LooksPort, doc: RichNodeJSON, spans: readonl
   let body: BlockSpan | undefined
   for (const span of spans) {
     const node = rangeAt(doc, span.path)?.node
-    if (node?.type === "heading") headings.push({ span, node })
+    if (node?.type === "heading" || node?.type === "title") headings.push({ span, node })
     if (node?.type === "paragraph" && !body) body = span
   }
   if (!headings.length) return NO_HEADING_LOOKS

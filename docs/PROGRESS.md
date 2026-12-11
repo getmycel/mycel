@@ -6,7 +6,7 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### macOS and Windows (2026-12-11, branch `feat/windows-macos` off `main`, not committed)
+### macOS and Windows (2026-12-11, branch `feat/windows-macos` off `main`)
 
 - **Done** (DEVLOG 2026-12-11 "Starting on macOS and Windows"):
   - Windows paths come back without `\\?\` (`dunce::canonicalize`).
@@ -18,13 +18,21 @@ changed, what's next, and gotchas found.
 - **Checked:** clippy clean on Linux; the Windows-only function passes clippy for
   `x86_64-pc-windows-msvc` in a scratch crate. The crate itself can't be cross-checked here (C
   build scripts need the SDKs).
-- **Next:** wait for the changes the user has coming, then push the branch and open a pull request:
+- **Next:** the branch is pushed with a pull request, whose first run builds the Windows preview;
   `preview-builds.yml` runs on a pull request that changes it (GitHub dispatches by hand only
   workflows already on main). A failing test still lets the packages build.
   Fix what the first runs find. Then someone runs each app by hand: menus (macOS's own menu bar, ⌘
   shortcuts, ⌘Q through the close guard), file dialogs, file associations, the updater, fonts.
   Then move the jobs into `release.yml` and let `latest.json` and getmycel.dev offer them.
   Signing is a separate step: an Apple Developer ID with notarization, and a Windows certificate.
+
+### Template patterns from the Typst 0.15 manual (2026-12-11, branch `template-patterns` here and in core)
+
+- **Done:** plan items A12 and A14–A17 (templates the page defines, `#divider()`, heading and quote calls, method calls stay raw), bodyless web links and `#cite(<key>)` chips. Details and numbers in the DEVLOG.
+- **To merge:** core's `template-patterns` first (in `mycel-core-dev`), then move `ext/mycel-native/Cargo.toml`'s core `rev` to the merge and merge this branch. Republish the architecture page from `main` after.
+- **Also done:** A13: `#set document(..)` as front-matter fields (and the page name when the template gives none), and a `title` block for `#title()`, `#title[..]`.
+- **Also done:** the workspace setting "Like the template" / "Mycel's own look" is gone from the desktop app for now: the editor always uses Mycel's fonts, sizes and colours, and headings keep the template's numbers. The stored `editorLook` (workspace settings, Rust and the store) is still there, unused. Follow and the outline no longer read the block editor while the Typst source hides it.
+- **Next:** the figure node; grid, footnote and term lists after. The web app needs CSS for an empty title block (`is-document-title`, `data-document-title`).
 
 ### Preview and editor fixes (2026-12-11, on `main`)
 

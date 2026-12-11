@@ -384,23 +384,42 @@ fn page_title(doc: &Doc, blocks: &Value) -> Option<String> {
 /// content block (`[A *bold* title]`), as plain text: `*`, `_`, `` ` `` and
 /// `\` removed, trimmed, at most 80 characters. Anything else (a string, a
 /// variable, no template) gives `None`, as the web app's `autoTitle`.
+/// Without one, the title the header's `#set document(..)` gives the
+/// document, which a string may give too.
 fn template_title(doc: &Doc) -> Option<String> {
     let txn = doc.transact();
     let Some(Out::Any(template)) = txn.get_map("attrs")?.get(&txn, "template") else {
         return None;
     };
     let template = ydoc::any_to_json(&template);
-    let value = template["args"]
-        .as_array()?
-        .iter()
-        .find(|arg| arg["name"] == "title")?["value"]
-        .as_str()?;
-    let title: String = unwrap_content(value)?
+    let title_in = |args: &Value| -> Option<String> {
+        args.as_array()?
+            .iter()
+            .find(|arg| arg["name"] == "title")?["value"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let (value, document) = match title_in(&template["args"]) {
+        Some(value) => (value, false),
+        None => (title_in(&template["document"]["args"])?, true),
+    };
+    let text = match unwrap_content(&value) {
+        Some(text) => text,
+        None if document => plain_string(&value)?,
+        None => return None,
+    };
+    let title: String = text
         .chars()
         .filter(|c| !matches!(c, '*' | '_' | '`' | '\\'))
         .collect();
     let title: String = title.trim().chars().take(80).collect();
     (!title.is_empty()).then_some(title)
+}
+
+/// The text of `code` when it is one string literal without escapes.
+fn plain_string(code: &str) -> Option<&str> {
+    let inner = code.trim().strip_prefix('"')?.strip_suffix('"')?;
+    (!inner.contains(['"', '\\'])).then_some(inner)
 }
 
 /// The markup inside Typst `code` when it is one content block whose closing
@@ -3323,6 +3342,33 @@ mod tests {
         assert_eq!(title_of(&opened), "Codename");
         // Removing the template gives the heading back.
         set_page_attrs(&opened, "p", &json!({ "template": null })).unwrap();
+        assert_eq!(title_of(&opened), "Intro");
+    }
+
+    #[test]
+    fn the_document_s_title_should_name_the_page_when_the_template_gives_none() {
+        let opened = opened_page_p(true);
+        edit_page(&opened, "p", INTRO).unwrap();
+        let with_document = |template_title: Option<&str>, document_title: &str| {
+            let args: Vec<Value> = template_title
+                .map(|value| json!({ "name": "title", "value": value }))
+                .into_iter()
+                .collect();
+            json!({ "template": {
+                "package": IEEE, "items": ["ieee"], "name": "ieee", "args": args,
+                "document": { "args": [{ "name": "title", "value": document_title }], "at": 0 },
+            } })
+        };
+        set_page_attrs(&opened, "p", &with_document(None, "[A *paper*]")).unwrap();
+        assert_eq!(title_of(&opened), "A paper");
+        // The document's title may be a string.
+        set_page_attrs(&opened, "p", &with_document(None, "\"Notes\"")).unwrap();
+        assert_eq!(title_of(&opened), "Notes");
+        // The template's own title comes first.
+        set_page_attrs(&opened, "p", &with_document(Some("[Paper]"), "\"Notes\"")).unwrap();
+        assert_eq!(title_of(&opened), "Paper");
+        // Neither: the heading.
+        set_page_attrs(&opened, "p", &with_document(None, "title")).unwrap();
         assert_eq!(title_of(&opened), "Intro");
     }
 

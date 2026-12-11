@@ -8,9 +8,9 @@ import type { RichEditorSession, RichNodeJSON } from "nsh/base"
 import { computed, shallowRef } from "nsh-vue"
 import { PAGE_ENGINE } from "../../pages/pages"
 import { DEFAULT_ARGS_ATTR, defaultTemplateAttr, defaultTemplateSignature, type TemplateAttr } from "../../library/templateOptions"
-import { packageFunctions, type FunctionInfo } from "../../native/engine"
+import { definedFunctions, packageFunctions, type FunctionInfo } from "../../native/engine"
 import { setDocAttr } from "./docAttr"
-import { offeredFunctions, templateOf, templateWithArgs, templateWithSetup, type Setup } from "./template"
+import { offeredFunctions, templateOf, templateWithArgs, templateWithDocument, templateWithSetup, type Setup } from "./template"
 
 /** A package's functions, once per package for the app's life. */
 const functionsOf = new Map<string, Promise<FunctionInfo[]>>()
@@ -63,6 +63,14 @@ export function createTemplateState(editor: RichEditorSession) {
     const args = (doc.attrs?.[DEFAULT_ARGS_ATTR] as TemplateAttr["args"] | null | undefined) ?? null
     if (JSON.stringify(args) !== JSON.stringify(defaultArgs.value)) defaultArgs.value = args
     layout.value = !next && ownsLayout(doc)
+    // A template the page defines (`#let conf(..) = ..`, no package): its
+    // signature is in its own preamble, read again as the setup changes.
+    if (next && !next.package) {
+      loaded = undefined
+      const own = definedFunctions(((next.preamble as string[] | undefined) ?? []).join("\n"))
+      if (JSON.stringify(own) !== JSON.stringify(functions.value)) functions.value = own
+      return
+    }
     if (next?.package === loaded) return
     loaded = next?.package
     functions.value = []
@@ -93,5 +101,10 @@ export function createTemplateState(editor: RichEditorSession) {
     if (template.value) setDocAttr(editor, "template", templateWithSetup(template.value, setup))
   }
 
-  return { template, functions, offered, signature, optionsTemplate, optionsSignature, ownLayout: layout, saveArgs, saveSetup }
+  /** Writes the header's `#set document(..)` arguments. */
+  function saveDocument(args: TemplateAttr["args"]) {
+    if (template.value?.document) setDocAttr(editor, "template", templateWithDocument(template.value, args))
+  }
+
+  return { template, functions, offered, signature, optionsTemplate, optionsSignature, ownLayout: layout, saveArgs, saveSetup, saveDocument }
 }

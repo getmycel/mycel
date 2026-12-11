@@ -38,9 +38,10 @@ export interface SlashItem {
 
 /** The blocks the menu offers, in order. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
-  { id: "h1", label: "Heading 1", hint: "=", keywords: "title h1", command: setBlockType("heading", { level: 1 }) },
+  { id: "h1", label: "Heading 1", hint: "=", keywords: "h1", command: setBlockType("heading", { level: 1 }) },
   { id: "h2", label: "Heading 2", hint: "==", keywords: "subtitle h2", command: setBlockType("heading", { level: 2 }) },
   { id: "h3", label: "Heading 3", hint: "===", keywords: "h3", command: setBlockType("heading", { level: 3 }) },
+  { id: "title", label: "Title", hint: "#title", keywords: "document title", command: setBlockType("title") },
   { id: "bullet", label: "Bulleted list", hint: "-", keywords: "ul unordered", command: command("toggleBulletList") },
   { id: "numbered", label: "Numbered list", hint: "+", keywords: "ol ordered enum", command: command("toggleOrderedList") },
   { id: "task", label: "Task list", hint: "[ ]", keywords: "todo checkbox", command: command("toggleTaskList") },
@@ -48,7 +49,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   { id: "code", label: "Code block", hint: "```", keywords: "raw pre", command: command("toggleCodeBlock") },
   { id: "math", label: "Math", hint: "$ $", keywords: "equation formula", command: insertContent({ type: "mathBlock", attrs: { src: "" } }) },
   { id: "typst", label: "Typst code", hint: "#", keywords: "raw source function", command: insertContent({ type: "rawTypst", attrs: { source: "" } }) },
-  { id: "divider", label: "Divider", hint: "#line", keywords: "hr horizontal rule line", command: command("setHorizontalRule") },
+  { id: "divider", label: "Divider", hint: "#divider", keywords: "hr horizontal rule line divider", command: command("setHorizontalRule") },
   { id: "table", label: "Table", hint: "#table", keywords: "grid rows columns cells", command: insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
 ]
 
