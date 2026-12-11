@@ -194,13 +194,19 @@ Found by reading the manual (tutorial §2.4 and reference §3.6) against the imp
 - **Change:** also resolve the show rule's function against a `#let` the preamble defines. `Template.package` becomes optional, or `Template` gets a local marker.
 - **Write-back:** the preamble verbatim (the `#let` included), and the show rule as today.
 
-#### A13. Document metadata and `#title()` (M)
+#### A13. Document metadata and `#title()` (M) — done 2026-12-11
 
 - **Problem:** in 0.15 the title is metadata (`#set document(title: [..], author: ..)`, §3.6.6) and templates print it with `title()` (§3.6.22, tutorial §2.4.5). Today `#set document` is an opaque preamble string, and `#title()` is a bodyless function call shown as a crop.
 - **Change:**
   - Parse `#set document(..)` into fields (title, author, keywords, date, description) in the Setup box (B1). Use the title for the page name (B14).
   - Add a native title block whose text is the document title, or its own body.
 - **Write-back:** the `#set document(..)` statement in its preamble position, with unknown arguments kept verbatim. The block writes `#title()`, or `#title[..]` when it has a body of its own.
+- **Status (2026-12-11):** the metadata half is done.
+  - The importer lifts the header's first plain `#set document(..)` out of the preamble into `Template.document` (its arguments, its preamble index `at`, `multiline`). The serializer writes it back at that index.
+  - The front matter shows its arguments as a "Document" group of fields, beside the template's own options.
+  - A page with no template `title` takes the document's title as its name (`template_title` in `workspace.rs`). Unlike the template's title, the document's title may be a plain string.
+  - The title block: `#title()` and a one-line `#title[..]` are a `title` node (inline content). An empty one writes `#title()`, and the desktop editor draws the document's title over it, dimmed, in the template's look for titles; typing into it gives it a body of its own. `#title[]`, a multi-line body or any argument stays a call.
+  - Not done: a document that defines or imports its own `title` function still gets the block (its `.typ` is unaffected). The web app needs CSS for `is-document-title` to show the title it carries.
 
 #### A14. `#divider()` for horizontal rules (S) — done 2026-12-11
 

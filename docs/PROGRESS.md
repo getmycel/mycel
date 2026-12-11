@@ -6,11 +6,13 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### Template patterns from the Typst 0.15 manual (2026-12-11, branch `template-patterns` here and in core, not committed)
+### Template patterns from the Typst 0.15 manual (2026-12-11, branch `template-patterns` here and in core)
 
 - **Done:** plan items A12 and A14–A17 (templates the page defines, `#divider()`, heading and quote calls, method calls stay raw), bodyless web links and `#cite(<key>)` chips. Details and numbers in the DEVLOG.
 - **To merge:** core's `template-patterns` first (in `mycel-core-dev`), then move `ext/mycel-native/Cargo.toml`'s core `rev` to the merge and merge this branch. Republish the architecture page from `main` after.
-- **Next:** A13 (document metadata, a title block), then the figure node; grid, footnote and term lists after.
+- **Also done:** A13: `#set document(..)` as front-matter fields (and the page name when the template gives none), and a `title` block for `#title()`, `#title[..]`.
+- **Also done:** the workspace setting "Like the template" / "Mycel's own look" is gone from the desktop app for now: the editor always uses Mycel's fonts, sizes and colours, and headings keep the template's numbers. The stored `editorLook` (workspace settings, Rust and the store) is still there, unused. Follow and the outline no longer read the block editor while the Typst source hides it.
+- **Next:** the figure node; grid, footnote and term lists after. The web app needs CSS for an empty title block (`is-document-title`, `data-document-title`).
 
 ### Preview and editor fixes (2026-12-11, on `main`)
 
