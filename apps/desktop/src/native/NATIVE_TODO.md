@@ -183,7 +183,7 @@ refuses a page not open or read-only, saves against the same snapshot check as `
 
 Also lane S1 (2026-12-10), with no facade change: font requests are answered from Mycel's font store
 (`ext/fontstore.rs`, from `settle.rs`), found in the bundled files' `@mycel-native/fonts/store/` (shipped since lane N: `build.rs` lists the store as plain files, `Registry::assets_for`), the repo's
-`apps/web/public/fonts/store` or `MYCEL_FONT_STORE` (`Typst.compile` now takes `sys` for the bundled files' folder);
+`fonts/store/` at the root or `MYCEL_FONT_STORE` (`Typst.compile` now takes `sys` for the bundled files' folder);
 `Files.openRecent` drops a file that is gone and says so; the first run also seeds from the old
 `eu.snoozyman.mycel` folder.
 

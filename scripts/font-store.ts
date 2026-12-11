@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Build the self-hosted font store at `apps/web/public/fonts/store/`: fonts
+ * Build the self-hosted font store at `fonts/store/`: fonts
  * that templates name but Typst doesn't ship, plus an `index.json` mapping
  * each family (lowercase, as Typst reports it) to its files. The engine asks
  * for a family when a document names it and no loaded font has it.
@@ -157,7 +157,7 @@ async function download(path: string, attempts = 6): Promise<Uint8Array> {
   throw new Error(`${path}: ${problem} after ${attempts} attempts`);
 }
 
-const out = join(import.meta.dir, "../apps/web/public/fonts/store");
+const out = join(import.meta.dir, "../fonts/store");
 mkdirSync(out, { recursive: true });
 const index: Record<string, string[] | string> = {};
 const missing: { path: string; target: string }[] = [];

@@ -4,18 +4,19 @@ A self-hosted, **Typst-native** workspace for notes and documents. You write pag
 editor, Typst typesets them as you type, and every page is a plain `.typ` file underneath: it
 compiles with the regular `typst` CLI and works with Typst Universe templates and packages.
 
-Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), and as a native
-Linux desktop app built with [Native Shell](https://github.com/longbridge/nsh) (NSH): native GTK
+This repository is Mycel's native Linux desktop app, built with [Native Shell](https://github.com/longbridge/nsh) (NSH): native GTK
 views instead of a WebView, its screens written in Vue through
 [nsh-vue](https://github.com/Snoozyman/nsh-vue), and the native Typst engine. macOS, Windows and
-Android come later.
+Android come later. The web app (Typst compiled to WebAssembly, in a Web Worker) is
+[getmycel/mycel-web](https://github.com/getmycel/mycel-web), and the libraries both use are
+[getmycel/mycel-core](https://github.com/getmycel/mycel-core).
 
-> **Status: early.** The local single-user editor works offline in the browser and on the Linux desktop.
+> **Status: early.** The local single-user editor works offline on the Linux desktop and in the browser.
 > The server (sync, collaboration, accounts) is the next milestone.
 
 ## Get it
 
-- **In the browser:** [app.getmycel.dev](https://app.getmycel.dev).
+- **In the browser:** [app.getmycel.dev](https://app.getmycel.dev) ([mycel-web](https://github.com/getmycel/mycel-web)).
 - **On Linux:** an AppImage, `.deb` or `.rpm` from the
   [latest release](https://github.com/getmycel/mycel/releases/latest). The app updates itself
   from the releases.
@@ -43,7 +44,7 @@ Android come later.
 - **Themes.** Mycel Light and Dark plus the four Catppuccin flavours, chosen in Settings
   (Ctrl/⌘+,) or following the system. A theme is one JSON file in [`themes/`](themes/README.md),
   and every colour drawn as text is checked for 4.5:1 contrast.
-- **Works offline.** Pages live in IndexedDB (browser) or SQLite (desktop) as Yjs documents, so
+- **Works offline.** Pages live in SQLite as Yjs documents (IndexedDB in the browser), so
   sync can attach to the same data later.
 
 <table>
@@ -62,37 +63,31 @@ Android come later.
 
 ## Building
 
-You need Rust (stable), [Bun](https://bun.sh), the `wasm32-unknown-unknown` target and
-`wasm-bindgen-cli` matching the version in `core/Cargo.lock`.
+You need Rust (stable), [Bun](https://bun.sh), nsh 0.9 and the nsh-vue compiler.
 
 ```sh
 git submodule update --init           # the libraries, in core/
 bun install
-cargo fetch
-bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font store
-bun run dev                           # web app on http://localhost:5174
+bun run fonts                         # the font store the app ships, in fonts/store/
 ```
 
-The desktop app is in `apps/desktop`. It needs nsh 0.9 and the nsh-vue compiler; its
+The desktop app is in `apps/desktop`. Its
 [README](apps/desktop/README.md) has the setup and the commands to run, test and package it
 (`nsh-vue dev`, `nsh-vue test`, `nsh-vue package`). A `v*` tag builds the Linux release
-(`.github/workflows/release.yml`). The Tauri shell in `apps/desktop-mobile` is kept for Android,
-which isn't released for now.
+(`.github/workflows/release.yml`). An Android app
+will be the same NSH app once it is ready.
 
-Website (Cloudflare Workers with static assets, deployed with Wrangler):
+The landing page, getmycel.dev (a Cloudflare Worker with static assets, deployed with Wrangler):
 
 ```sh
-(cd apps/site && bun run deploy)       # getmycel.dev, the landing page
-(cd apps/web-host && bun run deploy)   # app.getmycel.dev, the web app
+(cd apps/site && bun run deploy)
 ```
 
 Tests:
 
 ```sh
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-bun run test
-bun run dev & bun run smoke           # headless end-to-end test
+(cd apps/desktop/ext/mycel-native && cargo clippy --all-targets -- -D warnings)
+(cd apps/desktop && nsh-vue test)          # the desktop app, its Rust tests included
 ```
 
 ## Layout
@@ -107,20 +102,16 @@ Clone with `git clone --recurse-submodules` (or run `git submodule update --init
 | `core/crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
 | `core/crates/convert` | `.docx` and Markdown import |
 | `core/sdk`, `core/plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
-| `core/crates/engine-wasm`, `core/packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
-| `core/packages/editor` | The Tiptap editor schema and node views |
-| `core/packages/store` | Pages as Yjs documents |
-| `apps/web` | The Vue 3 app |
 | `apps/desktop` | The desktop app: Native Shell + nsh-vue, with the native Typst engine |
-| `apps/desktop-mobile` | The Tauri 2 shell, kept for Android (not released for now) |
-| `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
+| `apps/site` | getmycel.dev, the landing page, on Cloudflare Workers |
+| `themes` | The colour themes |
 
 Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## License
 
-- **The app** (`apps/web`, `apps/desktop`, `apps/desktop-mobile`, and the server to come):
+- **The app** (`apps/desktop`, `apps/site`, and the server to come):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
 - **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and

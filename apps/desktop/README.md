@@ -35,7 +35,7 @@ nsh-vue test    # App.test.tsx and the other tests, headless
 
 `nsh-vue package` compiles the .vue files, then runs `nsh package`. Output goes to `.nsh/out/`. The first Linux build compiles the Rust runner in release mode (about 5 minutes); the other formats reuse it.
 
-Run `bun run fonts` at the repository's root first: the package ships Mycel's font store (Inter for the default template, TeX Gyre and the other families templates name; 37 MB) from `apps/web/public/fonts/store`, as plain files under `nsh/assets/@mycel-native/fonts/store/` (`ext/mycel-native/build.rs`; desktop and iOS packages, not Android's, whose bundled files aren't plain files). Without it the package has no store and documents fall back to the system's fonts; `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that a build error.
+Run `bun run fonts` at the repository's root first: the package ships Mycel's font store (Inter for the default template, TeX Gyre and the other families templates name; 37 MB) from `fonts/store/`, as plain files under `nsh/assets/@mycel-native/fonts/store/` (`ext/mycel-native/build.rs`; desktop and iOS packages, not Android's, whose bundled files aren't plain files). Without it the package has no store and documents fall back to the system's fonts; `MYCEL_REQUIRE_FONT_STORE=1` (the release workflow) makes that a build error.
 
 ```sh
 nsh-vue package --target linux                    # Mycel/ and Mycel.tar.gz, plus Mycel-<version>-linux-<arch>.tar.gz (the update archive)
@@ -52,7 +52,7 @@ Each desktop packages only on itself; none of this was run on Windows or macOS:
 - **Windows** (on Windows, with Inno Setup for the installer): `nsh-vue package --target windows` writes the directory, a `.zip` (the update archive) and `Mycel-setup.exe`. Unsigned installers trigger SmartScreen; `--sign` takes a `.pfx` for MSIX.
 - **macOS** (on a Mac): `nsh-vue package --target macos` writes an ad hoc signed `Mycel.app`. To distribute, sign with a Developer ID (`--sign "Developer ID Application: ..."`), notarize, and archive the `.app` again as `Mycel-<version>-macos-<arch>.tar.gz` before `nsh update-manifest`.
 
-What `nsh package` cannot do yet, and Main's Tauri bundle did: ship `application/vnd.mycel+zip` as a MIME type (`linux/mycel-mime.xml`; shared-mime-info only has `text/vnd.typst`, so a `.mycel` file is matched to the app only where the Tauri app's package, or that XML in `/usr/share/mime/packages/`, is installed) and the `.mycel` thumbnailer.
+What `nsh package` cannot ship yet: the `application/vnd.mycel+zip` MIME type (`linux/mycel-mime.xml`; shared-mime-info only has `text/vnd.typst`, so without it a `.mycel` file isn't matched to the app) and the `.mycel` thumbnailer (`linux/mycel.thumbnailer`, which runs `Mycel --thumbnail`). Packagers install both, to `/usr/share/mime/packages/` and `/usr/share/thumbnailers/`; the AUR packages (`mycel`, `mycel-bin`) do.
 
 ## Updates
 
@@ -74,4 +74,4 @@ https://github.com/getmycel/mycel/releases/latest/download/latest.json   (and la
 2. The `manifest` job signs `latest.json` with `NSH_UPDATE_KEY`, with the archives' URLs under the release's own download folder.
 3. Everything lands in a **draft release**. The workflow never publishes: publishing it as the latest release ships it to installed apps and to getmycel.dev's download links.
 
-This app replaced the Tauri desktop app (`apps/desktop-mobile`, now kept for Android, which is not released for now).
+This app replaced the Tauri desktop app, which was removed (with its Android shell) after Mycel 0.1.0.

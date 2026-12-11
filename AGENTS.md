@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Guidance for AI coding agents (and humans) working on **Mycel**: a self-hosted,
-Typst-native workspace (Notion alternative) for desktop, web and mobile.
+Typst-native workspace (Notion alternative). This repository is the **desktop app**; the web
+app (and its OpenCloud integration) is `getmycel/mycel-web`, the libraries `getmycel/mycel-core`.
 
 ## Start here
 
@@ -58,12 +59,8 @@ as the **`core/` submodule**. Its paths are the same as before the split, under 
 This repository is the AGPL app:
 
 - `apps/desktop`: the desktop app, Native Shell + nsh-vue (Vue single-file components compiled to native views), with the native engine in `ext/mycel-native`. Linux releases for now.
-- `apps/desktop-mobile`: the Tauri 2 shell, kept for Android (not released for now).
-- `apps/web`: the Vue 3 demo (editor + live preview, engine in a Web Worker). `/embed`
-  (`src/embed.ts`) is the same app for hosts that frame it: one file, in memory.
-- `integrations/opencloud`: an OpenCloud web app that opens `.typ` files in Mycel's `/embed`, which it
-  ships (`apps/web` `bun run build:embed`, copied to `dist/editor/`). It has its
-  own `bun install` and is outside the Bun workspace.
+- `apps/site`: getmycel.dev, the landing page (a Cloudflare Worker with static assets).
+- `themes/`: the colour themes (`themes/README.md`); the web app has the same files.
 
 ### Working with the `core/` submodule
 
@@ -86,9 +83,9 @@ This repository is the AGPL app:
     as read-only.
   - To record core's commit in the app, `bun run core:pin` (stages the clone's HEAD as the
     pointer); CI still needs that commit pushed.
-- `core/` is a Cargo workspace of its own (excluded from this one) and its packages are in this
-  Bun workspace. `bun run build:wasm`, `fonts`, `fixtures` and `test` here also run core's.
-  The WASM engine builds in `core/target/`.
+- `core/` is a Cargo workspace of its own. The desktop app uses three of its crates by path
+  (`mycel-world`, `mycel-doc-model`, `mycel-convert`); its TS packages and WASM engine are the web
+  app's business.
 - **A change to core** (a new engine message, a schema change) is two commits: commit and push
   it in `core/` on a branch of `mycel-core`, then commit the new `core` pointer here. CI can only
   check out a core commit that is pushed. Merge core's branch before the app's, and point the
@@ -99,7 +96,7 @@ The full architecture and milestones are in the planning doc. Key decisions:
 - Server: Rust/axum + Postgres, with optional Valkey/Redis.
 - Sync: Yjs/yrs.
 - Frontend: Vue 3 + Tiptap.
-- Shell: Tauri 2 on every platform.
+- Desktop (and later mobile): Native Shell (NSH) with nsh-vue; the browser runs the Vue app.
 - Auth: OIDC.
 - Self-hosted first, with all data scoped by `workspace_id`.
 
@@ -114,8 +111,9 @@ The full architecture and milestones are in the planning doc. Key decisions:
   - Library errors use `thiserror` enums. `anyhow` is only for binaries and examples.
   - Name tests by behaviour (`thing_should_do_x_when_y`).
   - Public items get `///` docs, with `# Errors` / `# Panics` sections where relevant.
-- Workspace lints live in the root `Cargo.toml` (`[workspace.lints]`). Every crate opts in
-  with `[lints] workspace = true`. `clippy.toml` allows unwrap/expect in tests.
+- The app's one crate, `apps/desktop/ext/mycel-native`, is a workspace of its own (nsh builds it);
+  clippy must be clean with `-D warnings`. The root `clippy.toml` allows unwrap/expect in tests.
+  Core's crates keep their workspace lints in `core/Cargo.toml`.
 - **Use the Rust LSP (rust-analyzer)** through the LSP tool for navigation, hover/types,
   references and symbol search before grepping the registry. Its index can lag right after
   an edit, so confirm with `cargo check`/`clippy` when it disagrees.
@@ -126,9 +124,9 @@ The full architecture and milestones are in the planning doc. Key decisions:
 ### JavaScript / TypeScript
 - Use **Bun** as the package manager, script runner and test runner (`bun install`, `bun test`,
   `bunx`). Do not use npm, pnpm or yarn.
-- Frontend: Vue 3 (Composition API) + Vite + Pinia, with Tiptap via `@tiptap/vue-3`.
-- **Follow the `vue-best-practices` skill** for Vue code in `apps/web/`: load it before
-  writing or reviewing `.vue` files or composables.
+- The desktop app's screens are Vue single-file components that nsh-vue compiles to NSH's TSX;
+  NSH's own rules (the `nsh` and `nsh-design-guides` skills) apply, and the `vue-best-practices`
+  skill where they agree.
 
 ### Typst
 - Typst output must stay **portable**. A `.typ` exported by Mycel must compile with the plain
@@ -139,34 +137,20 @@ The full architecture and milestones are in the planning doc. Key decisions:
 ## Commands
 
 ```sh
-cargo clippy --workspace --all-targets -j 6 -- -D warnings   # lint the Tauri app (must be clean)
-cargo test --workspace -j 6                                  # Tauri app tests
+(cd apps/desktop/ext/mycel-native && cargo clippy --all-targets -j 6 -- -D warnings)   # lint the desktop app's crate (must be clean)
+(cd apps/desktop && nsh-vue check && nsh-vue test)          # the desktop app: types, its crate's cargo tests, its tests
 (cd core && cargo clippy --workspace --all-targets -j 6 -- -D warnings && cargo test --workspace -j 6)   # the libraries
 (cd core && cargo run -p mycel-world --release --example compile -- examples/repo-card.typ out.pdf)
 (cd core && cargo run -p mycel-doc-model --release --example templates -- charged-ieee ilm)   # template gate
-bun run fixtures                                             # regenerate editor fixtures (in core)
-(cd core/packages/editor && bun test && bunx tsc -p .)       # editor schema tests
-bun run build:wasm && bun run fonts                          # WASM engine + runtime fonts + font store
-bun run test                                                 # editor + engine (WASM) + store + web tests
-bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test (MYCEL_PORT moves both)
-bun run offline                                              # production build + service worker offline test (vite preview :4174)
-(cd apps/web && bun run build && bun e2e/csp.ts)             # the desktop CSP (from tauri.conf.json) against the built app in Chromium
-(cd apps/web && bun run build && bun e2e/embed.ts)           # /embed: framed from another origin, message protocol, _headers CSPs
-(cd integrations/opencloud && bun install && bun run check:types && bun run build && bun run test)   # OpenCloud app with Mycel bundled → dist/, tested under OpenCloud's CSP
-# desktop app with the native engine: self-test (report in apps/web/selftest-results.json)
-(cd apps/desktop-mobile && cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}')
+bun run fonts                                                # the font store the app ships (fonts/store/)
 ```
 
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`, with the `core/`
-submodule checked out: a Rust job (clippy, tests of the Tauri app; the libraries' own clippy and
-tests run in `mycel-core`'s CI) and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed and CSP e2e, and
-the OpenCloud app's types, build and e2e). On pushes to `main`, once both pass, `deploy-app` deploys
-that web build to app.getmycel.dev (`apps/web-host`, Wrangler, repo secrets `CLOUDFLARE_API_TOKEN`
-and `CLOUDFLARE_ACCOUNT_ID`). Cloudflare's own Git builds can't make the app: they have no Rust.
-`smoke` and `offline` need a dev or preview server and
-are not in CI; run them locally. A change to the commands above may need the same change there.
+submodule checked out: a Rust job (clippy of the desktop app's crate; the libraries' own clippy
+and tests run in `mycel-core`'s CI) and an NSH job (`nsh-vue check` and `nsh-vue test`, the
+crate's cargo tests included). A change to the commands above may need the same change there.
 
 Other workflows: `release.yml` (a `v*` tag: draft release of the NSH desktop app, Linux for now,
 with its signed `latest.json`), `triage.yml` and `claude.yml` (Claude on new issues and on
@@ -191,9 +175,8 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
   `core/`), release core if you hold it, then `git worktree remove --force` it (git refuses a
   worktree with a submodule without `--force`, so check `git status` first; it removes the
   symlink, not the clone) and delete the branch.
-- **After merging a `main` that moved `core`:** `bun run core:link` again, then `bun install`.
-  Bring the clone to the new pointer only while holding the claim; `bun run build:wasm`
-  after that.
+- **After merging a `main` that moved `core`:** `bun run core:link` again. Bring the clone to
+  the new pointer only while holding the claim.
 - **Only the branch's owner rewrites its history.** While working, merge `origin/main` into the
   branch instead of rebasing. Rebase once, just before merging, and push with
   `--force-with-lease`. A branch someone else rebased is reset onto the remote, not merged.
@@ -201,11 +184,8 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
   status". `docs/DEVLOG.md` gets new dated entries at the end and nothing else. Republish the
   architecture page from `main`, after the merge.
 - **One heavy build at a time.** The dev machine has 14 GB of memory: two `cargo` or WASM builds
-  at once run it out. Each worktree keeps its own `target/` (a shared one makes builds wait on
+  at once run it out, across this repository and `getmycel/mycel-web`. Run them through
+  `scripts/build-lock.sh` (one machine-wide lock). Each worktree keeps its own `target/` (a shared one makes builds wait on
   each other and rebuild on every switch); sccache shares compiled dependencies between them.
-- **Ports:** `bun run dev` uses 5174, which the Tauri shell expects. In a second worktree, set
-  `MYCEL_PORT` (e.g. `MYCEL_PORT=5184 bun run dev`, then `MYCEL_PORT=5184 bun run smoke`). The
-  self-serving e2e scripts have fixed ports (`offline` 4174, `csp` 4175, `embed` 4176), so run
-  each in one worktree at a time.
 - **Merge in small pieces.** Merge a branch once CI passes and it has been tried by hand.
 
