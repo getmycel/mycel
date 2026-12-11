@@ -52,6 +52,12 @@ export type BlockProblems = Map<number, ProblemsOfBlock>
 export interface BlockLook {
   /** The atom's source as the compile saw it: the look belongs to the node only while it still holds it. */
   source: string
+  /**
+   * The block's Typst in the compiled source. A call opened as raw Typst and
+   * put back unchanged compiles the same, so nothing compiles again: the raw
+   * block takes the call's look by this.
+   */
+  typst?: string
   /** Its crops, one per page it reaches; empty when it drew nothing. */
   crops: BlockCrop[]
 }
@@ -293,11 +299,14 @@ export async function computeLooks(
   })
   const blocks = new Map<number, BlockLook>()
   const ranges = rendered.map(({ span }) => [span.start, span.end] as const)
+  // Spans are UTF-8 byte offsets.
+  const bytes = new TextEncoder().encode(compiled)
+  const typstOf = (span: BlockSpan) => new TextDecoder().decode(bytes.subarray(span.start, span.end))
   const regions = rendered.length ? await port.editorRegions(ranges) : null
   if (regions) {
     const images = new Map(regions.pages.map((page) => [page.page, page.image]))
     const laidOut = await oneColumnCrops(port, compiled, serialized.spans, ranges, regions, pageSizes, layout.column, layout.cache, layout.density ?? CROP_PIXELS_PER_PT)
-    rendered.forEach(({ path, node }, i) => {
+    rendered.forEach(({ path, node, span }, i) => {
       const crops = laidOut.get(i) ?? (regions.rects[i] ?? []).flatMap((rect) => {
         const image = images.get(rect.page) ?? pages[rect.page]
         const page = pageSizes[rect.page]
@@ -305,7 +314,7 @@ export async function computeLooks(
         return [{ image, page, x: rect.x, y: rect.y, width: rect.width, height: rect.height }]
       })
       const at = rangeAt(doc, path)
-      if (at) blocks.set(at.from, { source: atomSource(node), crops })
+      if (at) blocks.set(at.from, { source: atomSource(node), typst: typstOf(span), crops })
     })
   }
   return { blocks, problems: problemsIn(doc, serialized.spans, issues), headings: await headingLooksOf(port, doc, serialized.spans) }

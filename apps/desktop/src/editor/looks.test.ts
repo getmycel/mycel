@@ -39,8 +39,8 @@ test("a rendered block gets its crop by position, cut from the preview's page, a
   const calls: string[] = []
   const looks = await computeLooks(port(calls), doc, SOURCE, [], [PAGE], ["data:image/png;base64,AA"])
   expect(calls).toEqual(["[[4,11],[13,22]]"])
-  expect(looks?.blocks.get(4)).toEqual({ source: "x^2", crops: [{ image: "data:image/png;base64,AA", page: PAGE, x: 10, y: 20, width: 50, height: 12 }] })
-  expect(looks?.blocks.get(5)).toEqual({ source: "// a note", crops: [] })
+  expect(looks?.blocks.get(4)).toEqual({ source: "x^2", typst: "$ x^2 $", crops: [{ image: "data:image/png;base64,AA", page: PAGE, x: 10, y: 20, width: 50, height: 12 }] })
+  expect(looks?.blocks.get(5)).toEqual({ source: "// a note", typst: "// a note", crops: [] })
 })
 
 test("looks of a compile of other text are none: its offsets don't point into this document", async () => {

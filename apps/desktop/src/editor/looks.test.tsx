@@ -70,3 +70,31 @@ test("a rendered call edits as raw Typst with its render above, live, and Escape
   await app.waitUntil(() => app.count("label:Typst source") === 0 && !app.texts().some((t) => t.includes("#v(1pt)")))
   await app.waitFor("id:block-render")
 })
+
+test("a labelled figure opened and closed with Escape shows its render again", async () => {
+  const app = await open("./fixture/LooksApp.tsx", DESKTOP)
+  await app.waitFor("id:page-1")
+  await app.press("id:editor >> text:More text.")
+  await app.keyboard.press("mod+end")
+  await app.type("id:editor", "\n")
+  await app.paste("id:editor", {
+    text: [
+      "#figure(",
+      "  table(",
+      "    columns: (1fr, 2fr),",
+      "    table.header([*Category*], [*Description*]),",
+      "    [Organisational], [Lack of skills],",
+      "  ),",
+      "  caption: [Barriers],",
+      ") <tab-barriers>",
+      "",
+      "As shown in @tab-barriers, done.",
+    ].join("\n"),
+  })
+  await app.waitFor("id:block-render", { timeout: 10_000 })
+  await app.press("id:block-render")
+  await app.waitFor("label:Typst source")
+  await app.keyboard.press("escape")
+  await app.waitUntil(() => app.count("label:Typst source") === 0)
+  await app.waitFor("id:block-render", { timeout: 10_000 })
+})

@@ -131,6 +131,16 @@ const before = shallowRef<BlockLook | null>(null)
 const problems = shallowRef<readonly BlockProblem[]>([])
 /** The last compile's look at this place, whatever source it was for: what a call just turned into raw Typst drew. */
 const atPlace = shallowRef<BlockLook | null>(null)
+/** Whether `typst`, a block's text in the compiled source (its label after it), is this raw block's `own` source. */
+function sameTypst(typst: string, own: string): boolean {
+  const label = (props.node.attrs as { label?: unknown } | null)?.label
+  const text = typst.trim()
+  if (text === own.trim()) return true
+  // The label is kept with its brackets (`<fig-a>`).
+  if (typeof label !== "string" || !label) return false
+  const bracketed = label.startsWith("<") ? label : `<${label}>`
+  return text === `${own.trim()} ${bracketed}`
+}
 watch(
   () => [contextOf(props)?.looks.value, atomSource(props.node)] as const,
   ([looks, own]) => {
@@ -138,7 +148,9 @@ watch(
     if (!looks || pos === null || pos === undefined) return
     const found = looks.blocks.get(pos)
     atPlace.value = found ?? null
-    if (found && found.source === own && found !== look.value) {
+    // Its own look, or (raw Typst) the look of a block that compiled to the same Typst: a call it was opened from.
+    const mine = found && (found.source === own || (props.node.type === "rawTypst" && found.typst !== undefined && sameTypst(found.typst, own)))
+    if (found && mine && found !== look.value) {
       before.value = look.value
       look.value = found
     }
