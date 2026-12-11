@@ -90,9 +90,19 @@ fn new_engine() -> Engine {
     engine
         .world
         .set_context("page.json", br#"{"title":"Mycel demo"}"#.to_vec());
+    // A package's functions may be asked for before the first compile, and
+    // importing one whose parameter defaults to `datetime.today()` fails
+    // without a date.
+    set_today(&mut engine);
     // Pages are drawn as PNGs (`pages`): no SVG for a page that stayed.
     engine.set_reuse_pages(true);
     engine
+}
+
+/// Gives `engine` today's date ([`details::today`]) for `datetime.today()`.
+fn set_today(engine: &mut Engine) {
+    let (year, month, day) = details::today();
+    engine.world.set_today(year, month, day);
 }
 
 /// Engine `id`, made on first use.
@@ -396,9 +406,8 @@ impl Typst {
             let engine = Arc::clone(&engine);
             blocking(move || {
                 let main = preview::main_of(&source, default_args.as_deref());
-                let (year, month, day) = details::today();
                 let mut engine = lock(&engine);
-                engine.world.set_today(year, month, day);
+                set_today(&mut engine);
                 engine.world.set_main(&main);
                 engine
                     .world
@@ -934,6 +943,23 @@ mod font_tests {
         assert_eq!(faces(&engine), before, "the old library's font is gone");
         assert!(Arc::ptr_eq(&engine, &self::engine(ID)), "the same engine, for whoever holds it");
         Typst::close(ID);
+    }
+
+    #[test]
+    fn a_new_engine_should_list_a_package_s_functions_whose_default_is_today_before_a_compile() {
+        const SPEC: &str = "@local/dated:0.1.0";
+        let files = [
+            ("typst.toml", "[package]\nname = \"dated\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n"),
+            // Evaluated at import: `datetime.today()` is `none` without a date.
+            ("lib.typ", "#let thesis(date: datetime.today(), body) = body\n"),
+        ];
+        let mut engine = new_engine();
+        for (path, text) in files {
+            engine.world.add_package_file(SPEC, path, text.as_bytes().to_vec()).unwrap();
+        }
+        let found = engine.package_functions(SPEC).unwrap();
+        let names: Vec<&str> = found.functions.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["thesis"]);
     }
 
     #[test]

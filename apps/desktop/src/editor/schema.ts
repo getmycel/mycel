@@ -45,6 +45,10 @@ const MycelAttributes = defineExtension({
     // other named arguments (`stroke`, `inset`, ..) as `[{ name, value }]`,
     // as `crates/doc-model/src/import/table.rs` reads them.
     { types: ["table"], attributes: { columns: { default: null }, args: { default: null } } },
+    // Tiptap's link has these too, and the pages its editors wrote keep
+    // them: NSH's link has `href` and `title` only, so without them a page
+    // would lose them on its way through this editor (and open read-only).
+    { types: ["link"], attributes: { target: { default: null }, rel: { default: null }, class: { default: null } } },
   ],
 })
 

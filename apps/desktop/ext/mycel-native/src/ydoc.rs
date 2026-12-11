@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use mycel_doc_model::kind;
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 use yrs::encoding::write::Write as _;
@@ -240,17 +241,36 @@ fn attrs_of(node: &Value) -> Option<&Map<String, Value>> {
     node["attrs"].as_object()
 }
 
-/// y-tiptap's `equalAttrs`: the same non-null keys with the same values;
-/// objects compared alike, all the way down.
-fn equal_attrs(a: Option<&Map<String, Value>>, b: Option<&Map<String, Value>>) -> bool {
+/// Whether `value` is what the editor gives attribute `key` of a `kind`
+/// node by default where Mycel's document leaves it out: a table cell's
+/// span of 1 (`crates/doc-model` writes a span only above 1; the editor's
+/// cells default theirs to 1).
+fn is_editor_default(kind: &str, key: &str, value: &Value) -> bool {
+    matches!(kind, kind::TABLE_CELL | kind::TABLE_HEADER)
+        && matches!(key, "colspan" | "rowspan")
+        && value.as_i64() == Some(1)
+}
+
+/// Attribute `key` of a `kind` node as it counts: no value for `null` and
+/// for [`is_editor_default`]. Here this port differs from y-tiptap, which
+/// would write the editor's defaults: so a page stored either way, with a
+/// span of 1 or none, writes back from the editor as no change.
+fn attr_value<'a>(kind: &str, key: &str, value: Option<&'a Value>) -> Option<&'a Value> {
+    value.filter(|v| !v.is_null() && !is_editor_default(kind, key, v))
+}
+
+/// y-tiptap's `equalAttrs` for a `kind` node or mark: the same keys with a
+/// value ([`attr_value`]), the same values; objects compared alike, all the
+/// way down.
+fn equal_attrs(kind: &str, a: Option<&Map<String, Value>>, b: Option<&Map<String, Value>>) -> bool {
     let empty = Map::new();
     let (a, b) = (a.unwrap_or(&empty), b.unwrap_or(&empty));
-    let set = |m: &Map<String, Value>| m.iter().filter(|(_, v)| !v.is_null()).count();
+    let set = |m: &Map<String, Value>| m.iter().filter(|(k, v)| attr_value(kind, k, Some(v)).is_some()).count();
     set(a) == set(b)
-        && a.iter().filter(|(_, v)| !v.is_null()).all(|(key, l)| {
+        && a.iter().filter(|(k, v)| attr_value(kind, k, Some(v)).is_some()).all(|(key, l)| {
             key == "ychange"
-                || match (l, b.get(key)) {
-                    (Value::Object(l), Some(Value::Object(r))) => equal_attrs(Some(l), Some(r)),
+                || match (l, attr_value(kind, key, b.get(key))) {
+                    (Value::Object(l), Some(Value::Object(r))) => equal_attrs("", Some(l), Some(r)),
                     (l, Some(r)) => l == r,
                     (_, None) => false,
                 }
@@ -272,7 +292,7 @@ fn equal_node<T: ReadTxn>(y: &XmlOut, p: &PChild<'_>, txn: &T) -> bool {
         {
             let children = normalize(node);
             element.len(txn) as usize == children.len()
-                && equal_attrs(Some(&element_attrs(element, txn)), attrs_of(node))
+                && equal_attrs(node_type(node), Some(&element_attrs(element, txn)), attrs_of(node))
                 && element
                     .children(txn)
                     .zip(&children)
@@ -305,7 +325,7 @@ fn equal_text<T: ReadTxn>(text: &XmlTextRef, run: &[&Value], txn: &T) -> bool {
                         .find(|m| node_type(m) == mark_name(key))
                         .is_some_and(|mark| {
                             let value = any_to_json(value);
-                            equal_attrs(value.as_object(), attrs_of(mark))
+                            equal_attrs(node_type(mark), value.as_object(), attrs_of(mark))
                         })
                 })
         })
@@ -362,8 +382,11 @@ fn utf16_len(s: &str) -> u32 {
 
 /// Fills new element `element` with `node`'s attributes and content.
 fn fill_element(txn: &mut TransactionMut, element: &XmlElementRef, node: &Value) {
+    let kind = node_type(node);
     for (key, value) in attrs_of(node).into_iter().flatten() {
-        if !value.is_null() && key != "ychange" {
+        if let Some(value) = attr_value(kind, key, Some(value))
+            && key != "ychange"
+        {
             element.insert_attribute(txn, key.as_str(), json_to_any(value));
         }
     }
@@ -472,17 +495,22 @@ fn update_element(txn: &mut TransactionMut, element: &XmlElementRef, node: &Valu
     let had = element_attrs(element, txn);
     let empty = Map::new();
     let wanted = attrs_of(node).unwrap_or(&empty);
+    let kind = node_type(node);
     for (key, value) in wanted {
-        if value.is_null() {
-            if had.contains_key(key) {
-                element.remove_attribute(txn, &key.as_str());
+        let value = attr_value(kind, key, Some(value));
+        if value == attr_value(kind, key, had.get(key)) {
+            continue;
+        }
+        match value {
+            None if had.contains_key(key) => element.remove_attribute(txn, &key.as_str()),
+            Some(value) if key != "ychange" => {
+                element.insert_attribute(txn, key.as_str(), json_to_any(value));
             }
-        } else if key != "ychange" && had.get(key) != Some(value) {
-            element.insert_attribute(txn, key.as_str(), json_to_any(value));
+            _ => {}
         }
     }
-    for key in had.keys() {
-        if !wanted.contains_key(key) {
+    for (key, value) in &had {
+        if !wanted.contains_key(key) && attr_value(kind, key, Some(value)).is_some() {
             element.remove_attribute(txn, &key.as_str());
         }
     }

@@ -49,3 +49,12 @@ test("a table cell holds paragraphs only, as a Typst cell does", () => {
   expect(editor.findParentNode("tableHeader", 4)).not.toBe(null)
   expect(editor.can(setBlockType("heading", { level: 1 }))).toBe(false)
 })
+
+test("a link keeps the target and rel Tiptap's editors gave it", () => {
+  const link = { href: "https://example.com", target: "_blank", rel: "noopener noreferrer nofollow" }
+  const text = { type: "text", text: "site", marks: [{ type: "link", attrs: link }] }
+  const blocks = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [text] }] })
+  const editor = createRichEditor({ extensions: mycelExtensions(), content: blocks, format: "json" })
+  const back = editor.getJSON() as { content: { content: { marks: { attrs: Record<string, unknown> }[] }[] }[] }
+  expect(back.content[0]?.content[0]?.marks[0]?.attrs).toMatchObject(link)
+})

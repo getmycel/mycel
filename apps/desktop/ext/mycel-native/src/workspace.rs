@@ -3087,6 +3087,80 @@ mod tests {
         }
     }
 
+    /// A page document holding `blocks` as stored.
+    fn stored(blocks: Value) -> Doc {
+        let doc = ydoc::new_doc();
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json!({ "type": "doc", "content": blocks }));
+        doc
+    }
+
+    /// Where writing `blocks`, as the editor gives them, into `doc` would change it.
+    fn editor_change(doc: &Doc, blocks: Value) -> Option<String> {
+        let editor = json!({ "type": "doc", "content": blocks }).to_string();
+        would_change(doc, &blocks_from_editor(&editor).unwrap())
+    }
+
+    /// A one-cell table: its header cell with `attrs`, as the editor or the store has it.
+    fn header_table(attrs: Value) -> Value {
+        json!([{ "type": "table", "attrs": { "columns": 1 }, "content": [{ "type": "tableRow", "attrs": { "height": null }, "content": [
+            { "type": "tableHeader", "attrs": attrs, "content": [
+                { "type": "paragraph", "attrs": { "id": null, "tight": null, "label": null },
+                  "content": [{ "type": "text", "text": "Name" }] }] }] }] }])
+    }
+
+    /// A header cell as the editor gives it: its spans and width at their defaults.
+    fn editor_cell(colspan: i64) -> Value {
+        json!({ "colspan": colspan, "rowspan": 1, "colwidth": null, "align": null })
+    }
+
+    #[test]
+    fn a_cell_stored_without_spans_should_open_editable_with_the_editor_s_spans_of_one() {
+        let doc = stored(header_table(json!({})));
+        assert_eq!(editor_change(&doc, header_table(editor_cell(1))), None);
+    }
+
+    #[test]
+    fn a_cell_stored_with_spans_of_one_should_open_editable() {
+        let doc = stored(header_table(json!({ "colspan": 1, "rowspan": 1 })));
+        assert_eq!(editor_change(&doc, header_table(editor_cell(1))), None);
+    }
+
+    #[test]
+    fn a_cell_whose_span_the_editor_lost_should_be_a_change() {
+        let doc = stored(header_table(json!({ "colspan": 2 })));
+        assert!(editor_change(&doc, header_table(editor_cell(1))).is_some());
+    }
+
+    /// A paragraph linking to example.com, the link's attributes `attrs`.
+    fn linked(attrs: Value) -> Value {
+        json!([{ "type": "paragraph", "content": [
+            { "type": "text", "text": "site", "marks": [{ "type": "link", "attrs": attrs }] }] }])
+    }
+
+    /// A link's attributes as Tiptap's editors (the web and Tauri apps) store them.
+    fn tiptap_link() -> JsonMap<String, Value> {
+        let attrs = json!({ "href": "https://example.com", "target": "_blank", "rel": "noopener noreferrer nofollow" });
+        attrs.as_object().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn a_tiptap_link_should_open_editable_when_the_editor_keeps_its_target_and_rel() {
+        let doc = stored(linked(Value::Object(tiptap_link())));
+        // As `schema.ts` declares them on the link: unset ones `null`.
+        let mut editor = tiptap_link();
+        editor.insert("class".into(), Value::Null);
+        editor.insert("title".into(), Value::Null);
+        assert_eq!(editor_change(&doc, linked(Value::Object(editor))), None);
+    }
+
+    #[test]
+    fn a_tiptap_link_should_be_a_change_when_the_editor_drops_its_target_and_rel() {
+        let doc = stored(linked(Value::Object(tiptap_link())));
+        let editor = json!({ "href": "https://example.com", "title": null });
+        assert!(editor_change(&doc, linked(editor)).is_some());
+    }
+
     const IEEE: &str = "@preview/charged-ieee:0.1.4";
 
     fn ieee() -> Value {
@@ -3184,6 +3258,29 @@ mod tests {
         assert_eq!(unwrap_content("\"x\""), None);
         assert_eq!(unwrap_content("[open"), None);
         assert_eq!(unwrap_content("[ü]"), Some("ü"));
+    }
+
+    #[test]
+    fn a_template_page_with_a_spanless_header_cell_should_open_editable_and_take_its_template_s_title_on_an_edit() {
+        let mut opened = empty_workspace();
+        // Named after its package when made, its title following content.
+        tree::create(&opened.index, "p", "samk-templates", None, "page", 1).unwrap();
+        let doc = ydoc::new_doc();
+        let before = doc.transact().snapshot();
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        let blocks = json!({ "type": "doc", "content": header_table(json!({})) });
+        ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &blocks);
+        let attrs = doc.get_or_insert_map("attrs");
+        attrs.insert(&mut doc.transact_mut(), "template", ydoc::json_to_any(&titled("[Thesis]")["template"]));
+        save(&opened.store, &opened.page_name("p"), &doc, &before).unwrap();
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        // What `Pages::check` decides, with the editor's document.
+        let writable = editor_change(&doc, header_table(editor_cell(1))).is_none();
+        opened.pages.insert("p".into(), (doc, writable));
+        let mut typed = header_table(editor_cell(1));
+        typed[0]["content"][0]["content"][0]["content"][0]["content"][0]["text"] = json!("Names");
+        edit_page(&opened, "p", &json!({ "type": "doc", "content": typed }).to_string()).unwrap();
+        assert_eq!(title_of(&opened), "Thesis");
     }
 
     #[test]
