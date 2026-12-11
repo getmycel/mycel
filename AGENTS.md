@@ -157,7 +157,9 @@ an NSH job (`scripts/fonts.sh`, then `nsh-vue check` and `nsh-vue test`, the cra
 included). A change to the commands above may need the same change there.
 
 Other workflows: `release.yml` (a `v*` tag: draft release of the NSH desktop app, Linux for now,
-with its signed `latest.json`), `triage.yml` and `claude.yml` (Claude on new issues and on
+with its signed `latest.json`), `preview-builds.yml` (macOS and Windows builds as workflow
+artifacts, run by hand or by a pull request that changes it; not released until tried by hand),
+`triage.yml` and `claude.yml` (Claude on new issues and on
 `@claude`, on the maintainer's quota; new labels go in `.github/triage/label.sh` and on GitHub),
 and `outside-prs.yml` (closes pull requests from non-collaborators: code contributions aren't
 accepted yet, see `CONTRIBUTING.md`).
