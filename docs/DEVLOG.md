@@ -1598,3 +1598,17 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
   (`jump-skip-outline`); not looked into.
 - **Not done:** nothing has been compiled on macOS or Windows yet, and nobody has run either
   app. The workflow waits for other changes to land before its first run.
+
+## 2026-12-11: The first Windows build (PR #29)
+
+- **Windows builds.** Preview builds run 48841171536 packaged `Mycel-setup.exe` (Inno Setup,
+  44 MB), `Mycel.zip` (the folder, with the font store) and the update archive
+  `Mycel-0.1.0-windows-x86_64.zip`, the same bytes as `Mycel.zip`. A copy went to the user's
+  OpenCloud for trying by hand. Nobody has run it yet.
+- **What the first runs found:** Git Bash on the runner has no `unzip` (7-Zip now). Symlink
+  tests used `std::os::unix` (now Unix-only). Two TS tests used `/tmp` and `/no/such/…`, which
+  on Windows don't exist or aren't full paths (now per platform). Otherwise tests passed: 729
+  passed, 2 failed, 69 skipped. The editor test that fails locally against the core patch passed
+  there.
+- **macOS** got through check and tests, then hit the job's 90-minute limit while packaging on a
+  cold cache; the limit is now three hours.
