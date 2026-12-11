@@ -48,7 +48,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   { id: "code", label: "Code block", hint: "```", keywords: "raw pre", command: command("toggleCodeBlock") },
   { id: "math", label: "Math", hint: "$ $", keywords: "equation formula", command: insertContent({ type: "mathBlock", attrs: { src: "" } }) },
   { id: "typst", label: "Typst code", hint: "#", keywords: "raw source function", command: insertContent({ type: "rawTypst", attrs: { source: "" } }) },
-  { id: "divider", label: "Divider", hint: "#line", keywords: "hr horizontal rule line", command: command("setHorizontalRule") },
+  { id: "divider", label: "Divider", hint: "#divider", keywords: "hr horizontal rule line divider", command: command("setHorizontalRule") },
   { id: "table", label: "Table", hint: "#table", keywords: "grid rows columns cells", command: insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
 ]
 

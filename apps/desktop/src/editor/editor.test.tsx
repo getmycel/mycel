@@ -31,9 +31,9 @@ test("$$ and --- make display math and a divider, $x$ inline math", async () => 
   await app.waitUntil(() => source(app).includes("see $a^2$"))
   expect(source(app)).not.toContain("\\$")
   await app.type("id:editor", "\n---")
-  await app.waitUntil(() => source(app).includes("#line("))
+  await app.waitUntil(() => source(app).includes("#divider()"))
   await app.type("id:editor", "$$ ")
-  await app.waitUntil(() => /#line\([^\n]*\)\n\n\$\s*\$/.test(source(app)))
+  await app.waitUntil(() => /#divider\(\)\n\n\$\s*\$/.test(source(app)))
   // The new empty block's source opens at once.
   await app.waitFor("label:Math source")
 })

@@ -39,6 +39,13 @@ const MycelAttributes = defineExtension({
       },
     },
     { types: ["doc"], attributes: { template: { default: null }, defaultTemplateArgs: { default: null } } },
+    // The arguments of a heading or quote read from its call
+    // (`#heading(numbering: none)[..]`, `#quote(attribution: ..)[..]`) as
+    // `[{ name, value }]`, and a quote's one-line body (`inline`).
+    { types: ["heading", "blockquote"], attributes: { args: { default: null, keepOnSplit: false } } },
+    { types: ["blockquote"], attributes: { inline: { default: null } } },
+    // `"line"` for a rule read as `#line(length: 100%)`, which it writes back.
+    { types: ["horizontalRule"], attributes: { form: { default: null } } },
     // Typst code, as `50%`: not Tiptap's number of pixels.
     { types: ["image"], attributes: { width: { default: null } } },
     // A table's `columns:` (a count, or track sizes as Typst code) and its
