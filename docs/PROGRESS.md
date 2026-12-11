@@ -6,6 +6,26 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### macOS and Windows (2026-12-11, branch `feat/windows-macos` off `main`)
+
+- **Done** (DEVLOG 2026-12-11 "Starting on macOS and Windows"):
+  - Windows paths come back without `\\?\` (`dunce::canonicalize`).
+  - `datetime.today()` is in local time on Windows.
+  - The file notice names a file by its name on Windows.
+  - The maximized-window workaround runs on Linux only.
+  - `.github/workflows/preview-builds.yml` (run by hand) checks, tests and packages both
+    platforms into artifacts that releases don't use. `release.yml`'s `if: false` jobs are gone.
+- **Checked:** clippy clean on Linux; the Windows-only function passes clippy for
+  `x86_64-pc-windows-msvc` in a scratch crate. The crate itself can't be cross-checked here (C
+  build scripts need the SDKs).
+- **Next:** the branch is pushed with a pull request, whose first run builds the Windows preview;
+  `preview-builds.yml` runs on a pull request that changes it (GitHub dispatches by hand only
+  workflows already on main). A failing test still lets the packages build.
+  Fix what the first runs find. Then someone runs each app by hand: menus (macOS's own menu bar, ⌘
+  shortcuts, ⌘Q through the close guard), file dialogs, file associations, the updater, fonts.
+  Then move the jobs into `release.yml` and let `latest.json` and getmycel.dev offer them.
+  Signing is a separate step: an Apple Developer ID with notarization, and a Windows certificate.
+
 ### Template patterns from the Typst 0.15 manual (2026-12-11, branch `template-patterns` here and in core)
 
 - **Done:** plan items A12 and A14–A17 (templates the page defines, `#divider()`, heading and quote calls, method calls stay raw), bodyless web links and `#cite(<key>)` chips. Details and numbers in the DEVLOG.

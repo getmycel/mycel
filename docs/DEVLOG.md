@@ -1562,3 +1562,53 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Why:** with the template's Aptos at 16 px on a 125% display, the content layer's heading numbers lost a row of pixels at the top. `GSK_RENDERER=cairo` drew them whole, so it is GTK's GPU renderer: NSH says GSK bounds a text node by its unhinted ink and draws it hinted, about a pixel beyond (`nsh-platform-linux-0.9.0/src/view.rs:569`). A digits-only node has nothing taller to make room. An invisible tall glyph can't help: NSH starts a new text node at each colour change (`text.rs:2440`). The number in Mycel's own look hasn't been checked for the same cut.
 - **Follow and the outline:** while the Typst source shows, the block editor stays mounted under it, hidden (`SourcePane.vue`), and still reports scrolls and places. Follow moved the preview by them (it flashed to another page on each switch) and the outline marked the last heading. Now `jump.ts` doesn't follow while `sourceOpen`, and after the source closes waits `QUIET` for the editor to find its place before lining up (`sourceClosed`); the rail doesn't read the current heading meanwhile (`rail.ts` `hidden`).
 - **Checks:** `nsh-vue check`; `nsh-vue test` 734 passed, 0 failed, 69 skipped.
+
+## 2026-12-11: Starting on macOS and Windows (branch `feat/windows-macos`)
+
+- **What NSH needs:** each desktop packages only on itself, so the dev machine (Linux) can't
+  build or run either. `nsh package --target macos` writes an ad hoc signed `.app` (`--arch
+  universal` for both kinds of Mac); `--target windows` writes `Mycel\` (`Mycel.exe` and
+  `nsh\`), a `.zip` and, when Inno Setup 6 is installed, `Mycel-setup.exe` (a per-user
+  installer). A mixed app's Windows runner is built with Visual Studio's C++ tools. The nsh
+  0.9.0 Windows archive holds `nsh/bin/nsh.exe` and `nsh/runtime/windows/`; every archive has a
+  `.sha256`. The old `if: false` jobs in `release.yml` guessed some of this wrong (no setup
+  `.exe` without Inno Setup, no bin layout).
+- **Cross-checking from Linux doesn't work:** `cargo check --target x86_64-pc-windows-msvc` stops
+  at `psm`'s build script (no Windows SDK), and `rusqlite`'s bundled SQLite would need the same.
+  The Windows-only function was type-checked alone in a scratch crate (clippy, the msvc target).
+- **Fixed for Windows:**
+  - `std::fs::canonicalize` gives `\\?\C:\…` there. Picked folders were stored that way, shown
+    in the UI that way, and a path canonicalized elsewhere had to match them. Every
+    canonicalize in `files.rs` and `project.rs` is now `dunce::canonicalize`, which drops the
+    prefix where that is safe and is the same call on Unix.
+  - `datetime.today()` was UTC on Windows: `utc_offset_seconds` reads `GetTimeZoneInformation`
+    (bias plus the daylight or standard bias in force now).
+  - The file notice named a linked file by its whole path (it cut at `/` only); it uses
+    `nameOf`, which also cuts at `\`.
+- **macOS:** the Linux host's maximized-window workaround (`fixKeptPlacement`) now runs on
+  Linux only; the other hosts restore their own placement.
+- **CI:** `preview-builds.yml`, run by hand, builds both on GitHub's runners: check, tests,
+  package, a font store check, and the bundles as artifacts `mycel-preview-macos` /
+  `mycel-preview-windows`. Not `mycel-nsh-*`, so the release manifest never offers them. The
+  Windows job turns off `core.autocrlf` first: with CRLF checkouts `fonts.sh` would read every
+  line of `files.txt` with a `\r`. `release.yml`'s guessed jobs are gone.
+- **Checks (Linux):** clippy clean; `nsh-vue check`; `nsh-vue test` 728 passed, 1 failed, 69
+  skipped. The failure (editor.test.tsx, "$ and --- make display math and a divider") fails the
+  same on the tree without this branch's changes, built against the local core patch
+  (`jump-skip-outline`); not looked into.
+- **Not done:** nothing has been compiled on macOS or Windows yet, and nobody has run either
+  app. The workflow waits for other changes to land before its first run.
+
+## 2026-12-11: The first Windows build (PR #29)
+
+- **Windows builds.** Preview builds run 48841171536 packaged `Mycel-setup.exe` (Inno Setup,
+  44 MB), `Mycel.zip` (the folder, with the font store) and the update archive
+  `Mycel-0.1.0-windows-x86_64.zip`, the same bytes as `Mycel.zip`. A copy went to the user's
+  OpenCloud for trying by hand. Nobody has run it yet.
+- **What the first runs found:** Git Bash on the runner has no `unzip` (7-Zip now). Symlink
+  tests used `std::os::unix` (now Unix-only). Two TS tests used `/tmp` and `/no/such/…`, which
+  on Windows don't exist or aren't full paths (now per platform). Otherwise tests passed: 729
+  passed, 2 failed, 69 skipped. The editor test that fails locally against the core patch passed
+  there.
+- **macOS** got through check and tests, then hit the job's 90-minute limit while packaging on a
+  cold cache; the limit is now three hours.

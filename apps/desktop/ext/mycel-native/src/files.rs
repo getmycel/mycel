@@ -525,12 +525,12 @@ fn convert_bytes(name: &str, data: &[u8], present: Option<&[String]>) -> Result<
 /// The files of `rels` next to `path` (inside its folder, regular, at most
 /// [`MAX_FILE_BYTES`]); the others are left out.
 fn read_beside(path: &Path, rels: &[String]) -> Vec<DocumentFile> {
-    let Some(root) = path.parent().and_then(|dir| std::fs::canonicalize(dir).ok()) else {
+    let Some(root) = path.parent().and_then(|dir| dunce::canonicalize(dir).ok()) else {
         return Vec::new();
     };
     rels.iter()
         .filter_map(|rel| {
-            let resolved = std::fs::canonicalize(inside(&root, rel)?).ok()?;
+            let resolved = dunce::canonicalize(inside(&root, rel)?).ok()?;
             // Links are followed only when they lead to a file in the folder.
             relative(&root, &resolved)?;
             let meta = std::fs::metadata(&resolved).ok()?;
@@ -805,7 +805,7 @@ impl Files {
     pub async fn reveal(path: String, sys: System) -> Result<(), String> {
         crate::project::locate(&sys);
         if known(&path).is_err() {
-            let real = std::fs::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
+            let real = dunce::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
             if !crate::project::is_granted(&real) {
                 return Err(format!("{path} wasn't opened in Mycel"));
             }
@@ -1066,7 +1066,7 @@ fn save_document(
 /// Reads the `.typ` or `.mycel` file at `path`, remembers it as opened and
 /// puts it first in the recent list.
 pub(crate) fn open(path: &Path) -> Result<Opened, String> {
-    let path = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let path = dunce::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let key = path.display().to_string();
     let (title, source, files) = if is_mycel(&path) {
@@ -1186,7 +1186,7 @@ pub(crate) fn rename_opened(path: &str, name: &str) -> Result<String, String> {
     }
     // `rename` replaces an existing file; refuse instead. On a
     // case-insensitive disk a change of case finds the file itself.
-    if to.exists() && to.canonicalize().ok() != from.canonicalize().ok() {
+    if to.exists() && dunce::canonicalize(&to).ok() != dunce::canonicalize(&from).ok() {
         return Err(format!("there is a file named “{name}” already"));
     }
     std::fs::rename(&from, &to).map_err(|e| format!("{path}: {e}"))?;
@@ -1316,7 +1316,7 @@ pub(crate) fn string_literals(source: &str) -> Vec<String> {
 /// [`MAX_FILES`] of up to [`MAX_FILE_BYTES`] each: opening
 /// `~/Downloads/x.typ` mustn't take all of Downloads along.
 pub(crate) fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<String> {
-    let Ok(root) = std::fs::canonicalize(root) else {
+    let Ok(root) = dunce::canonicalize(root) else {
         return Vec::new();
     };
     let mut found: Vec<String> = Vec::new();
@@ -1335,7 +1335,7 @@ pub(crate) fn referenced_files(root: &Path, main_name: &str, main: &str) -> Vec<
                 continue;
             };
             // Symlinks are followed only when they lead to a file in `root`.
-            let Ok(resolved) = std::fs::canonicalize(&candidate) else {
+            let Ok(resolved) = dunce::canonicalize(&candidate) else {
                 continue;
             };
             let Some(rel) = relative(&root, &resolved) else {
@@ -1501,6 +1501,8 @@ mod tests {
         found.iter().map(|f| f.path.as_str()).collect()
     }
 
+    // Symlinks need admin rights or developer mode on Windows: these run on Unix.
+    #[cfg(unix)]
     #[test]
     fn a_dropped_folder_should_come_under_its_name_without_git_links_or_big_files() {
         let dir = folder("drop-folder");
@@ -1525,6 +1527,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_dropped_file_or_link_should_come_under_its_own_name() {
         let dir = folder("drop-file");

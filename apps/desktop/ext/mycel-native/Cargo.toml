@@ -44,5 +44,13 @@ getrandom = "0.4"
 # The same renderer and features `typst-render` uses, for the SVG pages `mycel-world` gives.
 resvg = { version = "0.47", default-features = false, features = ["raster-images"] }
 
+# Canonical paths without Windows' `\\?\` prefix, which the UI would show and
+# stored folders wouldn't match (`std::fs::canonicalize` elsewhere).
+dunce = "1"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# The local time zone's offset (`details.rs`); the version the lock has already.
+windows-sys = { version = "0.61", features = ["Win32_System_Time"] }

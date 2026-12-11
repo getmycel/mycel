@@ -1,3 +1,4 @@
+import { platform } from "nsh"
 import { expect, test } from "nsh/test"
 import { notNative } from "./not-native"
 import {
@@ -158,13 +159,16 @@ test("settings round-trip as JSON and fall back when unset or rejected", async (
 
 test("a folder Mycel wasn't given can't be added, scanned, opened from or written to", async () => {
   const refused = (call: Promise<unknown>) => call.then(() => "done", (e: unknown) => String(e))
-  expect(await refused(addLocalFolder("/tmp/not-picked"))).toContain("wasn't picked in Mycel")
-  expect(await localFolders()).not.toContain("/tmp/not-picked")
-  await removeLocalFolder("/tmp/not-picked")
-  expect(await refused(scanFolder("/tmp"))).toContain("isn't in a folder added to Mycel")
-  expect(await refused(openFolderProject("/tmp/main.typ"))).not.toBe("done")
-  expect(await refused(writeNewInFolder("/tmp", "x/main.typ", new Uint8Array([1])))).toContain("isn't in a folder added to Mycel")
-  expect(await refused(readProjectFile("/tmp/main.typ", "refs.bib"))).toContain("wasn't opened in Mycel")
+  // A folder that exists but was never given to Mycel.
+  const dir = platform.os === "windows" ? "C:\\Windows" : "/tmp"
+  const sep = platform.os === "windows" ? "\\" : "/"
+  expect(await refused(addLocalFolder(`${dir}${sep}not-picked`))).toContain("wasn't picked in Mycel")
+  expect(await localFolders()).not.toContain(`${dir}${sep}not-picked`)
+  await removeLocalFolder(`${dir}${sep}not-picked`)
+  expect(await refused(scanFolder(dir))).toContain("isn't in a folder added to Mycel")
+  expect(await refused(openFolderProject(`${dir}${sep}main.typ`))).not.toBe("done")
+  expect(await refused(writeNewInFolder(dir, "x/main.typ", new Uint8Array([1])))).toContain("isn't in a folder added to Mycel")
+  expect(await refused(readProjectFile(`${dir}${sep}main.typ`, "refs.bib"))).toContain("wasn't opened in Mycel")
 })
 
 test("a page exports as a .mycel file: a zip holding main.typ and its manifest", async () => {
@@ -351,5 +355,7 @@ test("dropped files are read by Rust, which refuses a relative path or one that 
   const relative = await refused(["thesis/main.typ"])
   expect(isNotNative(relative)).toBe(false)
   expect(String(relative)).toContain("isn't a full path")
-  expect(String(await refused(["/no/such/mycel-drop.typ"]))).toContain("mycel-drop.typ doesn't exist any more")
+  // A full path on this platform (`/no/such` isn't one on Windows).
+  const gone = platform.os === "windows" ? "C:\\no\\such\\mycel-drop.typ" : "/no/such/mycel-drop.typ"
+  expect(String(await refused([gone]))).toContain("mycel-drop.typ doesn't exist any more")
 })

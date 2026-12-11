@@ -6,6 +6,7 @@ import { Text, View } from "nsh"
 import { computed } from "vue"
 import Button from "../ui/Button.vue"
 import Icon from "../ui/Icon.vue"
+import { nameOf } from "../workspace/tree"
 import type { NoticeSource } from "./document"
 
 const props = defineProps<{ doc: NoticeSource }>()
@@ -17,7 +18,7 @@ const { title, path, notice } = d
 const kind = computed(() => notice.value?.kind)
 
 /** The opened file's name (`notes.mycel`): a .mycel file's title is its own. */
-const fileName = computed(() => path.value?.split("/").pop() ?? title.value)
+const fileName = computed(() => (path.value ? nameOf(path.value) : title.value))
 
 /** What the notice says. */
 const message = computed(() => {
