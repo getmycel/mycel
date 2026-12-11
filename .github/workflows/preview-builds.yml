@@ -1,0 +1,246 @@
+# Preview builds of the desktop app (apps/desktop, Native Shell) for macOS and
+# Windows, run by hand (Actions -> Preview builds -> Run workflow, once this
+# file is on main) or by a pull request that changes this file.
+#
+# They are not part of a release yet: no one has run either build. The bundles
+# stay workflow artifacts named `mycel-preview-*`, which release.yml's update
+# manifest (it takes `mycel-nsh-*`) never picks up, so no installed app or
+# getmycel.dev download link is offered them. Once a build has been tried by
+# hand on its platform, move its job into release.yml under a `mycel-nsh-*`
+# artifact name.
+#
+# Each desktop packages only on itself (`nsh package --target macos` on a Mac,
+# `--target windows` on Windows). Neither package is code-signed: Gatekeeper
+# and SmartScreen will warn (signing needs an Apple Developer ID with
+# notarization, and a Windows code-signing certificate).
+name: Preview builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Which builds to run"
+        type: choice
+        options: [both, macos, windows]
+        default: both
+  # GitHub dispatches only workflows already on the default branch; a pull
+  # request that changes this file runs it before then (both builds: `inputs`
+  # is empty there).
+  pull_request:
+    paths: [.github/workflows/preview-builds.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The same pins as release.yml.
+  NSH_VERSION: v0.9.0
+  NSH_VUE_TAG: v0.1.4 # commit 46f0330 of Snoozyman/nsh-vue
+
+jobs:
+  macos:
+    if: inputs.platforms != 'windows'
+    name: macos
+    runs-on: macos-latest # Apple silicon
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      # One app for both kinds of Mac (`--arch universal` below builds the crate for each).
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/ext/mycel-native -> target
+
+      - uses: actions/cache@v6
+        with:
+          path: fonts/store
+          key: font-store-${{ hashFiles('fonts/files.txt') }}
+
+      - name: Fonts
+        run: scripts/fonts.sh
+
+      - name: Install nsh
+        run: |
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          curl -fsSL -o nsh.tar.gz "$base/nsh-macos-arm64.tar.gz"
+          curl -fsSL "$base/nsh-macos-arm64.tar.gz.sha256" | sed 's#nsh-macos-arm64.tar.gz#nsh.tar.gz#' | shasum -a 256 -c -
+          mkdir -p "$HOME/.nsh"
+          tar -xzf nsh.tar.gz -C "$HOME/.nsh" --strip-components=1
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+
+      - name: Cache nsh-vue
+        id: nsh-vue
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/nsh-vue
+          key: nsh-vue-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_VUE_TAG }}
+
+      - name: Install nsh-vue
+        if: steps.nsh-vue.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
+
+      # The checks CI runs on Linux, here on macOS: types, then the crate's
+      # cargo tests and the app's headless tests.
+      - name: Check
+        working-directory: apps/desktop
+        run: nsh-vue check
+
+      # A failing test does not stop the package: the first runs should show
+      # every problem at once. "Tests passed" at the end fails the job instead.
+      - name: Test
+        id: test
+        continue-on-error: true
+        working-directory: apps/desktop
+        run: nsh-vue test
+
+      # An ad hoc signed Mycel.app and the update archive.
+      - name: Package
+        working-directory: apps/desktop
+        env:
+          MYCEL_REQUIRE_FONT_STORE: "1"
+        run: nsh-vue package --target macos --arch universal
+
+      - name: Font store shipped
+        working-directory: apps/desktop/.nsh/out
+        run: |
+          ls -la
+          found=$(find . -path '*/@mycel-native/fonts/store/index.json' | head -n 1)
+          test -n "$found" || { echo "::error::no fonts/store/index.json in the package"; exit 1; }
+          echo "font store: $found"
+
+      # The .app as a zip that keeps its signature and links (`ditto`), and
+      # every file nsh wrote beside it (the update archive among them).
+      - name: Collect bundles
+        run: |
+          mkdir -p out
+          cd apps/desktop/.nsh/out
+          version=$(jq -r .version "$GITHUB_WORKSPACE/apps/desktop/nsh.json")
+          ditto -c -k --keepParent Mycel.app "$GITHUB_WORKSPACE/out/Mycel-$version-macos-universal.app.zip"
+          find . -maxdepth 1 -type f -exec cp -v {} "$GITHUB_WORKSPACE/out/" \;
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mycel-preview-macos
+          path: out/*
+          if-no-files-found: error
+
+      - name: Tests passed
+        if: steps.test.outcome == 'failure'
+        run: |
+          echo "::error::nsh-vue test failed (see the Test step); the bundles were still built"
+          exit 1
+
+  windows:
+    if: inputs.platforms != 'macos'
+    name: windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      # The runner checks out with CRLF line ends by default: fonts.sh would
+      # read every line of fonts/files.txt with a `\r`, and the store's
+      # index.json would differ from Linux's.
+      - name: Keep line ends
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v5
+
+      # MSVC, which the runner has: NSH builds a Rust app's runner with Visual
+      # Studio's C++ tools and the Windows SDK.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/ext/mycel-native -> target
+
+      - uses: actions/cache@v6
+        with:
+          path: fonts/store
+          key: font-store-${{ hashFiles('fonts/files.txt') }}
+
+      - name: Fonts
+        run: scripts/fonts.sh
+
+      - name: Install nsh
+        run: |
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          curl -fsSL -o nsh.zip "$base/nsh-windows-x86_64.zip"
+          curl -fsSL "$base/nsh-windows-x86_64.zip.sha256" | sed 's#nsh-windows-x86_64.zip#nsh.zip#' | sha256sum -c -
+          # The archive holds nsh/bin/nsh.exe and nsh/runtime/windows/, which
+          # nsh finds beside its bin folder.
+          unzip -q nsh.zip -d "$RUNNER_TEMP"
+          echo "$(cygpath -w "$RUNNER_TEMP/nsh/bin")" >> "$GITHUB_PATH"
+
+      # `nsh package` compiles the installer (`Mycel-setup.exe`) when Inno Setup 6
+      # is installed; without it the package is the folder and the .zip only.
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+
+      - name: Cache nsh-vue
+        id: nsh-vue
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/nsh-vue.exe
+          key: nsh-vue-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_VUE_TAG }}
+
+      - name: Install nsh-vue
+        if: steps.nsh-vue.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
+
+      - name: Check
+        working-directory: apps/desktop
+        run: nsh-vue check
+
+      # A failing test does not stop the package: the first runs should show
+      # every problem at once. "Tests passed" at the end fails the job instead.
+      - name: Test
+        id: test
+        continue-on-error: true
+        working-directory: apps/desktop
+        run: nsh-vue test
+
+      # Mycel\ (Mycel.exe and nsh\), the .zip and, with Inno Setup, the installer.
+      - name: Package
+        working-directory: apps/desktop
+        env:
+          MYCEL_REQUIRE_FONT_STORE: "1"
+        run: nsh-vue package --target windows
+
+      - name: Font store shipped
+        working-directory: apps/desktop/.nsh/out
+        run: |
+          ls -la
+          found=$(find . -path '*/@mycel-native/fonts/store/index.json' | head -n 1)
+          test -n "$found" || { echo "::error::no fonts/store/index.json in the package"; exit 1; }
+          echo "font store: $found"
+
+      - name: Collect bundles
+        run: |
+          mkdir -p out
+          cd apps/desktop/.nsh/out
+          find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.exe' \) -exec cp -v {} "$GITHUB_WORKSPACE/out/" \;
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mycel-preview-windows
+          path: out/*
+          if-no-files-found: error
+
+      - name: Tests passed
+        if: steps.test.outcome == 'failure'
+        run: |
+          echo "::error::nsh-vue test failed (see the Test step); the bundles were still built"
+          exit 1
