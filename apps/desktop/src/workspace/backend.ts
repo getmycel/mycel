@@ -64,7 +64,17 @@ export const nativeBackend: WorkspaceBackend = {
   deleteWorkspace: workspace.deleteWorkspace,
   workspaceSettings: workspace.workspaceSettings,
   setWorkspaceSettings: workspace.setWorkspaceSettings,
-  listPages: workspace.listPages,
+  // The store's one list holds the tree and the open-file pages ("Open files"): Rust lists them
+  // apart. Without the second, an open file's page had no `file` in the store, so its header said
+  // "Untitled" and Save asked where to save. Open files failing to list leaves the tree listed.
+  listPages: async () => {
+    const opened = files.openedPages().catch((error: unknown) => {
+      console.warn("couldn't list the open files:", error)
+      return []
+    })
+    const tree = await workspace.listPages()
+    return [...tree, ...(await opened)]
+  },
   createPage: workspace.createPage,
   renamePage: workspace.renamePage,
   followContent: workspace.followContent,
