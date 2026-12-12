@@ -22,12 +22,17 @@ export const PAGE_ENGINE = 2
 /** Edits are written this long after typing stops (each write is a Yjs update). */
 const WRITE_DELAY = 300
 
+/** A page another device changed opens again once typing has paused this long. */
+const RELOAD_IDLE = 2000
+
 /** What the window does when a page is written or opened. */
 export interface PagesOptions {
   /** The page index changed (a page was written: its title and time follow). */
   changed?(): void
   /** The engine the page compiles in (asked for when a page opens); the window's own by default. */
   engine?(): number
+  /** How long typing must pause before a page another device changed opens again (ms); `RELOAD_IDLE` by default. */
+  reloadIdle?: number
 }
 
 /** The calls into Rust a page makes (a test gives fakes). */
@@ -75,6 +80,9 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
   /** The document attributes the open page has in Rust, as last read or written. */
   let savedAttrs: { id: string; attrs: DocAttrs } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** When the user last edited (ms since the epoch). */
+  let lastEdit = 0
+  let reloadTimer: ReturnType<typeof setTimeout> | undefined
 
   const attempt = <T>(run: () => T): T | undefined => {
     try {
@@ -196,12 +204,32 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
   const edit = (blocks: string) => {
     const open = page.value
     if (!open || readOnly.value !== null) return
+    lastEdit = Date.now()
     pending = { id: open.id, blocks }
     clearTimeout(timer)
     timer = setTimeout(flush, WRITE_DELAY)
   }
 
-  return { page, source, attrs, readOnly, generation, error, open, close, ready, edit, flush, forget }
+  /**
+   * Another device changed page `id`. The editor goes on from what it shows
+   * (its edits still merge), and the open page is opened again once the user
+   * has paused, so it shows both.
+   */
+  const remoteChanged = (id: string) => {
+    if (page.value?.id !== id) return
+    const idle = options.reloadIdle ?? RELOAD_IDLE
+    clearTimeout(reloadTimer)
+    reloadTimer = setTimeout(
+      () => {
+        if (page.value?.id !== id) return
+        if (Date.now() - lastEdit < idle) remoteChanged(id)
+        else void open(id)
+      },
+      Math.max(0, lastEdit + idle - Date.now()),
+    )
+  }
+
+  return { page, source, attrs, readOnly, generation, error, open, close, ready, edit, flush, forget, remoteChanged }
 }
 
 export type PagesState = ReturnType<typeof usePages>

@@ -80,3 +80,30 @@ test("a failed attribute write shows and is tried again with the next edit", asy
   pages.flush()
   expect(calls.slice(2)).toEqual([`attrs ${JSON.stringify({ template: null })}`, "edit two"])
 })
+
+test("a page another device changed opens again once typing pauses, its pending edit written first", async () => {
+  const { io, calls } = fakeIo()
+  let opens = 0
+  const open = io.open
+  io.open = (id, engine) => {
+    opens++
+    return open(id, engine)
+  }
+  const pages = usePages({ reloadIdle: 40 }, io)
+  await pages.open("p1")
+  pages.ready(doc({ template: TEMPLATE }))
+  const generation = pages.generation.value
+
+  // Another page changed: nothing happens.
+  pages.remoteChanged("p2")
+  // Typing goes on: the reopen waits for a pause.
+  pages.edit(doc({ template: TEMPLATE }, "one"))
+  pages.remoteChanged("p1")
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(opens).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  expect(opens).toBe(2)
+  expect(calls).toEqual(["edit one", "close p1"])
+  expect(pages.generation.value).toBe(generation + 1)
+})
+

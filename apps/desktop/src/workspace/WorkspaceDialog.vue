@@ -6,6 +6,7 @@ import { computed, ref, watch } from "vue"
 import Button from "../ui/Button.vue"
 import Dialog from "../ui/Dialog.vue"
 import TextField from "../ui/TextField.vue"
+import SyncSection from "./SyncSection.vue"
 import type { WorkspaceStore } from "./store"
 
 const props = defineProps<{ store: WorkspaceStore }>()
@@ -53,6 +54,7 @@ function remove() {
     @update:open="(open) => !open && close()"
   >
     <TextField label="Name" testID="workspace-name" v-model="name" returnKeyType="done" @submit="submit" />
+    <SyncSection v-if="!creating" />
     <template #footer>
       <Button v-if="canDelete" testID="delete-workspace" label="Delete workspace…" variant="outline" @press="remove" />
       <View class="flex-1" />
