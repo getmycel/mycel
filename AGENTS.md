@@ -188,4 +188,10 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
   at once run it out, across all of Mycel's repositories. Run them through
   `scripts/build-lock.sh` (one machine-wide lock). Each worktree keeps its own `target/` (a shared one makes builds wait on
   each other and rebuild on every switch); sccache shares compiled dependencies between them.
+  It shares them only through a wrapper: nsh runs cargo with `CARGO_TARGET_DIR` set to the
+  worktree's own `target/`, and sccache counts every `CARGO_*` variable in its key, so no
+  worktree hits another's cache. In the untracked `.cargo/config.toml`, set
+  `[build] rustc-wrapper` to a script that runs `unset CARGO_TARGET_DIR` and then
+  `exec sccache "$@"` (rustc doesn't read the variable). With it, a fresh worktree's
+  `nsh-vue test` took 126 s instead of 299 s.
 - **Merge in small pieces.** Merge a branch once CI passes and it has been tried by hand.
