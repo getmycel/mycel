@@ -45,7 +45,7 @@ const nativeProject: ProjectIo = {
 
 export function useLinkedFiles(
   pages: Pick<PagesState, "page" | "source" | "flush" | "open">,
-  store: Pick<WorkspaceStore, "get" | "say" | "refresh">,
+  store: Pick<WorkspaceStore, "get" | "say" | "refresh" | "showFile">,
   io: LinkedIo = files,
   projectIo: ProjectIo = nativeProject,
 ) {
@@ -196,6 +196,7 @@ export function useLinkedFiles(
       saved.value = { ...saved.value, [id]: text }
       notice.value = null
       await store.refresh()
+      store.showFile(opened.path)
       // The files beside a .typ go through the same check as a save (main's
       // `write`): one already there and different is replaced only when the
       // user agrees, and the ones written are known as written.

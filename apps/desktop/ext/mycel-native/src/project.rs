@@ -106,8 +106,8 @@ impl Projects {
 
     /// The Typst projects in granted folder `path`: every folder holding a
     /// `main.typ` (as one project), and every other `.typ` no other `.typ`
-    /// found includes or imports. Hidden folders, links and build folders
-    /// are skipped.
+    /// found includes or imports, and every `.mycel` file. Hidden folders,
+    /// links and build folders are skipped.
     pub async fn scan(path: String, sys: System) -> Result<Vec<FolderProject>, String> {
         locate(&sys);
         let root = granted(Path::new(&path))?;
@@ -116,14 +116,14 @@ impl Projects {
             .map_err(|e| e.to_string())?
     }
 
-    /// Opens a project's main `.typ` (from `scan`, inside a granted folder)
-    /// as `Files.openDialog` would; it joins the recent list.
+    /// Opens a project's main `.typ` or a `.mycel` file (from `scan`, inside
+    /// a granted folder) as `Files.openDialog` would; it joins the recent list.
     pub async fn open(path: String, sys: System) -> Result<files::Opened, String> {
         locate(&sys);
         files::locate_recent(&sys);
         let file = granted(Path::new(&path))?;
-        if !is_typst(&file) {
-            return Err(format!("{path} isn't a .typ file"));
+        if !files::is_document(&file) {
+            return Err(format!("{path} isn't a .typ or .mycel file"));
         }
         blocking(move || files::open(&file))
             .await
@@ -358,7 +358,8 @@ fn is_typst(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("typ"))
 }
 
-/// Collects the `.typ` files under `dir`. A folder with a `main.typ` is one
+/// Collects the `.typ` and `.mycel` files under `dir` (a `.mycel` file holds
+/// its own sources, so nothing includes it). A folder with a `main.typ` is one
 /// project: it isn't looked into further (its subfolders are its chapters).
 fn collect(dir: &Path, depth: usize, mains: &mut Vec<PathBuf>, loose: &mut Vec<PathBuf>) -> Result<(), String> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
@@ -386,7 +387,7 @@ fn collect(dir: &Path, depth: usize, mains: &mut Vec<PathBuf>, loose: &mut Vec<P
         if kind.is_dir() && depth < SCAN_DEPTH {
             // An unreadable folder is skipped, not fatal.
             let _ = collect(&path, depth + 1, mains, loose);
-        } else if kind.is_file() && is_typst(&path) {
+        } else if kind.is_file() && files::is_document(&path) {
             loose.push(path);
         }
     }
@@ -511,6 +512,7 @@ mod tests {
         write(&dir.join("notes/b.typ"), "= B");
         write(&dir.join(".hidden/x.typ"), "= X");
         write(&dir.join("node_modules/y.typ"), "= Y");
+        write(&dir.join("Lab Task.mycel"), "zip");
         let found: Vec<(String, String)> = scan_folder(&dir)
             .unwrap()
             .into_iter()
@@ -519,6 +521,7 @@ mod tests {
         assert_eq!(
             found,
             [
+                ("Lab Task.mycel".to_owned(), "Lab Task".to_owned()),
                 ("notes/a.typ".to_owned(), "a".to_owned()),
                 ("thesis/main.typ".to_owned(), "thesis".to_owned()),
             ]

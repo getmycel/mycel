@@ -144,6 +144,15 @@ test("an open file's page can be shown in its folder and copied into the workspa
   expect(opened.at(-1)).toBe(copy)
 })
 
+test("opening a file shows Open files, unless the shown folder lists it", async () => {
+  const { store } = await started()
+  await store.openFile("/docs/a.typ")
+  expect(store.space.value).toBe("files")
+  store.show("mycel")
+  await store.openFile("/docs/a.typ")
+  expect(store.space.value).toBe("files")
+})
+
 test("the open space falls back to the workspace once the last file is closed", async () => {
   const { store } = await started()
   const id = (await store.openFile("/docs/a.typ"))!

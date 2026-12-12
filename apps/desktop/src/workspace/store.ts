@@ -259,13 +259,28 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
 
   // ---- Open files ---------------------------------------------------------
 
-  /** Makes (or finds) the page linked to file `path` and shows it; `null` where Rust can't link yet (`quiet`: without saying so). */
+  /**
+   * Makes (or finds) the page linked to file `path` and shows it, with the sidebar where the file
+   * is listed (`showFile`); `null` where Rust can't link yet (`quiet`: without saying so).
+   */
   async function openFile(path: string, side = false, quiet = false): Promise<string | null> {
     const id = await attempt("open the file", () => backend.linkPage(path), quiet)
     if (id === undefined) return null
     await refresh()
+    showFile(path)
     hooks.open?.(id, side)
     return id
+  }
+
+  /**
+   * Points the sidebar at where open file `path` is listed: the shown local folder when the file is
+   * in it (scanned again, so a file just saved there shows), else "Open files". Without this a file
+   * opened from the file manager, or a page saved to a file, left the sidebar's list unseen.
+   */
+  function showFile(path: string): void {
+    const dir = folder.value
+    if (dir !== null && path.startsWith(dir.endsWith("/") ? dir : `${dir}/`)) void refreshProjects()
+    else if (space.value !== "files") show("files")
   }
 
   /** Closes open file `id` (the file stays on disk), after asking about unsaved changes. */
@@ -591,6 +606,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     star,
     remove,
     openFile,
+    showFile,
     closeFile,
     showInFolder,
     copyIntoWorkspace,

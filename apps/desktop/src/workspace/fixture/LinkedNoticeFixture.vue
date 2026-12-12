@@ -35,6 +35,7 @@ const store = {
   get: (id: string) => (id === meta.id ? meta : undefined),
   say: (text: string) => note(text),
   refresh: async () => {},
+  showFile: () => {},
 }
 
 let fire: ((state: "changed" | "missing") => void) | undefined

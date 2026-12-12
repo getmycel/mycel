@@ -97,7 +97,7 @@ fn disk_files(path: &Path, source: &str) -> Vec<File> {
 }
 
 /// Whether `path` names a `.typ` or `.mycel` file, by its extension.
-fn is_document(path: &Path) -> bool {
+pub(crate) fn is_document(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("typ") || e.eq_ignore_ascii_case("mycel"))
 }
