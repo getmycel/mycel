@@ -79,8 +79,9 @@ The five page-file calls (`listPageFiles`, `readPageFile`, `writePageFile`, `ren
 `workspace.collectAssets` (P2) are done too. `collectAssets` keeps every asset key any stored document names (every
 workspace's pages and index, so library packages and fonts), and runs under the workspace's lock; an asset put with
 `putAsset` in the last ten minutes that nothing names yet is kept as being added (main's `storing` set, which its caller passes as `keep`).
-The `library` module's fonts, plugins, granted hosts and `onLibraryChanged` are done (`ext/library.rs`, main's index maps
-`fonts`, `plugins`, `allowedHosts`): every engine gets the fonts, and `settle.rs` allows the granted hosts.
+The `library` module's fonts, plugins, granted hosts and `onLibraryChanged` are done (`ext/library.rs`; fonts in main's
+index map `fonts`; plugins and allowed hosts in this device's `device_grants` table since schema 1, `ext/device.rs`, not
+in the shared index): every engine gets the fonts, and `settle.rs` allows the granted hosts.
 
 Done (lane R, third pass): the library's packages (`libraryPackages`, `addLibraryPackage`, `removeLibraryPackage`,
 `addLibraryFolder`; `ext/package.rs` plans and packs them as main's `planPackage`/`tarGz`, the index map `library`
@@ -94,8 +95,9 @@ Family aliases: a font request for a family Mycel can't ship is answered with `a
 
 The workspaces (`listWorkspaces`, `currentWorkspace`, `createWorkspace`, `renameWorkspace`, `switchWorkspace`,
 `deleteWorkspace`, `workspaceSettings`, `setWorkspaceSettings`) are done: `ext/workspaces.rs`, module `Workspaces`, keeps
-main's registry document `mycel-workspaces` and names each workspace's documents with its prefix
-(`${prefix}mycel-index`, `${prefix}mycel-page-<id>`), so a database copied from the desktop app opens its workspaces.
+main's registry document `mycel-workspaces`. Since schema 1 each workspace's documents are named by its id
+(`ws/<id>/index`, `ws/<id>/page/<page>`, `ext/names.rs`); `ext/upgrade.rs` renames main's (`${prefix}mycel-index`,
+`${prefix}mycel-page-<id>`) once, so a database copied from the desktop app still opens its workspaces.
 The choice is the data folder's `workspace` file (main's `localStorage` `mycel:workspace`). Switching opens the other
 index (calls already running finish on the one left), resets the library's fonts and hosts, and fires `Pages` change.
 Delete is refused for the open workspace and the last one (the store switches first, as main does); it takes the entry
