@@ -32,6 +32,8 @@ mod preview;
 mod schema;
 mod settle;
 mod store;
+mod sync;
+mod sync_store;
 mod thumbnail;
 mod upgrade;
 mod workspace;
@@ -55,6 +57,7 @@ fn native(registry: &mut Registry) {
         .module::<workspace::Pages>()
         .module::<library::Library>()
         .module::<workspaces::Workspaces>()
+        .module::<sync::Sync>()
         .module::<project::Projects>();
 }
 

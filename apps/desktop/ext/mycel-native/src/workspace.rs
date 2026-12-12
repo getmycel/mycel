@@ -56,7 +56,7 @@ pub(crate) struct Opened {
 impl Opened {
     /// Opens workspace `entry` of `store`: brought up to date
     /// ([`crate::upgrade`]), its index read now.
-    fn new(store: Store, entry: crate::workspaces::WorkspaceEntry) -> Result<Self, String> {
+    pub(crate) fn new(store: Store, entry: crate::workspaces::WorkspaceEntry) -> Result<Self, String> {
         crate::upgrade::workspace(&store, &entry.id)?;
         let index = store.load(&crate::names::index(&entry.id))?;
         Ok(Self {
@@ -85,8 +85,12 @@ pub(crate) type Handle = Arc<Mutex<Opened>>;
 static WORKSPACE: Mutex<Option<Handle>> = Mutex::new(None);
 
 /// This app's database, `mycel.sqlite` in its data folder.
+pub(crate) fn database_path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("mycel.sqlite")
+}
+
 fn open_store(dir: &std::path::Path) -> Result<Store, String> {
-    Store::open(&dir.join("mycel.sqlite"))
+    Store::open(&database_path(dir))
 }
 
 /// The workspace, opened on first use: the one chosen last
@@ -108,6 +112,10 @@ fn workspace(sys: &System) -> Result<Handle, String> {
     let opened = Opened::new(store, entry)?;
     // The library's fonts and granted hosts reach every engine.
     crate::library::load(&opened.store, &opened.entry.id, &opened.index)?;
+    // Not syncing is no reason not to open the workspace.
+    if let Err(error) = crate::sync::attach(&opened.store, &database_path(dir), &opened.entry.id) {
+        log::warn!("sync: {error}");
+    }
     let opened = Arc::new(Mutex::new(opened));
     *slot = Some(Arc::clone(&opened));
     Ok(opened)
@@ -124,6 +132,9 @@ pub(crate) fn reopen(data_dir: &std::path::Path, entry: crate::workspaces::Works
         crate::renew_engines();
     }
     crate::library::load(&opened.store, &opened.entry.id, &opened.index)?;
+    if let Err(error) = crate::sync::attach(&opened.store, &database_path(data_dir), &opened.entry.id) {
+        log::warn!("sync: {error}");
+    }
     *lock(&WORKSPACE) = Some(Arc::new(Mutex::new(opened)));
     lock(listeners()).retain(|listener| listener.send(()).is_ok());
     Ok(())
@@ -1826,6 +1837,69 @@ impl Pages {
 /// The open workspace (opened now if it isn't yet).
 pub(crate) fn handle(sys: &System) -> Result<Handle, String> {
     workspace(sys)
+}
+
+/// Writes updates other devices made to documents of workspace
+/// `workspace`, when it is the one `handle` holds: the index's into memory
+/// too (its listeners are told); a page's only to the store, as an open
+/// page's editor goes on from what it shows until it is opened again.
+/// Returns the documents placed (a page the index doesn't name can't be
+/// yet) and the ids of the pages changed.
+pub(crate) fn apply_remote(
+    handle: &Handle,
+    workspace: &str,
+    updates: &[(mycel_sync::DocId, &[u8])],
+) -> Result<(Vec<mycel_sync::DocId>, Vec<String>), String> {
+    let opened = lock(handle);
+    if opened.entry.id != workspace {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let prefix = crate::names::workspace_prefix(workspace);
+    let index_id = crate::sync::doc_id("index");
+    let index_name = crate::names::index(workspace);
+    let (mut done, mut pages) = (Vec::new(), Vec::new());
+    for (_, data) in updates.iter().filter(|(doc, _)| *doc == index_id) {
+        let update = yrs::Update::decode_v1(data).map_err(|e| format!("index: {e}"))?;
+        opened
+            .index
+            .transact_mut()
+            .apply_update(update)
+            .map_err(|e| format!("index: {e}"))?;
+        opened.store.append_raw(&index_name, data)?;
+        done.push(index_id);
+    }
+    if updates.iter().any(|(doc, _)| *doc != index_id) {
+        let named: HashMap<mycel_sync::DocId, String> = page_ids(&opened.index)
+            .into_iter()
+            .filter_map(|id| {
+                let name = opened.page_name(&id);
+                let relative = name.strip_prefix(&prefix)?;
+                Some((crate::sync::doc_id(relative), id))
+            })
+            .collect();
+        for (doc, data) in updates.iter().filter(|(doc, _)| *doc != index_id) {
+            let Some(id) = named.get(doc) else {
+                continue;
+            };
+            opened.store.append_raw(&opened.page_name(id), data)?;
+            done.push(*doc);
+            if !pages.contains(id) {
+                pages.push(id.clone());
+            }
+        }
+    }
+    if done.contains(&index_id) {
+        lock(listeners()).retain(|listener| listener.send(()).is_ok());
+    }
+    Ok((done, pages))
+}
+
+/// The ids of every page the index names.
+fn page_ids(index: &Doc) -> Vec<String> {
+    let txn = index.transact();
+    txn.get_map("pages")
+        .map(|pages| pages.keys(&txn).map(str::to_owned).collect())
+        .unwrap_or_default()
 }
 
 /// The open workspace, if one is open.
