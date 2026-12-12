@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Sync prerequisites (2026-12-12, branch `sync-prereqs`, uncommitted for review)
+
+- **Done** (DEVLOG 2026-12-12 "Sync prerequisites"): the six client fixes of `docs/options/collaboration-sync.md` in `ext/mycel-native`: a schema version per document (`schema.rs`, `SCHEMA_VERSION`); index entries as maps per page and parent cycles repaired on read; plugins, allowed hosts, page links and linked files' paths on the device only (`device.rs`, `links`); documents named by workspace id (`names.rs`); whole-file writes merged in place; `files` entries with sizes. `upgrade.rs` migrates each workspace once.
+- **Next:** core's `packages/store` (the web app's) needs the same layout before both apps share a workspace. The architecture page (`docs/architecture/mycel-architecture.html`) describes core's store; update and republish it when core follows. M5's storage (`entries`/`snapshots`, device keys) is the protocol work's.
+- **Watch out:** a page holding a node type this Mycel lacks doesn't open (core's `to_typst` refuses it); it isn't damaged. A newer page or index is read-only, with the reason from `Pages.check`.
+
 ### Template patterns from the Typst 0.15 manual (2026-12-11, branch `template-patterns` here and in core)
 
 - **Done:** plan items A12 and A14–A17 (templates the page defines, `#divider()`, heading and quote calls, method calls stay raw), bodyless web links and `#cite(<key>)` chips. Details and numbers in the DEVLOG.
