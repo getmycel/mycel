@@ -168,7 +168,7 @@ pub(crate) fn chosen(store: &Store, data_dir: &Path) -> Result<WorkspaceEntry, S
 }
 
 /// Remembers workspace `id` as the one to open from now on.
-fn choose(dir: &Path, id: &str) -> Result<(), String> {
+pub(crate) fn choose(dir: &Path, id: &str) -> Result<(), String> {
     std::fs::write(dir.join(CHOSEN), id).map_err(|e| format!("{}: {e}", dir.join(CHOSEN).display()))
 }
 
@@ -191,7 +191,7 @@ fn rename(store: &Store, id: &str, name: &str) -> Result<(), String> {
 }
 
 /// Adds an empty workspace named `name` to `store` (main's `create`).
-fn create(store: &Store, name: &str) -> Result<WorkspaceEntry, String> {
+pub(crate) fn create(store: &Store, name: &str) -> Result<WorkspaceEntry, String> {
     // Made after every workspace there is, so listing oldest first keeps the
     // first workspace first even when both were made in one millisecond.
     let latest = list(store)?.iter().map(|entry| entry.created_at).fold(0.0, f64::max);
@@ -232,6 +232,7 @@ fn delete(store: &Store, open: &str, id: &str) -> Result<WorkspaceEntry, String>
     change(store, &doc, |entries, txn| {
         entries.remove(txn, id);
     })?;
+    crate::sync::disable(store, &doomed.id)?;
     crate::workspace::erase(store, &doomed.id)?;
     Ok(doomed)
 }

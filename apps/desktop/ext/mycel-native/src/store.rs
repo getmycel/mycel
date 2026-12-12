@@ -55,7 +55,29 @@ const MIGRATIONS: &[&str] = &[
         targets TEXT NOT NULL,
         PRIMARY KEY (workspace, page_id)
     ) WITHOUT ROWID;",
+    // Synced workspaces' signed entries and snapshots (`sync_store.rs`), by
+    // sync workspace id. `applied` is set once an entry's update is in its
+    // document.
+    "CREATE TABLE sync_entries (
+        workspace BLOB NOT NULL,
+        doc BLOB NOT NULL,
+        author BLOB NOT NULL,
+        seq INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        applied INTEGER NOT NULL,
+        PRIMARY KEY (workspace, doc, author, seq)
+    ) WITHOUT ROWID;
+    CREATE INDEX sync_entries_unapplied ON sync_entries (workspace, applied);
+    CREATE TABLE sync_snapshots (
+        workspace BLOB NOT NULL,
+        doc BLOB NOT NULL,
+        data BLOB NOT NULL,
+        PRIMARY KEY (workspace, doc)
+    ) WITHOUT ROWID;",
 ];
+
+/// How long a write waits while the sync connection's is under way.
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Loading a document with more updates than this compacts them into one
 /// (the web app's `COMPACT_AFTER`).
@@ -78,6 +100,7 @@ impl Store {
             .map_err(error)?;
         conn.pragma_update(None, "synchronous", "NORMAL")
             .map_err(error)?;
+        conn.busy_timeout(BUSY_TIMEOUT).map_err(error)?;
         Self::migrate(conn).map_err(error)
     }
 
@@ -147,8 +170,16 @@ impl Store {
         Ok(doc)
     }
 
-    /// Adds an update to document `name`.
+    /// Adds an update to document `name`; when its workspace syncs, it is
+    /// signed as this device's next entry first ([`crate::sync::record`]).
     pub(crate) fn append(&self, name: &str, update: &[u8]) -> Result<(), String> {
+        crate::sync::record(name, update, || self.append_raw(name, update))
+            .unwrap_or_else(|| self.append_raw(name, update))
+    }
+
+    /// Adds an update to document `name` without signing it: one another
+    /// device made.
+    pub(crate) fn append_raw(&self, name: &str, update: &[u8]) -> Result<(), String> {
         self.conn()
             .prepare_cached("INSERT INTO doc_updates (name, data) VALUES (?1, ?2)")
             .and_then(|mut stmt| stmt.execute(params![name, update]))
