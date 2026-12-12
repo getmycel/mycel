@@ -1586,3 +1586,21 @@ Native compile of the same file (process + fonts + PDF): ≈420 ms, so WASM is r
 - **Other fixtures:** pandoc's output is unchanged. LibreOffice's template changes only in its text edges and `hyphenate: true`, which it sets. The university thesis template that earlier matched LibreOffice page for page wasn't re-run, so its paging is unverified.
 - **Left:** tabs in the middle of a body paragraph (still a space); table cell spacing and the header row's look; the `tblInd` that pulls a table into the margin; captions without Word's separator ("Figure 2 Diagram" comes out as "Figure 2: Diagram"). Not tried through the app's File ▸ Import yet.
 - **Checks:** core `cargo clippy --workspace --all-targets -D warnings` clean, `cargo test --workspace` all passing (convert 65 unit + 15 fixture, 18 of them new).
+
+## 2026-12-12 — Word tables, tabs, figures and the thesis re-check (core branch `fix/docx-word-report`)
+
+- **Thesis template re-checked** (the university template that matched LibreOffice page for page): the branch lays out all 18 pages the same as `main`. The only template change is `lang: "en"`, from its English text.
+- **Tables** (`docx/tables.rs`): a Word table now brings over:
+  - its grid's column widths (shares of the text width for a `pct`-wide table);
+  - `inset` from its cell margins: the cells' own when they all agree, else the table's, the style chain's, then Word's 0.19 cm. Half a line's leading goes above and below, since Word lays out a cell's single line at the paragraph's line spacing;
+  - `align` from `vAlign` and the paragraphs' `jc`: whole table, or by row (`(x, y) => if y == 0 { center + horizon } else { horizon }`);
+  - a `#set text(size: ..)` when every run sets one size;
+  - `#pad(left: ..)` for `tblInd` (under 1 mm is ignored: LibreOffice nudges every table by 0.05 cm), and `#align(center)` for `jc`.
+  - The table stays a table block inside its wrapper. The report's VLAN table now matches Word's PDF (9 pt, widths, offset into the margin, row heights within a few points). Typst can't take Word's `trHeight` as a minimum row height, so single-line rows are about 2.5 pt short.
+- **Figures** are now a `figure` function block around the picture or table, so a captioned table opens as a table instead of source. The caption keeps Word's separator: `figure.caption(separator: [ ])` for "Figure 2 Diagram". It's left out when the separator is ": ".
+- **Tabs in a line:** they become `#tab(<stops>)`, defined in `template.typ` and imported beside `template` only when used. It measures where it stands (`here().position()`), then fills up to the next stop from the margin or the next default stop (`defaultTabStop`), never past the right margin. A line whose stops are all right-aligned gets `#h(1fr)`. Tabs at the end of a paragraph are dropped. **Watch out:** without the margin cap and the trailing drop, Typst's layout didn't converge: a tab pushed the line past the margin, it wrapped, the tab shrank, and round again. The thesis abstract's "Abstract", "Insert year" and "Number of pages" now sit where LibreOffice puts them.
+- **A paragraph mark bigger than its text** (the cover title's 24 pt mark under 11 pt placeholder text) makes the line taller. 80 % of the extra goes above. It goes in `#block(inset: ..)`, because a block's `above` is weak spacing that a `#v` before it swallows. Centred and padded paragraphs get it in a `#block` around them. Their own space above and below stays out, as before: the cover matched LibreOffice without it, and adding Word's after+before put the next line 15 pt low. Cover against LibreOffice: title from 12.4 pt high to 0.1 pt; the name line from 18.5 to 2.9 pt high; the year from 25.3 to 9.7 pt high.
+- **Also fixed:** a wrapper with only `above`/`below` no longer writes an empty `#set par()`.
+- **Word report:** 27 pages; 8 of 25 page starts match (7 before). The rest of the drift is the space around headings, which is bigger in Word (for example before "7 Security Design"), not tables.
+- **Left:** `NUMPAGES` in the body still shows Word's stale count (the thesis abstract's "8" for 18); header and footer fields already count. Heading spacing in the Word report. Footnotes. Not tried through File ▸ Import yet.
+- **Checks:** core workspace clippy clean and all tests passing (convert 79 unit + 15 fixture, 14 new).
