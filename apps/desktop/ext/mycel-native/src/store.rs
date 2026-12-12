@@ -39,6 +39,22 @@ const MIGRATIONS: &[&str] = &[
         disk BLOB NOT NULL,
         PRIMARY KEY (page_id, rel)
     ) WITHOUT ROWID;",
+    // What stays on this device when workspaces sync (`device.rs`): the
+    // plugins installed and the hosts allowed, per workspace, and the cache
+    // of which page links to which (derived from the pages, so never shared).
+    "CREATE TABLE device_grants (
+        workspace TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (workspace, kind, key)
+    ) WITHOUT ROWID;
+    CREATE TABLE page_links (
+        workspace TEXT NOT NULL,
+        page_id TEXT NOT NULL,
+        targets TEXT NOT NULL,
+        PRIMARY KEY (workspace, page_id)
+    ) WITHOUT ROWID;",
 ];
 
 /// Loading a document with more updates than this compacts them into one
@@ -182,6 +198,48 @@ impl Store {
         run(&mut conn).map_err(|e| e.to_string())
     }
 
+    /// Renames stored documents, each `(from, to)`, in one transaction. A
+    /// name that has no updates is skipped; renaming onto a name that has
+    /// some is refused, so no document is merged into another.
+    pub(crate) fn rename_docs(&self, renames: &[(String, String)]) -> Result<(), String> {
+        let mut conn = self.conn();
+        let run = |conn: &mut Connection| -> Result<(), String> {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            for (from, to) in renames {
+                let taken: bool = tx
+                    .query_row("SELECT EXISTS (SELECT 1 FROM doc_updates WHERE name = ?1)", [to], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                if taken && from != to {
+                    return Err(format!("can't rename {from} to {to}: {to} exists"));
+                }
+                tx.execute("UPDATE doc_updates SET name = ?2 WHERE name = ?1", params![from, to])
+                    .map_err(|e| e.to_string())?;
+            }
+            tx.commit().map_err(|e| e.to_string())
+        };
+        run(&mut conn)
+    }
+
+    /// The value of `key` in the `meta` table, when it has one.
+    pub(crate) fn meta(&self, key: &str) -> Result<Option<String>, String> {
+        self.conn()
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| row.get(0))
+            .optional()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Sets `key` to `value` in the `meta` table.
+    pub(crate) fn set_meta(&self, key: &str, value: &str) -> Result<(), String> {
+        self.conn()
+            .execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map(drop)
+            .map_err(|e| e.to_string())
+    }
+
     /// The names of the stored documents.
     pub(crate) fn names(&self) -> Result<Vec<String>, String> {
         self.strings("SELECT DISTINCT name FROM doc_updates ORDER BY name")
@@ -273,6 +331,26 @@ mod tests {
         assert_eq!(store.put_asset(b"abc").unwrap(), key);
         assert_eq!(store.asset(&key).unwrap().as_deref(), Some(&b"abc"[..]));
         assert_eq!(store.asset("missing").unwrap(), None);
+    }
+
+    #[test]
+    fn renaming_a_document_should_move_its_updates_and_refuse_a_taken_name() {
+        let store = Store::in_memory();
+        store.append("a", b"\x00\x00").unwrap();
+        store.append("b", b"\x00\x00").unwrap();
+        store.rename_docs(&[("a".into(), "c".into()), ("gone".into(), "d".into())]).unwrap();
+        assert_eq!(store.names().unwrap(), ["b", "c"]);
+        assert!(store.rename_docs(&[("c".into(), "b".into())]).is_err());
+        assert_eq!(store.names().unwrap(), ["b", "c"], "nothing moved");
+    }
+
+    #[test]
+    fn a_meta_value_should_be_set_replaced_and_read_back() {
+        let store = Store::in_memory();
+        assert_eq!(store.meta("k").unwrap(), None);
+        store.set_meta("k", "1").unwrap();
+        store.set_meta("k", "2").unwrap();
+        assert_eq!(store.meta("k").unwrap().as_deref(), Some("2"));
     }
 
     #[test]

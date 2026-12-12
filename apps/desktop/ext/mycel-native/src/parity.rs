@@ -14,6 +14,14 @@ use yrs::{ReadTxn as _, Transact as _};
 use crate::store::Store;
 use crate::ydoc;
 
+/// The page id of document `name` when it is a page: named by workspace id
+/// (`ws/<workspace>/page/<id>`), or as before that (`mycel-page-<id>`, the
+/// first workspace's).
+fn page_of(name: &str) -> Option<&str> {
+    name.strip_prefix("mycel-page-")
+        .or_else(|| name.strip_prefix("ws/").and_then(|rest| rest.split_once("/page/")).map(|(_, id)| id))
+}
+
 /// The first text node in `node`, depth first.
 fn first_text(node: &mut Value) -> Option<&mut Value> {
     if node["type"] == "text" {
@@ -40,12 +48,16 @@ fn parity_with_the_web_app() {
     let store = Store::open(std::path::Path::new(&db)).unwrap();
     let mut report = Vec::new();
     for name in store.names().unwrap() {
-        if !name.starts_with("mycel-page-") {
+        if page_of(&name).is_none() {
             continue;
         }
         let doc = store.load(&name).unwrap();
         let fragment = doc.get_or_insert_xml_fragment("default");
         let blocks = ydoc::fragment_to_json(&fragment, &doc.transact());
+        // Names with a workspace id hold `/`: their files go in folders.
+        if let Some(dir) = out.join(&name).parent() {
+            std::fs::create_dir_all(dir).unwrap();
+        }
         std::fs::write(out.join(format!("{name}.rust.json")), blocks.to_string()).unwrap();
 
         let before = doc.transact().snapshot();
@@ -105,7 +117,7 @@ fn every_page_opens() {
     let store = Store::open(std::path::Path::new(&db)).unwrap();
     let mut failed = Vec::new();
     for name in store.names().unwrap() {
-        let Some(id) = name.strip_prefix("mycel-page-") else {
+        let Some(id) = page_of(&name) else {
             continue;
         };
         let doc = store.load(&name).unwrap();
@@ -132,7 +144,7 @@ fn every_page_checks() {
     let db = std::env::var("MYCEL_PARITY_DB").expect("set MYCEL_PARITY_DB");
     let store = Store::open(std::path::Path::new(&db)).unwrap();
     for name in store.names().unwrap() {
-        if !name.starts_with("mycel-page-") {
+        if page_of(&name).is_none() {
             continue;
         }
         let doc = store.load(&name).unwrap();

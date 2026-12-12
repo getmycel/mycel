@@ -132,7 +132,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
 
   // ---- The index ----------------------------------------------------------
 
-  const prefix = () => entry.value?.prefix ?? ""
+  /** What the open workspace's per-device UI state is kept under: its id. */
+  const prefix = () => entry.value?.id ?? ""
 
   async function refresh(): Promise<void> {
     try {

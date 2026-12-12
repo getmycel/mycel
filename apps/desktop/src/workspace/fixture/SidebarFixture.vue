@@ -34,8 +34,8 @@ const backend = memoryBackend({
     { id: "thesis", title: "thesis", file: "/home/me/docs/thesis.typ" },
   ],
   workspaces: [
-    { id: "w1", name: "Mycel", prefix: "", createdAt: 1 },
-    { id: "w2", name: "Work", prefix: "w2:", createdAt: 2 },
+    { id: "w1", name: "Mycel", createdAt: 1 },
+    { id: "w2", name: "Work", createdAt: 2 },
   ],
   folders: ["/home/me/projects"],
   projects: {

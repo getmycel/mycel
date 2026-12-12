@@ -1,9 +1,15 @@
 //! The workspace: Mycel's pages, as the web and desktop apps keep them
-//! (`packages/store`): an index document (`mycel-index`) whose `pages` map
-//! lists every page and folder, and a Yjs document per page
-//! (`mycel-page-<id>`) holding its blocks (`default`), its document
-//! attributes (`attrs`: the template), its binary files (`files`: path →
-//! asset key) and its text files (`sources`: path → text or blocks).
+//! (`packages/store`): an index document whose `pages` map lists every page
+//! and folder, each a map of its own fields, and a Yjs document per page
+//! holding its blocks (`default`), its document attributes (`attrs`: the
+//! template), its binary files (`files`: path → `{ key, size }` of an asset)
+//! and its text files (`sources`: path → text or blocks). The documents are
+//! named by workspace id (`names.rs`) and carry their schema version
+//! (`schema.rs`); `upgrade.rs` brings data from before that up to date.
+//!
+//! What only this device should know stays out of the documents, which will
+//! sync: where an open-file page's file is (`links.rs`), the plugins and
+//! hosts granted, and which page links to which (`device.rs`).
 //!
 //! The editor gets a page's blocks straight from Yjs, and its edits go back
 //! the same way (`ydoc`), never through Typst. A page whose blocks the
@@ -19,25 +25,13 @@ use nsh_core::prelude::*;
 use serde_json::{Map as JsonMap, Value};
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Any, Doc, GetString as _, Map as _, MapRef, Out, ReadTxn as _, Snapshot, StateVector, Transact as _,
+    Any, Doc, GetString as _, Map as _, Out, ReadTxn as _, Snapshot, StateVector, Transact as _,
     Update,
 };
 
 use crate::links;
 use crate::store::Store;
 use crate::ydoc;
-
-/// The name of the index document of the workspace whose storage names
-/// start with `prefix` (the store's `${prefix}mycel-index`).
-fn index_name(prefix: &str) -> String {
-    format!("{prefix}mycel-index")
-}
-
-/// The name of page `id`'s document in the workspace whose storage names
-/// start with `prefix` (the store's `${prefix}mycel-page-${id}`).
-fn page_doc_name(prefix: &str, id: &str) -> String {
-    format!("{prefix}mycel-page-{id}")
-}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -47,8 +41,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// index, opened on first use.
 pub(crate) struct Opened {
     store: Store,
-    /// The workspace's registry entry ([`crate::workspaces`]): its id and
-    /// what its storage names start with.
+    /// The workspace's registry entry ([`crate::workspaces`]): its id names
+    /// its documents.
     entry: crate::workspaces::WorkspaceEntry,
     index: Doc,
     /// The pages opened, by id: their documents and whether edits are
@@ -60,9 +54,11 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
-    /// Opens workspace `entry` of `store`: its index, read now.
+    /// Opens workspace `entry` of `store`: brought up to date
+    /// ([`crate::upgrade`]), its index read now.
     fn new(store: Store, entry: crate::workspaces::WorkspaceEntry) -> Result<Self, String> {
-        let index = store.load(&index_name(&entry.prefix))?;
+        crate::upgrade::workspace(&store, &entry.id)?;
+        let index = store.load(&crate::names::index(&entry.id))?;
         Ok(Self {
             store,
             entry,
@@ -74,7 +70,12 @@ impl Opened {
 
     /// The name of page `id`'s document in this workspace.
     fn page_name(&self, id: &str) -> String {
-        page_doc_name(&self.entry.prefix, id)
+        crate::names::page(&self.entry.id, id)
+    }
+
+    /// Where each of this device's open-file pages' file is, by page id.
+    fn files(&self) -> Result<HashMap<String, String>, String> {
+        links::paths(&self.store)
     }
 }
 
@@ -106,7 +107,7 @@ fn workspace(sys: &System) -> Result<Handle, String> {
     let entry = crate::workspaces::chosen(&store, dir)?;
     let opened = Opened::new(store, entry)?;
     // The library's fonts and granted hosts reach every engine.
-    crate::library::load(&opened.store, &opened.index)?;
+    crate::library::load(&opened.store, &opened.entry.id, &opened.index)?;
     let opened = Arc::new(Mutex::new(opened));
     *slot = Some(Arc::clone(&opened));
     Ok(opened)
@@ -122,41 +123,38 @@ pub(crate) fn reopen(data_dir: &std::path::Path, entry: crate::workspaces::Works
     if crate::library::forget() {
         crate::renew_engines();
     }
-    crate::library::load(&opened.store, &opened.index)?;
+    crate::library::load(&opened.store, &opened.entry.id, &opened.index)?;
     *lock(&WORKSPACE) = Some(Arc::new(Mutex::new(opened)));
     lock(listeners()).retain(|listener| listener.send(()).is_ok());
     Ok(())
 }
 
-/// Erases the stored data of the workspace whose storage names start with
-/// `prefix` (main's `Workspace.erase`): its pages, their file links and its
-/// index; then the assets only it used, but those being added. Returns how
-/// many assets went.
-pub(crate) fn erase(store: &Store, prefix: &str) -> Result<u32, String> {
-    let index = store.load(&index_name(prefix))?;
-    let pages: Vec<String> = {
-        let txn = index.transact();
-        txn.get_map("pages")
-            .map(|pages| {
-                pages
-                    .iter(&txn)
-                    .filter_map(|(_, meta)| meta_json(&meta))
-                    .map(|meta| info(&meta))
-                    .filter(|page| page.kind == "page")
-                    .map(|page| page.id)
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
+/// Erases the stored data of workspace `workspace` (main's
+/// `Workspace.erase`): its pages, their file links, its index and what it
+/// kept on this device; then the assets only it used, but those being
+/// added. Returns how many assets went. Its data must be up to date
+/// ([`crate::upgrade::workspace`]), so its documents have their names.
+pub(crate) fn erase(store: &Store, workspace: &str) -> Result<u32, String> {
+    let index = store.load(&crate::names::index(workspace))?;
+    let mut pages: std::collections::BTreeSet<String> = tree::entries(&index, &HashMap::new())
+        .values()
+        .map(info)
+        .filter(|page| page.kind == "page")
+        .map(|page| page.id)
+        .collect();
+    // Pages the index no longer lists (deleted while their document stayed)
+    // are the workspace's too.
+    pages.extend(store.names()?.iter().filter_map(|name| crate::names::page_id(workspace, name)));
     let mut its_assets = std::collections::HashSet::new();
     asset_keys_of(&index, &mut its_assets);
     for id in &pages {
-        let name = page_doc_name(prefix, id);
+        let name = crate::names::page(workspace, id);
         asset_keys_of(&store.load(&name)?, &mut its_assets);
         store.remove(&name)?;
         links::remove_link(store, id)?;
     }
-    store.remove(&index_name(prefix))?;
+    store.remove(&crate::names::index(workspace))?;
+    crate::device::forget_workspace(store, workspace)?;
     sweep_assets(store, its_assets, being_added)
 }
 
@@ -196,15 +194,87 @@ pub struct Page {
     pub files: Vec<String>,
 }
 
-/// The value of index entry `meta`, a JS object.
-fn meta_json(meta: &Out) -> Option<JsonMap<String, Value>> {
+/// The fields of index entry `meta`: a map of its own (schema 1), or one
+/// plain object (before, and what an older Mycel writes).
+fn meta_json<T: yrs::ReadTxn>(meta: &Out, txn: &T) -> Option<JsonMap<String, Value>> {
     match meta {
         Out::Any(any) => match ydoc::any_to_json(any) {
             Value::Object(map) => Some(map),
             _ => None,
         },
+        Out::YMap(map) => Some(
+            map.iter(txn)
+                .filter_map(|(key, value)| match value {
+                    Out::Any(any) => Some((key.to_owned(), ydoc::any_to_json(&any))),
+                    _ => None,
+                })
+                .collect(),
+        ),
         _ => None,
     }
+}
+
+/// The fields of page `id`'s index entry, when the index has it.
+fn page_meta(index: &Doc, id: &str) -> Option<JsonMap<String, Value>> {
+    let txn = index.transact();
+    let meta = txn.get_map("pages")?.get(&txn, id)?;
+    meta_json(&meta, &txn)
+}
+
+/// Page `id`'s title in `index`, "Untitled" when it has none.
+fn title_of(index: &Doc, id: &str) -> String {
+    page_meta(index, id).map_or_else(|| "Untitled".into(), |meta| info(&meta).title)
+}
+
+/// A page file kept in the asset store, as its `files` entry names it: the
+/// asset's content key and, from schema 1, its size in bytes. Fetching the
+/// asset from a peer is held to that size: no peer can make this device
+/// take in more bytes than the page says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AssetRef {
+    pub key: String,
+    /// `None` for entries from before schema 1 whose asset isn't on this
+    /// device (there was no size to record).
+    pub size: Option<u64>,
+}
+
+impl AssetRef {
+    /// The asset `value` (a `files` entry) names: `{ key, size }`, or a bare
+    /// key from before schema 1.
+    pub(crate) fn read(value: &Out) -> Option<Self> {
+        match value {
+            Out::Any(Any::String(key)) => Some(Self {
+                key: key.to_string(),
+                size: None,
+            }),
+            Out::Any(any @ Any::Map(_)) => {
+                let json = ydoc::any_to_json(any);
+                Some(Self {
+                    key: json["key"].as_str()?.to_owned(),
+                    size: json["size"].as_u64(),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// This reference as a `files` entry: `{ key, size }`.
+    pub(crate) fn value(&self) -> Any {
+        let mut json = JsonMap::new();
+        json.insert("key".into(), Value::from(self.key.as_str()));
+        if let Some(size) = self.size {
+            json.insert("size".into(), Value::from(size));
+        }
+        ydoc::json_to_any(&Value::Object(json))
+    }
+}
+
+/// Stores `data` in `store`'s assets; the `files` entry naming it.
+fn put_asset_ref(store: &Store, data: &[u8]) -> Result<AssetRef, String> {
+    Ok(AssetRef {
+        key: store.put_asset(data)?,
+        size: Some(data.len() as u64),
+    })
 }
 
 fn info(meta: &JsonMap<String, Value>) -> PageInfo {
@@ -255,6 +325,11 @@ fn page_node(doc: &Doc) -> Result<mycel_doc_model::Node, String> {
     serde_json::from_value(json).map_err(|e| format!("the page's blocks: {e}"))
 }
 
+/// Page document `doc`'s Typst source.
+pub(crate) fn page_source(doc: &Doc) -> Result<String, String> {
+    typst_of(&page_node(doc)?)
+}
+
 fn typst_of(node: &mycel_doc_model::Node) -> Result<String, String> {
     mycel_doc_model::to_typst(node)
         .map(|s| s.source)
@@ -267,9 +342,9 @@ fn page_files(store: &Store, doc: &Doc) -> Vec<crate::bundle::File> {
     let txn = doc.transact();
     let mut files = Vec::new();
     if let Some(map) = txn.get_map("files") {
-        for (path, key) in map.iter(&txn) {
-            if let Out::Any(Any::String(key)) = key
-                && let Ok(Some(bytes)) = store.asset(&key)
+        for (path, value) in map.iter(&txn) {
+            if let Some(asset) = AssetRef::read(&value)
+                && let Ok(Some(bytes)) = store.asset(&asset.key)
             {
                 files.push((path.to_owned(), bytes));
             }
@@ -490,13 +565,18 @@ fn auto_title(blocks: &Value) -> Option<String> {
     heading.or(first).map(|t| t.chars().take(80).collect())
 }
 
-/// Writes what `doc` changed since `before` as an update of document `name`.
-fn save(store: &Store, name: &str, doc: &Doc, before: &Snapshot) -> Result<bool, String> {
-    let update = doc.transact().encode_state_as_update_v1(&before.state_map);
+/// Writes what `doc` changed since `before` as an update of document `name`,
+/// recording that this schema wrote it ([`crate::schema::stamp`]). Refused
+/// for a document a newer Mycel wrote: callers check before they change one,
+/// and this is the last line.
+pub(crate) fn save(store: &Store, name: &str, doc: &Doc, before: &Snapshot) -> Result<bool, String> {
     // Deletions leave the state vector as it was: compare the delete sets too.
     if doc.transact().snapshot() == *before {
         return Ok(false);
     }
+    crate::schema::check_writable(doc).map_err(|e| format!("{name}: {e}"))?;
+    crate::schema::stamp(doc);
+    let update = doc.transact().encode_state_as_update_v1(&before.state_map);
     store.append(name, &update)?;
     Ok(true)
 }
@@ -506,7 +586,10 @@ fn writable_page<'a>(opened: &'a Opened, id: &str) -> Result<&'a Doc, String> {
     match opened.pages.get(id) {
         None => Err(format!("page {id} isn't open")),
         Some((_, false)) => Err(format!("page {id} is read-only here")),
-        Some((doc, true)) => Ok(doc),
+        Some((doc, true)) => {
+            crate::schema::check_writable(doc)?;
+            Ok(doc)
+        }
     }
 }
 
@@ -523,7 +606,7 @@ fn edit_page(opened: &Opened, id: &str, blocks: &str) -> Result<String, String> 
     ydoc::update_fragment(&mut doc.transact_mut(), &fragment, &json);
     if save(&opened.store, &opened.page_name(id), doc, &before)? {
         touch(opened, id, page_title(doc, &json))?;
-        record_links(opened, id, page_links_in(&json))?;
+        record_links(opened, id, &page_links_in(&json))?;
     }
     typst_of(&page_node(doc)?)
 }
@@ -580,25 +663,17 @@ fn set_page_attrs(opened: &Opened, id: &str, attrs: &Value) -> Result<bool, Stri
 /// Notes in the index that page `id` changed (the store's `touch`): its
 /// time, and its title unless the user named it.
 fn touch(opened: &Opened, id: &str, title: Option<String>) -> Result<(), String> {
-    let pages: MapRef = opened.index.get_or_insert_map("pages");
-    let before = opened.index.transact().snapshot();
+    let Some(meta) = page_meta(&opened.index, id) else {
+        return Ok(());
+    };
+    let mut fields = vec![("updatedAt", Value::from(now_millis()))];
+    if meta.get("titleSource").and_then(Value::as_str) != Some("manual")
+        && let Some(title) = title
     {
-        let mut txn = opened.index.transact_mut();
-        let Some(mut meta) = pages.get(&txn, id).as_ref().and_then(meta_json) else {
-            return Ok(());
-        };
-        if meta.get("titleSource").and_then(Value::as_str) != Some("manual")
-            && let Some(title) = title
-        {
-            meta.insert("title".into(), Value::String(title));
-        }
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
-        meta.insert("updatedAt".into(), Value::from(now));
-        pages.insert(&mut txn, id, ydoc::json_to_any(&Value::Object(meta)));
+        fields.push(("title", Value::String(title)));
     }
+    let before = opened.index.transact().snapshot();
+    tree::set_fields(&opened.index, id, &fields)?;
     save_index(opened, &before).map(drop)
 }
 
@@ -638,65 +713,29 @@ fn page_links_of(doc: &Doc) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Notes in the index's `pageLinks` that page `id` links to `targets`,
-/// when that changed (the store's `recordLinks`); folders have no entry.
-fn record_links(opened: &Opened, id: &str, targets: Vec<String>) -> Result<(), String> {
-    let index = &opened.index;
-    let before = index.transact().snapshot();
-    {
-        let links = index.get_or_insert_map("pageLinks");
-        let pages = index.get_or_insert_map("pages");
-        let mut txn = index.transact_mut();
-        let is_page = pages
-            .get(&txn, id)
-            .as_ref()
-            .and_then(meta_json)
-            .is_some_and(|meta| info(&meta).kind == "page");
-        let known = links.get(&txn, id).and_then(|known| match known {
-            Out::Any(any) => serde_json::from_value::<Vec<String>>(ydoc::any_to_json(&any)).ok(),
-            _ => None,
-        });
-        if !is_page || known.as_ref() == Some(&targets) {
-            return Ok(());
-        }
-        links.insert(&mut txn, id, ydoc::json_to_any(&Value::from(targets)));
+/// Notes on this device that page `id` links to `targets` (the store's
+/// `recordLinks`, kept out of the shared index: it is derived from the
+/// pages, so each device works it out); folders have no entry.
+fn record_links(opened: &Opened, id: &str, targets: &[String]) -> Result<(), String> {
+    if !page_meta(&opened.index, id).is_some_and(|meta| info(&meta).kind == "page") {
+        return Ok(());
     }
-    save_index(opened, &before).map(drop)
+    crate::device::set_page_links(&opened.store, &opened.entry.id, id, targets)
 }
 
 /// Every page's links, by page: pages with no entry yet (not opened since
 /// links were indexed) are read once to make one (the store's `indexLinks`).
 fn page_links(opened: &Opened) -> Result<HashMap<String, Vec<String>>, String> {
-    let index = &opened.index;
-    let (pages, mut known) = {
-        let txn = index.transact();
-        let pages: Vec<PageInfo> = txn
-            .get_map("pages")
-            .map(|pages| pages.iter(&txn).filter_map(|(_, meta)| meta_json(&meta)).map(|meta| info(&meta)).collect())
-            .unwrap_or_default();
-        let known: HashMap<String, Vec<String>> = txn
-            .get_map("pageLinks")
-            .map(|links| {
-                links
-                    .iter(&txn)
-                    .filter_map(|(id, targets)| match targets {
-                        Out::Any(any) => serde_json::from_value(ydoc::any_to_json(&any))
-                            .ok()
-                            .map(|targets| (id.to_owned(), targets)),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        (pages, known)
-    };
+    let pages: Vec<PageInfo> = tree::entries(&opened.index, &HashMap::new()).values().map(info).collect();
+    let mut known: HashMap<String, Vec<String>> =
+        crate::device::page_links(&opened.store, &opened.entry.id)?.into_iter().collect();
     let unindexed: Vec<&PageInfo> = pages
         .iter()
         .filter(|p| p.kind == "page" && !known.contains_key(&p.id))
         .collect();
     for page in unindexed {
         let targets = page_links_of(&opened.store.load(&opened.page_name(&page.id))?);
-        record_links(opened, &page.id, targets.clone())?;
+        record_links(opened, &page.id, &targets)?;
         known.insert(page.id.clone(), targets);
     }
     let pages: HashMap<String, PageInfo> = pages.into_iter().map(|p| (p.id.clone(), p)).collect();
@@ -708,11 +747,7 @@ fn page_links(opened: &Opened) -> Result<HashMap<String, Vec<String>>, String> {
 /// (not `id` itself, by title), as last indexed.
 fn linked_pages(opened: &Opened, id: &str, from: bool) -> Result<Vec<PageInfo>, String> {
     let links = page_links(opened)?;
-    let txn = opened.index.transact();
-    let Some(pages) = txn.get_map("pages") else {
-        return Ok(Vec::new());
-    };
-    let meta = |id: &str| pages.get(&txn, id).as_ref().and_then(meta_json).map(|meta| info(&meta));
+    let meta = |id: &str| page_meta(&opened.index, id).map(|meta| info(&meta));
     if from {
         return Ok(links.get(id).into_iter().flatten().filter_map(|target| meta(target)).collect());
     }
@@ -741,7 +776,7 @@ fn listeners() -> &'static Mutex<Vec<tokio::sync::mpsc::UnboundedSender<()>>> {
 /// Writes what the index changed since `before` and, when it did, tells the
 /// listeners.
 fn save_index(opened: &Opened, before: &Snapshot) -> Result<bool, String> {
-    let changed = save(&opened.store, &index_name(&opened.entry.prefix), &opened.index, before)?;
+    let changed = save(&opened.store, &crate::names::index(&opened.entry.id), &opened.index, before)?;
     if changed {
         lock(listeners()).retain(|listener| listener.send(()).is_ok());
     }
@@ -798,28 +833,162 @@ fn normalized(mut meta: JsonMap<String, Value>) -> JsonMap<String, Value> {
 /// The tree's operations on the index document: the store's `Workspace`
 /// `create`, `move`, `rename`, `setStarred` and `remove`, each one
 /// transaction of the index. Saving it is the caller's.
+///
+/// Each page's entry is a map of its own fields, and an operation writes
+/// only the fields it changes, so a move on one device and a rename, star
+/// or edit on another both stay once they meet. Reading repairs what
+/// concurrent operations can still leave ([`repair_parents`]).
+///
+/// Which pages are open files (the store's `file`) is this device's to know:
+/// the functions reading the tree take `files`, the path of each linked
+/// page's file by page id ([`links::paths`]), and the index holds no paths.
 pub(crate) mod tree {
     use super::*;
+    use std::collections::HashSet;
+    use yrs::{In, MapPrelim};
 
-    /// Every entry of the index, normalized, by id.
-    fn entries(index: &Doc) -> HashMap<String, JsonMap<String, Value>> {
+    /// Every entry of the index, normalized, by id, as this device sees it:
+    /// `file` from `files` (never from the index), and parents repaired
+    /// ([`repair_parents`]).
+    pub(crate) fn entries(index: &Doc, files: &HashMap<String, String>) -> HashMap<String, JsonMap<String, Value>> {
         let txn = index.transact();
         let Some(pages) = txn.get_map("pages") else {
             return HashMap::new();
         };
-        pages
+        let mut all: HashMap<String, JsonMap<String, Value>> = pages
             .iter(&txn)
-            .filter_map(|(id, meta)| Some((id.to_owned(), normalized(meta_json(&meta)?))))
+            .filter_map(|(id, meta)| {
+                let mut meta = normalized(meta_json(&meta, &txn)?);
+                // The key names the page, whatever its fields say.
+                meta.insert("id".into(), Value::from(id));
+                meta.insert("file".into(), files.get(id).map_or(Value::Null, |path| Value::from(path.as_str())));
+                Some((id.to_owned(), meta))
+            })
+            .collect();
+        repair_parents(&mut all);
+        all
+    }
+
+    /// Reads as at the top what concurrent changes can leave without a place
+    /// in the tree: a page whose parent is gone (deleted on one device while
+    /// moved into it on another), and a cycle of parents (A moved into B on
+    /// one device while B moved into A on another). In a cycle, the page with
+    /// the smallest id goes to the top, so every device repairs it alike. The
+    /// index isn't changed: the next move writes a real parent.
+    pub(crate) fn repair_parents(all: &mut HashMap<String, JsonMap<String, Value>>) {
+        let orphans: Vec<String> = all
+            .iter()
+            .filter(|(_, meta)| parent_of(meta).is_some_and(|parent| !all.contains_key(parent)))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in orphans {
+            if let Some(meta) = all.get_mut(&id) {
+                meta.insert("parentId".into(), Value::Null);
+            }
+        }
+        let mut ids: Vec<String> = all.keys().cloned().collect();
+        ids.sort();
+        let mut rooted: HashSet<String> = HashSet::new();
+        for start in ids {
+            loop {
+                let mut path: Vec<String> = Vec::new();
+                let mut at = Some(start.clone());
+                let mut cycle = None;
+                while let Some(current) = at {
+                    if rooted.contains(&current) {
+                        break;
+                    }
+                    if let Some(from) = path.iter().position(|seen| *seen == current) {
+                        cycle = path[from..].iter().min().cloned();
+                        break;
+                    }
+                    at = all.get(&current).and_then(parent_of).map(str::to_owned);
+                    path.push(current);
+                }
+                match cycle {
+                    Some(lowest) => {
+                        if let Some(meta) = all.get_mut(&lowest) {
+                            meta.insert("parentId".into(), Value::Null);
+                        }
+                    }
+                    None => {
+                        rooted.extend(path);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /// `meta` as a new entry's map.
+    fn entry_map(meta: &JsonMap<String, Value>) -> MapPrelim {
+        meta.iter()
+            .map(|(key, value)| (key.as_str(), In::Any(ydoc::json_to_any(value))))
             .collect()
     }
 
-    fn write(index: &Doc, id: &str, meta: JsonMap<String, Value>) {
+    /// Sets `fields` of page `id`'s entry, each its own key of the entry's
+    /// map, leaving the other fields (and fields this Mycel doesn't know) as
+    /// they are; a field that already has its value isn't written. An entry
+    /// in the old form (one plain object: from before schema 1, or from an
+    /// older Mycel) becomes a map first.
+    ///
+    /// # Errors
+    /// When the index has no page `id`.
+    pub(crate) fn set_fields(index: &Doc, id: &str, fields: &[(&str, Value)]) -> Result<(), String> {
         let pages = index.get_or_insert_map("pages");
-        pages.insert(
-            &mut index.transact_mut(),
-            id,
-            ydoc::json_to_any(&Value::Object(meta)),
-        );
+        let mut txn = index.transact_mut();
+        match pages.get(&txn, id) {
+            Some(Out::YMap(map)) => {
+                for (key, value) in fields {
+                    let same = match map.get(&txn, key) {
+                        Some(Out::Any(any)) => ydoc::any_to_json(&any) == *value,
+                        _ => false,
+                    };
+                    if !same {
+                        map.insert(&mut txn, *key, ydoc::json_to_any(value));
+                    }
+                }
+            }
+            Some(old @ Out::Any(_)) => {
+                let mut meta = meta_json(&old, &txn).unwrap_or_default();
+                for (key, value) in fields {
+                    meta.insert((*key).to_owned(), value.clone());
+                }
+                pages.insert(&mut txn, id, entry_map(&meta));
+            }
+            _ => return Err(format!("there is no page {id}")),
+        }
+        Ok(())
+    }
+
+    /// Makes every entry of `index` in the old form (one plain object) a map
+    /// of its fields, and drops the `file` field (a path on one device,
+    /// which `files` keeps now). Returns the `file` paths dropped, by page.
+    pub(crate) fn upgrade_entries(index: &Doc) -> Vec<(String, String)> {
+        let pages = index.get_or_insert_map("pages");
+        let mut txn = index.transact_mut();
+        let entries: Vec<(String, Out)> = pages.iter(&txn).map(|(id, meta)| (id.to_owned(), meta)).collect();
+        let mut paths = Vec::new();
+        for (id, meta) in entries {
+            let Some(mut fields) = meta_json(&meta, &txn) else {
+                continue;
+            };
+            if let Some(path) = fields.remove("file").as_ref().and_then(Value::as_str).filter(|p| !p.is_empty()) {
+                paths.push((id.clone(), path.to_owned()));
+            }
+            match meta {
+                Out::YMap(map) => {
+                    if map.get(&txn, "file").is_some() {
+                        map.remove(&mut txn, "file");
+                    }
+                }
+                _ => {
+                    pages.insert(&mut txn, id.as_str(), entry_map(&fields));
+                }
+            }
+        }
+        paths
     }
 
     fn order_of(meta: &JsonMap<String, Value>) -> f64 {
@@ -857,7 +1026,7 @@ pub(crate) mod tree {
 
     /// Whether `id` is `ancestor` or lies inside it.
     fn is_within(all: &HashMap<String, JsonMap<String, Value>>, id: &str, ancestor: &str) -> bool {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         let mut at = Some(id);
         while let Some(current) = at {
             if current == ancestor {
@@ -871,19 +1040,11 @@ pub(crate) mod tree {
         false
     }
 
-    fn entry(
-        all: &HashMap<String, JsonMap<String, Value>>,
-        id: &str,
-    ) -> Result<JsonMap<String, Value>, String> {
-        all.get(id)
-            .cloned()
-            .ok_or_else(|| format!("there is no page {id}"))
-    }
-
     /// Adds page `id` (or a folder) titled `title` at the end of `parent`'s
     /// children, made at `now`.
     pub(crate) fn create(
         index: &Doc,
+        files: &HashMap<String, String>,
         id: &str,
         title: &str,
         parent: Option<&str>,
@@ -893,7 +1054,7 @@ pub(crate) mod tree {
         if kind != "page" && kind != "folder" {
             return Err(format!("a page's kind is \"page\" or \"folder\", not {kind:?}"));
         }
-        let all = entries(index);
+        let all = entries(index, files);
         if let Some(parent) = parent
             && !all.contains_key(parent)
         {
@@ -910,36 +1071,42 @@ pub(crate) mod tree {
             ("starred", Value::Bool(false)),
             ("title", Value::from(title)),
             ("titleSource", Value::from(title_source)),
-            ("file", Value::Null),
             ("createdAt", Value::from(now)),
             ("updatedAt", Value::from(now)),
         ]
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value))
         .collect();
-        write(index, id, meta);
+        let pages = index.get_or_insert_map("pages");
+        pages.insert(&mut index.transact_mut(), id, entry_map(&meta));
         Ok(())
     }
 
     /// Gives page `id` the user's title `title`, at `now`.
     pub(super) fn rename(index: &Doc, id: &str, title: &str, now: i64) -> Result<(), String> {
-        let mut meta = entry(&entries(index), id)?;
-        meta.insert("title".into(), Value::from(title));
-        meta.insert("titleSource".into(), Value::from("manual"));
-        meta.insert("updatedAt".into(), Value::from(now));
-        write(index, id, meta);
-        Ok(())
+        set_fields(
+            index,
+            id,
+            &[
+                ("title", Value::from(title)),
+                ("titleSource", Value::from("manual")),
+                ("updatedAt", Value::from(now)),
+            ],
+        )
     }
 
     /// Gives page `id` title `title` taken from its content, which it
     /// follows from now on (the store's `followContent`), at `now`.
     pub(super) fn follow_content(index: &Doc, id: &str, title: &str, now: i64) -> Result<(), String> {
-        let mut meta = entry(&entries(index), id)?;
-        meta.insert("title".into(), Value::from(title));
-        meta.insert("titleSource".into(), Value::from("auto"));
-        meta.insert("updatedAt".into(), Value::from(now));
-        write(index, id, meta);
-        Ok(())
+        set_fields(
+            index,
+            id,
+            &[
+                ("title", Value::from(title)),
+                ("titleSource", Value::from("auto")),
+                ("updatedAt", Value::from(now)),
+            ],
+        )
     }
 
     /// Whether the index has page `id`.
@@ -949,21 +1116,22 @@ pub(crate) mod tree {
             .is_some_and(|pages| pages.get(&txn, id).is_some())
     }
 
-    /// Makes page `id` the working copy of the file at `path` (it leaves the
-    /// tree), or a page of the tree again (`None`): the store's `setFile`.
-    pub(super) fn set_file(index: &Doc, id: &str, path: Option<&str>) -> Result<(), String> {
-        let mut meta = entry(&entries(index), id)?;
-        let path = path.map_or(Value::Null, Value::from);
-        if meta.get("file") != Some(&path) {
-            meta.insert("file".into(), path);
-            write(index, id, meta);
-        }
-        Ok(())
+    /// The pages of the tree, in their order among their siblings: not the
+    /// pages that are open files here (`files`).
+    pub(super) fn listed(index: &Doc, files: &HashMap<String, String>) -> Vec<PageInfo> {
+        let mut list: Vec<PageInfo> = entries(index, files)
+            .values()
+            .map(info)
+            .filter(|p| p.file.is_none())
+            .collect();
+        list.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
+        list
     }
 
-    /// The pages that are working copies of files, by file name.
-    pub(super) fn opened_files(index: &Doc) -> Vec<PageInfo> {
-        let mut pages: Vec<PageInfo> = entries(index)
+    /// The pages that are working copies of files on this device, by file
+    /// name.
+    pub(super) fn opened_files(index: &Doc, files: &HashMap<String, String>) -> Vec<PageInfo> {
+        let mut pages: Vec<PageInfo> = entries(index, files)
             .values()
             .map(info)
             .filter(|page| page.file.is_some())
@@ -978,10 +1146,7 @@ pub(crate) mod tree {
 
     /// Stars or unstars page `id`.
     pub(super) fn set_starred(index: &Doc, id: &str, starred: bool) -> Result<(), String> {
-        let mut meta = entry(&entries(index), id)?;
-        meta.insert("starred".into(), Value::Bool(starred));
-        write(index, id, meta);
-        Ok(())
+        set_fields(index, id, &[("starred", Value::Bool(starred))])
     }
 
     /// Moves `id` into `parent`, before its child `before` (else last);
@@ -989,15 +1154,16 @@ pub(crate) mod tree {
     /// or inside it.
     pub(super) fn move_to(
         index: &Doc,
+        files: &HashMap<String, String>,
         id: &str,
         parent: Option<&str>,
         before: Option<&str>,
     ) -> bool {
-        let all = entries(index);
-        let Some(meta) = all.get(id) else {
+        let all = entries(index, files);
+        if !all.contains_key(id) {
             return false;
-        };
-        if parent.is_some_and(|parent| is_within(&all, parent, id)) {
+        }
+        if parent.is_some_and(|parent| !all.contains_key(parent) || is_within(&all, parent, id)) {
             return false;
         }
         let siblings: Vec<(&String, f64)> = children(&all, parent)
@@ -1011,22 +1177,22 @@ pub(crate) mod tree {
             Some(i) => (siblings[i - 1].1 + siblings[i].1) / 2.0,
             None => siblings.last().map_or(0.0, |(_, order)| *order) + 1.0,
         };
-        let mut meta = meta.clone();
-        meta.insert(
-            "parentId".into(),
-            parent.map_or(Value::Null, Value::from),
-        );
-        meta.insert("order".into(), json_number(order));
-        write(index, id, meta);
-        true
+        set_fields(
+            index,
+            id,
+            &[
+                ("parentId", parent.map_or(Value::Null, Value::from)),
+                ("order", json_number(order)),
+            ],
+        )
+        .is_ok()
     }
 
-    /// Removes `id` and everything inside it from the index, with their
-    /// asset references and links; returns the ids of the pages (not
-    /// folders) removed, whose documents go too.
-    pub(super) fn remove(index: &Doc, id: &str) -> Result<Vec<String>, String> {
-        let all = entries(index);
-        let root = entry(&all, id)?;
+    /// Removes `id` and everything inside it from the index; returns the ids
+    /// of the pages (not folders) removed, whose documents go too.
+    pub(super) fn remove(index: &Doc, files: &HashMap<String, String>, id: &str) -> Result<Vec<String>, String> {
+        let all = entries(index, files);
+        let root = all.get(id).cloned().ok_or_else(|| format!("there is no page {id}"))?;
         let mut gone = vec![(id.to_owned(), root)];
         let mut i = 0;
         while i < gone.len() {
@@ -1038,13 +1204,9 @@ pub(crate) mod tree {
             i += 1;
         }
         let pages = index.get_or_insert_map("pages");
-        let refs = index.get_or_insert_map("assetRefs");
-        let links = index.get_or_insert_map("pageLinks");
         let mut txn = index.transact_mut();
         for (gone, _) in &gone {
             pages.remove(&mut txn, gone);
-            refs.remove(&mut txn, gone);
-            links.remove(&mut txn, gone);
         }
         Ok(gone
             .into_iter()
@@ -1065,18 +1227,7 @@ impl Pages {
     pub fn list(sys: System) -> Result<Vec<PageInfo>, String> {
         let workspace = workspace(&sys)?;
         let opened = lock(&workspace);
-        let txn = opened.index.transact();
-        let Some(pages) = txn.get_map("pages") else {
-            return Ok(Vec::new());
-        };
-        let mut list: Vec<PageInfo> = pages
-            .iter(&txn)
-            .filter_map(|(_, meta)| meta_json(&meta))
-            .map(|meta| info(&meta))
-            .filter(|p| p.file.is_none())
-            .collect();
-        list.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
-        Ok(list)
+        Ok(tree::listed(&opened.index, &opened.files()?))
     }
 
     /// Opens page `id`: its blocks for the editor, its Typst for the
@@ -1089,15 +1240,8 @@ impl Pages {
                 let opened = lock(&workspace);
                 let doc = opened.store.load(&opened.page_name(&id))?;
                 let (blocks, source, files) = open_doc(&opened.store, &doc)?;
-                record_links(&opened, &id, page_links_of(&doc))?;
-                let txn = opened.index.transact();
-                let title = txn
-                    .get_map("pages")
-                    .and_then(|pages| pages.get(&txn, &id))
-                    .as_ref()
-                    .and_then(meta_json)
-                    .map(|meta| info(&meta).title)
-                    .unwrap_or_else(|| "Untitled".into());
+                record_links(&opened, &id, &page_links_of(&doc))?;
+                let title = title_of(&opened.index, &id);
                 let link = links::link(&opened.store, &id)?;
                 (doc, blocks, source, files, title, link)
             };
@@ -1132,8 +1276,10 @@ impl Pages {
 
     /// Whether opened page `id` may be edited: `null` when the editor's
     /// document `blocks`, as it shows the page just opened, writes back as
-    /// no change (or the page was empty), else where it would differ. Edits
-    /// are written only after this said `null`.
+    /// no change (or the page was empty), else where it would differ, or
+    /// that a newer Mycel wrote the page. Edits are written only after this
+    /// said `null`: the editor is never bound to what it can't show (nodes
+    /// or attributes its schema lacks), nor to a newer schema's page.
     pub fn check(id: String, blocks: String, sys: System) -> Result<Option<String>, String> {
         let workspace = workspace(&sys)?;
         let mut opened = lock(&workspace);
@@ -1145,7 +1291,9 @@ impl Pages {
             .transact()
             .get_xml_fragment("default")
             .is_none_or(|f| yrs::XmlFragment::len(&f, &doc.transact()) == 0);
-        let reason = if empty {
+        let reason = if let Some(newer) = crate::schema::refusal(doc) {
+            Some(newer)
+        } else if empty {
             None
         } else {
             would_change(doc, &blocks_from_editor(&blocks)?)
@@ -1198,8 +1346,8 @@ impl Pages {
         sys: System,
     ) -> Result<String, String> {
         let id = new_id()?;
-        change_index(&sys, |index| {
-            tree::create(index, &id, &title, parent_id.as_deref(), &kind, now_millis())
+        change_index(&sys, |index, files| {
+            tree::create(index, files, &id, &title, parent_id.as_deref(), &kind, now_millis())
         })?;
         Ok(id)
     }
@@ -1207,7 +1355,7 @@ impl Pages {
     /// Gives page `id` the title `title`; it no longer follows the page's
     /// content.
     pub fn rename(id: String, title: String, sys: System) -> Result<(), String> {
-        change_index(&sys, |index| tree::rename(index, &id, &title, now_millis()))
+        change_index(&sys, |index, _| tree::rename(index, &id, &title, now_millis()))
     }
 
     /// Moves page `id` into `parent_id` (`null`: the top), before its child
@@ -1219,9 +1367,10 @@ impl Pages {
         before_id: Option<String>,
         sys: System,
     ) -> Result<bool, String> {
-        change_index(&sys, |index| {
+        change_index(&sys, |index, files| {
             Ok(tree::move_to(
                 index,
+                files,
                 &id,
                 parent_id.as_deref(),
                 before_id.as_deref(),
@@ -1231,7 +1380,7 @@ impl Pages {
 
     /// Stars or unstars page `id`.
     pub fn set_starred(id: String, starred: bool, sys: System) -> Result<(), String> {
-        change_index(&sys, |index| tree::set_starred(index, &id, starred))
+        change_index(&sys, |index, _| tree::set_starred(index, &id, starred))
     }
 
     /// Deletes page `id` and everything inside it, with their documents;
@@ -1240,8 +1389,9 @@ impl Pages {
         let workspace = workspace(&sys)?;
         blocking(move || {
             let mut opened = lock(&workspace);
+            crate::schema::check_writable(&opened.index)?;
             let before = opened.index.transact().snapshot();
-            let gone = tree::remove(&opened.index, &id)?;
+            let gone = tree::remove(&opened.index, &opened.files()?, &id)?;
             // The index first, as the store does: a document left behind by
             // a failure below is unseen, an index entry without one isn't.
             save_index(&opened, &before)?;
@@ -1249,6 +1399,7 @@ impl Pages {
                 opened.pages.remove(page);
                 opened.store.remove(&opened.page_name(page))?;
                 links::remove_link(&opened.store, page)?;
+                crate::device::forget_page_links(&opened.store, &opened.entry.id, page)?;
             }
             Ok(())
         })
@@ -1296,10 +1447,13 @@ impl Pages {
         let workspace = workspace(&sys)?;
         blocking(move || {
             let opened = lock(&workspace);
-            let before = opened.index.transact().snapshot();
-            tree::set_file(&opened.index, &id, Some(&path))?;
+            if !tree::exists(&opened.index, &id) {
+                return Err(format!("there is no page {id}"));
+            }
             links::set_link(&opened.store, &id, &links::Link { path, disk, saved })?;
-            save_index(&opened, &before).map(drop)
+            // The page left the tree here; the index didn't change.
+            lock(listeners()).retain(|listener| listener.send(()).is_ok());
+            Ok(())
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1479,9 +1633,12 @@ impl Pages {
     /// by file name.
     pub async fn opened_pages(sys: System) -> Result<Vec<PageInfo>, String> {
         let workspace = workspace(&sys)?;
-        blocking(move || tree::opened_files(&lock(&workspace).index))
-            .await
-            .map_err(|e| e.to_string())
+        blocking(move || {
+            let opened = lock(&workspace);
+            Ok(tree::opened_files(&opened.index, &opened.files()?))
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Page `id`'s files (`image("pic.png")`, `#include "ch1.typ"`), by
@@ -1723,14 +1880,15 @@ fn make_page(
     now: i64,
 ) -> Result<String, String> {
     let id = new_id()?;
+    crate::schema::check_writable(&opened.index)?;
     let doc = ydoc::new_doc();
     fill(&doc)?;
     let title = title(&doc);
     save(&opened.store, &opened.page_name(&id), &doc, &Snapshot::default())?;
     let before = opened.index.transact().snapshot();
-    tree::create(&opened.index, &id, &title, None, "page", now)?;
+    tree::create(&opened.index, &opened.files()?, &id, &title, None, "page", now)?;
     save_index(opened, &before)?;
-    record_links(opened, &id, page_links_of(&doc))?;
+    record_links(opened, &id, &page_links_of(&doc))?;
     Ok(id)
 }
 
@@ -1750,14 +1908,7 @@ pub(crate) fn copy_linked(workspace: &Handle, path: &str) -> Result<String, Stri
         }
     };
     let state = from.transact().encode_state_as_update_v1(&StateVector::default());
-    let title = {
-        let txn = opened.index.transact();
-        txn.get_map("pages")
-            .and_then(|pages| pages.get(&txn, &id))
-            .as_ref()
-            .and_then(meta_json)
-            .map_or_else(|| "Untitled".into(), |meta| info(&meta).title)
-    };
+    let title = title_of(&opened.index, &id);
     make_page(
         &opened,
         |_| title,
@@ -1789,9 +1940,8 @@ pub(crate) fn move_link(workspace: &Handle, from: &str, to: &str) -> Result<(), 
         return Ok(());
     };
     links::move_link(&opened.store, &id, to)?;
-    let before = opened.index.transact().snapshot();
-    tree::set_file(&opened.index, &id, Some(to))?;
-    save_index(&opened, &before).map(drop)
+    lock(listeners()).retain(|listener| listener.send(()).is_ok());
+    Ok(())
 }
 
 /// The title and files of the page linked to file `path`, for a `.mycel`
@@ -1808,14 +1958,7 @@ pub(crate) fn linked_bundle(
         Some((doc, _)) => page_files(&opened.store, doc),
         None => page_files(&opened.store, &opened.store.load(&opened.page_name(&id))?),
     };
-    let txn = opened.index.transact();
-    let title = txn
-        .get_map("pages")
-        .and_then(|pages| pages.get(&txn, &id))
-        .as_ref()
-        .and_then(meta_json)
-        .map_or_else(|| "Untitled".into(), |meta| info(&meta).title);
-    Ok(Some((title, files)))
+    Ok(Some((title_of(&opened.index, &id), files)))
 }
 
 /// Notes in the link of the page linked to file `path`, if one is, that
@@ -1867,9 +2010,10 @@ fn with_page<T>(opened: &Opened, id: &str, f: impl FnOnce(&Doc) -> Result<T, Str
 }
 
 /// Runs change `f` on page `id`'s document, then saves what it changed and
-/// notes the change in the index.
+/// notes the change in the index. Refused for a page a newer Mycel wrote.
 fn change_page<T>(opened: &Opened, id: &str, f: impl FnOnce(&Doc) -> Result<T, String>) -> Result<T, String> {
     with_page(opened, id, |doc| {
+        crate::schema::check_writable(doc)?;
         let before = doc.transact().snapshot();
         let result = f(doc)?;
         if save(&opened.store, &opened.page_name(id), doc, &before)? {
@@ -1898,9 +2042,12 @@ fn page_file_list(store: &Store, doc: &Doc) -> Result<Vec<PageFile>, String> {
     let txn = doc.transact();
     let mut list = Vec::new();
     if let Some(files) = txn.get_map("files") {
-        for (path, key) in files.iter(&txn) {
-            if let Out::Any(Any::String(key)) = key {
-                let size = store.asset_size(&key)?.unwrap_or(0);
+        for (path, value) in files.iter(&txn) {
+            if let Some(asset) = AssetRef::read(&value) {
+                let size = match asset.size {
+                    Some(size) => size,
+                    None => store.asset_size(&asset.key)?.map_or(0, |size| size.max(0).unsigned_abs()),
+                };
                 #[expect(clippy::cast_precision_loss, reason = "a file stays far below 2^53 bytes")]
                 let size = size as f64;
                 list.push(PageFile {
@@ -1936,30 +2083,81 @@ fn read_page_file(store: &Store, doc: &Doc, path: &str) -> Result<Option<Vec<u8>
     {
         return Ok(Some(text.into_bytes()));
     }
-    match txn.get_map("files").and_then(|files| files.get(&txn, path)) {
-        Some(Out::Any(Any::String(key))) => store.asset(&key),
-        _ => Ok(None),
+    match txn.get_map("files").and_then(|files| files.get(&txn, path)).as_ref().and_then(AssetRef::read) {
+        Some(asset) => store.asset(&asset.key),
+        None => Ok(None),
     }
 }
 
 /// Puts `data` at `path` in page document `doc`, as a source or an asset.
+///
+/// A text file the page has already is changed in place, never swapped for
+/// a new one: its `Y.Text` gets the difference ([`replace_text`]), and a
+/// chapter kept as blocks (the web app converts an opened chapter) gets its
+/// blocks updated from the text. Replacing the `sources` entry instead
+/// would be one write that wins over everything another device did to the
+/// file meanwhile.
 fn write_page_file(store: &Store, doc: &Doc, path: &str, data: &[u8]) -> Result<(), String> {
     let files = doc.get_or_insert_map("files");
     let sources = doc.get_or_insert_map("sources");
     match source_text(path, data) {
         Some(text) => {
             let mut txn = doc.transact_mut();
-            files.remove(&mut txn, path);
-            sources.insert(&mut txn, path, yrs::TextPrelim::new(text.as_str()));
+            if files.get(&txn, path).is_some() {
+                files.remove(&mut txn, path);
+            }
+            match sources.get(&txn, path) {
+                Some(Out::YText(current)) => replace_text(&mut txn, &current, &text),
+                existing => {
+                    let blocks = match existing {
+                        Some(Out::YXmlFragment(blocks)) => as_chapter_blocks(&text).map(|json| (blocks, json)),
+                        _ => None,
+                    };
+                    match blocks {
+                        Some((blocks, json)) => ydoc::update_fragment(&mut txn, &blocks, &json),
+                        None => {
+                            sources.insert(&mut txn, path, yrs::TextPrelim::new(text.as_str()));
+                        }
+                    }
+                }
+            }
         }
         None => {
-            let key = store.put_asset(data)?;
+            let asset = put_asset_ref(store, data)?;
             let mut txn = doc.transact_mut();
-            sources.remove(&mut txn, path);
-            files.insert(&mut txn, path, Any::from(key));
+            if sources.get(&txn, path).is_some() {
+                sources.remove(&mut txn, path);
+            }
+            files.insert(&mut txn, path, asset.value());
         }
     }
     Ok(())
+}
+
+/// Makes `text` hold `wanted` by replacing only the stretch that differs
+/// (lib0's `simpleDiffString`, as an edit typed there would): one delete
+/// and one insert, which merge with edits made elsewhere.
+fn replace_text(txn: &mut yrs::TransactionMut, text: &yrs::TextRef, wanted: &str) {
+    use yrs::Text as _;
+    let now = text.get_string(txn);
+    let (index, removed, inserted) = ydoc::simple_diff(&now, wanted);
+    if removed > 0 {
+        text.remove_range(txn, index, removed);
+    }
+    if !inserted.is_empty() {
+        text.insert(txn, index, &inserted);
+    }
+}
+
+/// Chapter `text` as the blocks a chapter kept as blocks holds, when they
+/// can hold all of it: not when it sets up a template (blocks keep no
+/// document attributes).
+fn as_chapter_blocks(text: &str) -> Option<Value> {
+    let node = mycel_doc_model::from_typst(text);
+    if !node.attrs.is_empty() {
+        return None;
+    }
+    serde_json::to_value(&node).ok()
 }
 
 /// Replaces UTF-16 offsets `from`..`to` of text file `path` of page
@@ -2255,7 +2453,7 @@ impl Filling {
         let keys = self
             .assets
             .iter()
-            .map(|(path, bytes)| Ok((path.as_str(), store.put_asset(bytes)?)))
+            .map(|(path, bytes)| Ok((path.as_str(), put_asset_ref(store, bytes)?)))
             .collect::<Result<Vec<_>, String>>()?;
         let fragment = doc.get_or_insert_xml_fragment("default");
         let attrs = doc.get_or_insert_map("attrs");
@@ -2268,8 +2466,8 @@ impl Filling {
             attrs.insert(&mut txn, key.as_str(), ydoc::json_to_any(value));
         }
         files.clear(&mut txn);
-        for (path, key) in keys {
-            files.insert(&mut txn, path, Any::from(key));
+        for (path, asset) in keys {
+            files.insert(&mut txn, path, asset.value());
         }
         sources.clear(&mut txn);
         for (path, text) in &self.sources {
@@ -2310,9 +2508,9 @@ fn link_file(
     let before = opened.index.transact().snapshot();
     let Some((link, page_id)) = existing else {
         // No page, or a stale link to a deleted one (replaced here).
+        crate::schema::check_writable(&opened.index)?;
         let page_id = new_id()?;
-        tree::create(&opened.index, &page_id, title, None, "page", now)?;
-        tree::set_file(&opened.index, &page_id, Some(path))?;
+        tree::create(&opened.index, &opened.files()?, &page_id, title, None, "page", now)?;
         let doc = ydoc::new_doc();
         filling.write(&opened.store, &doc)?;
         save(&opened.store, &opened.page_name(&page_id), &doc, &Snapshot::default())?;
@@ -2333,9 +2531,6 @@ fn link_file(
             filled: true,
         });
     };
-    // Pages linked before they left the tree join "Open files" now.
-    tree::set_file(&opened.index, &page_id, Some(path))?;
-    save_index(opened, &before)?;
     if link.disk == disk {
         return Ok(Linked {
             page_id,
@@ -2392,10 +2587,11 @@ fn refill(opened: &Opened, page_id: &str, path: &str, filling: &Filling, disk: O
             &loaded
         }
     };
+    crate::schema::check_writable(doc)?;
     let doc_before = doc.transact().snapshot();
     filling.write(&opened.store, doc)?;
     save(&opened.store, &opened.page_name(page_id), doc, &doc_before)?;
-    record_links(opened, page_id, page_links_of(doc))?;
+    record_links(opened, page_id, &page_links_of(doc))?;
     let saved = typst_of(&page_node(doc)?)?;
     links::set_link(
         &opened.store,
@@ -2426,13 +2622,19 @@ pub struct LinkedPage {
     pub changed: bool,
 }
 
-/// Runs `change` on the open workspace's index and saves what it changed,
-/// telling the listeners.
-fn change_index<T>(sys: &System, change: impl FnOnce(&Doc) -> Result<T, String>) -> Result<T, String> {
+/// Runs `change` on the open workspace's index (with where this device's
+/// open-file pages' files are, [`tree`]) and saves what it changed, telling
+/// the listeners. Refused when a newer Mycel wrote the index.
+fn change_index<T>(
+    sys: &System,
+    change: impl FnOnce(&Doc, &HashMap<String, String>) -> Result<T, String>,
+) -> Result<T, String> {
     let workspace = workspace(sys)?;
     let opened = lock(&workspace);
+    crate::schema::check_writable(&opened.index)?;
+    let files = opened.files()?;
     let before = opened.index.transact().snapshot();
-    let result = change(&opened.index)?;
+    let result = change(&opened.index, &files)?;
     save_index(&opened, &before)?;
     Ok(result)
 }
@@ -2476,19 +2678,14 @@ mod tests {
 
     /// The index's entries as `PageInfo`s, in the tree's order.
     fn listed(index: &Doc) -> Vec<PageInfo> {
-        let txn = index.transact();
-        let mut list: Vec<PageInfo> = txn
-            .get_map("pages")
-            .map(|pages| {
-                pages
-                    .iter(&txn)
-                    .filter_map(|(_, meta)| meta_json(&meta))
-                    .map(|meta| info(&meta))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut list: Vec<PageInfo> = tree::entries(index, &no_files()).values().map(info).collect();
         list.sort_by(|a, b| a.order.total_cmp(&b.order));
         list
+    }
+
+    /// No page is an open file here.
+    fn no_files() -> HashMap<String, String> {
+        HashMap::new()
     }
 
     fn titles_under(index: &Doc, parent: Option<&str>) -> Vec<String> {
@@ -2502,9 +2699,9 @@ mod tests {
     #[test]
     fn a_new_page_should_go_last_among_its_siblings_with_an_auto_title() {
         let index = ydoc::new_doc();
-        tree::create(&index, "a", "A", None, "page", 10).unwrap();
-        tree::create(&index, "f", "Folder", None, "folder", 11).unwrap();
-        tree::create(&index, "b", "B", Some("f"), "page", 12).unwrap();
+        tree::create(&index, &no_files(), "a", "A", None, "page", 10).unwrap();
+        tree::create(&index, &no_files(), "f", "Folder", None, "folder", 11).unwrap();
+        tree::create(&index, &no_files(), "b", "B", Some("f"), "page", 12).unwrap();
         assert_eq!(titles_under(&index, None), ["A", "Folder"]);
         assert_eq!(titles_under(&index, Some("f")), ["B"]);
         let pages = listed(&index);
@@ -2517,15 +2714,15 @@ mod tests {
     #[test]
     fn a_page_should_not_be_made_of_an_unknown_kind_or_under_an_unknown_parent() {
         let index = ydoc::new_doc();
-        assert!(tree::create(&index, "a", "A", None, "note", 1).is_err());
-        assert!(tree::create(&index, "a", "A", Some("nope"), "page", 1).is_err());
+        assert!(tree::create(&index, &no_files(), "a", "A", None, "note", 1).is_err());
+        assert!(tree::create(&index, &no_files(), "a", "A", Some("nope"), "page", 1).is_err());
         assert!(listed(&index).is_empty());
     }
 
     #[test]
     fn a_renamed_page_should_keep_its_title_and_note_the_time() {
         let index = ydoc::new_doc();
-        tree::create(&index, "a", "A", None, "page", 1).unwrap();
+        tree::create(&index, &no_files(), "a", "A", None, "page", 1).unwrap();
         tree::rename(&index, "a", "Mine", 5).unwrap();
         let page = &listed(&index)[0];
         assert_eq!(
@@ -2539,49 +2736,63 @@ mod tests {
     fn a_move_should_land_before_the_named_sibling_or_last() {
         let index = ydoc::new_doc();
         for (id, title) in [("a", "A"), ("b", "B"), ("c", "C")] {
-            tree::create(&index, id, title, None, "page", 1).unwrap();
+            tree::create(&index, &no_files(), id, title, None, "page", 1).unwrap();
         }
-        assert!(tree::move_to(&index, "c", None, Some("a")));
+        assert!(tree::move_to(&index, &no_files(), "c", None, Some("a")));
         assert_eq!(titles_under(&index, None), ["C", "A", "B"]);
-        assert!(tree::move_to(&index, "c", None, Some("b")));
+        assert!(tree::move_to(&index, &no_files(), "c", None, Some("b")));
         assert_eq!(titles_under(&index, None), ["A", "C", "B"]);
-        assert!(tree::move_to(&index, "a", None, None));
+        assert!(tree::move_to(&index, &no_files(), "a", None, None));
         assert_eq!(titles_under(&index, None), ["C", "B", "A"]);
     }
 
     #[test]
     fn a_move_into_itself_or_its_own_child_should_be_refused() {
         let index = ydoc::new_doc();
-        tree::create(&index, "f", "F", None, "folder", 1).unwrap();
-        tree::create(&index, "g", "G", Some("f"), "folder", 1).unwrap();
-        assert!(!tree::move_to(&index, "f", Some("f"), None));
-        assert!(!tree::move_to(&index, "f", Some("g"), None));
-        assert!(!tree::move_to(&index, "gone", None, None));
-        assert!(tree::move_to(&index, "g", None, None));
+        tree::create(&index, &no_files(), "f", "F", None, "folder", 1).unwrap();
+        tree::create(&index, &no_files(), "g", "G", Some("f"), "folder", 1).unwrap();
+        assert!(!tree::move_to(&index, &no_files(), "f", Some("f"), None));
+        assert!(!tree::move_to(&index, &no_files(), "f", Some("g"), None));
+        assert!(!tree::move_to(&index, &no_files(), "gone", None, None));
+        assert!(tree::move_to(&index, &no_files(), "g", None, None));
         assert_eq!(titles_under(&index, None), ["F", "G"]);
     }
 
     #[test]
     fn a_page_linked_to_a_file_should_leave_the_tree_for_the_open_files() {
         let index = ydoc::new_doc();
-        tree::create(&index, "a", "A", None, "page", 1).unwrap();
-        tree::create(&index, "b", "B", None, "page", 1).unwrap();
-        tree::create(&index, "c", "C", None, "page", 1).unwrap();
-        tree::set_file(&index, "b", Some("/home/u/zeta.typ")).unwrap();
-        tree::set_file(&index, "c", Some("/home/u/alpha.typ")).unwrap();
-        let open: Vec<String> = tree::opened_files(&index).into_iter().map(|p| p.id).collect();
+        tree::create(&index, &no_files(), "a", "A", None, "page", 1).unwrap();
+        tree::create(&index, &no_files(), "b", "B", None, "page", 1).unwrap();
+        tree::create(&index, &no_files(), "c", "C", None, "page", 1).unwrap();
+        let mut files = HashMap::new();
+        files.insert("b".to_owned(), "/home/u/zeta.typ".to_owned());
+        files.insert("c".to_owned(), "/home/u/alpha.typ".to_owned());
+        let open: Vec<String> = tree::opened_files(&index, &files).into_iter().map(|p| p.id).collect();
         assert_eq!(open, ["c", "b"], "by file name");
-        assert!(tree::move_to(&index, "a", None, None));
+        let tree: Vec<String> = tree::listed(&index, &files).into_iter().map(|p| p.id).collect();
+        assert_eq!(tree, ["a"]);
+        assert!(tree::move_to(&index, &files, "a", None, None));
         assert_eq!(titles_under(&index, None).len(), 3, "entries stay in the index");
-        tree::set_file(&index, "b", None).unwrap();
-        assert_eq!(tree::opened_files(&index).len(), 1);
-        assert!(tree::set_file(&index, "gone", None).is_err());
+        files.remove("b");
+        assert_eq!(tree::opened_files(&index, &files).len(), 1);
+    }
+
+    #[test]
+    fn a_linked_file_s_path_should_never_be_written_to_the_index() {
+        let opened = empty_workspace();
+        tree::create(&opened.index, &no_files(), "p", "P", None, "page", 1).unwrap();
+        links::set_link(&opened.store, "p", &links::Link { path: "/home/u/x.typ".into(), disk: None, saved: String::new() })
+            .unwrap();
+        assert_eq!(tree::opened_files(&opened.index, &opened.files().unwrap())[0].file.as_deref(), Some("/home/u/x.typ"));
+        let state = opened.index.transact().encode_state_as_update_v1(&StateVector::default());
+        let text = String::from_utf8_lossy(&state);
+        assert!(!text.contains("/home/u"), "the index holds no path");
     }
 
     #[test]
     fn a_star_should_be_set_and_cleared() {
         let index = ydoc::new_doc();
-        tree::create(&index, "a", "A", None, "page", 1).unwrap();
+        tree::create(&index, &no_files(), "a", "A", None, "page", 1).unwrap();
         tree::set_starred(&index, "a", true).unwrap();
         assert!(listed(&index)[0].starred);
         tree::set_starred(&index, "a", false).unwrap();
@@ -2591,27 +2802,24 @@ mod tests {
     #[test]
     fn removing_a_folder_should_remove_what_is_inside_and_name_its_pages() {
         let index = ydoc::new_doc();
-        tree::create(&index, "f", "F", None, "folder", 1).unwrap();
-        tree::create(&index, "a", "A", Some("f"), "page", 1).unwrap();
-        tree::create(&index, "g", "G", Some("f"), "folder", 1).unwrap();
-        tree::create(&index, "b", "B", Some("g"), "page", 1).unwrap();
-        tree::create(&index, "kept", "Kept", None, "page", 1).unwrap();
-        let refs = index.get_or_insert_map("assetRefs");
-        refs.insert(&mut index.transact_mut(), "a", Any::from("key"));
-        let mut gone = tree::remove(&index, "f").unwrap();
+        tree::create(&index, &no_files(), "f", "F", None, "folder", 1).unwrap();
+        tree::create(&index, &no_files(), "a", "A", Some("f"), "page", 1).unwrap();
+        tree::create(&index, &no_files(), "g", "G", Some("f"), "folder", 1).unwrap();
+        tree::create(&index, &no_files(), "b", "B", Some("g"), "page", 1).unwrap();
+        tree::create(&index, &no_files(), "kept", "Kept", None, "page", 1).unwrap();
+        let mut gone = tree::remove(&index, &no_files(), "f").unwrap();
         gone.sort();
         assert_eq!(gone, ["a", "b"]);
         assert_eq!(titles_under(&index, None), ["Kept"]);
-        assert!(refs.get(&index.transact(), "a").is_none());
     }
 
     #[test]
     fn a_deleted_page_s_document_should_be_gone_from_the_store() {
         let store = Store::in_memory();
-        store.append(&page_doc_name("", "a"), b"x").unwrap();
-        store.append(&page_doc_name("", "b"), b"y").unwrap();
-        store.remove(&page_doc_name("", "a")).unwrap();
-        assert_eq!(store.names().unwrap(), [page_doc_name("", "b")]);
+        store.append(&crate::names::page("w", "a"), b"x").unwrap();
+        store.append(&crate::names::page("w", "b"), b"y").unwrap();
+        store.remove(&crate::names::page("w", "a")).unwrap();
+        assert_eq!(store.names().unwrap(), [crate::names::page("w", "b")]);
     }
 
     #[test]
@@ -2623,7 +2831,7 @@ mod tests {
         let before = index.transact().snapshot();
         assert!(!save_index(&opened, &before).unwrap());
         assert!(receiver.try_recv().is_err(), "no change, no call");
-        tree::create(index, "a", "A", None, "page", 1).unwrap();
+        tree::create(index, &no_files(), "a", "A", None, "page", 1).unwrap();
         assert!(save_index(&opened, &before).unwrap());
         assert!(receiver.try_recv().is_ok());
     }
@@ -2721,7 +2929,7 @@ mod tests {
         files.sort();
         assert_eq!(files, ["ch1.typ", "pic.png"]);
         assert_eq!(links::link(&opened.store, &copy).unwrap(), None, "linked to nothing");
-        let listed: Vec<PageInfo> = tree::opened_files(&opened.index);
+        let listed: Vec<PageInfo> = tree::opened_files(&opened.index, &opened.files().unwrap());
         assert_eq!(listed.len(), 1, "the copy isn't an open file");
         assert!(tree::exists(&opened.index, &copy));
     }
@@ -2775,7 +2983,7 @@ mod tests {
         let first = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap();
         let again = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 2).unwrap();
         assert_eq!(first.page_id, again.page_id);
-        let files = tree::opened_files(&opened.index);
+        let files = tree::opened_files(&opened.index, &opened.files().unwrap());
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].file.as_deref(), Some("/a.typ"));
         assert!(page_source(&opened, &first.page_id).contains("= Hi"));
@@ -2828,7 +3036,7 @@ mod tests {
     fn a_link_to_a_deleted_page_should_be_replaced_by_a_new_page() {
         let opened = empty_workspace();
         let id = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 1).unwrap().page_id;
-        tree::remove(&opened.index, &id).unwrap();
+        tree::remove(&opened.index, &no_files(), &id).unwrap();
         let again = link_file(&opened, "/a.typ", "notes", &filling("= Hi"), disk("= Hi"), 2).unwrap();
         assert_ne!(again.page_id, id);
         assert_eq!(linked_page(&opened, "/a.typ").unwrap(), Some(again.page_id));
@@ -2846,7 +3054,7 @@ mod tests {
     #[test]
     fn following_content_should_take_the_first_heading_and_auto_titles() {
         let opened = empty_workspace();
-        tree::create(&opened.index, "p", "Mine", None, "page", 1).unwrap();
+        tree::create(&opened.index, &no_files(), "p", "Mine", None, "page", 1).unwrap();
         tree::rename(&opened.index, "p", "Mine", 2).unwrap();
         let doc = ydoc::new_doc();
         filling("= Heading\n\nText").write(&opened.store, &doc).unwrap();
@@ -2857,12 +3065,7 @@ mod tests {
     }
 
     fn tree_entry(index: &Doc, id: &str) -> JsonMap<String, Value> {
-        let txn = index.transact();
-        txn.get_map("pages")
-            .and_then(|pages| pages.get(&txn, id))
-            .as_ref()
-            .and_then(meta_json)
-            .unwrap()
+        page_meta(index, id).unwrap()
     }
 
     #[test]
@@ -2884,7 +3087,7 @@ mod tests {
     /// A workspace with page `p` stored, its document reloaded each call.
     /// Stores page `id` with a paragraph linking to each of `targets`.
     fn store_page_linking(opened: &Opened, id: &str, title: &str, targets: &[&str]) {
-        tree::create(&opened.index, id, title, None, "page", 1).unwrap();
+        tree::create(&opened.index, &no_files(), id, title, None, "page", 1).unwrap();
         let content: Vec<Value> = targets
             .iter()
             .map(|t| {
@@ -2928,13 +3131,13 @@ mod tests {
         store_page_linking(&opened, "a", "A", &[]);
         store_page_linking(&opened, "b", "B", &["a"]);
         assert_eq!(linked_pages(&opened, "a", false).unwrap().len(), 1);
-        record_links(&opened, "b", page_links_in(&json!({ "type": "doc" }))).unwrap();
+        record_links(&opened, "b", &page_links_in(&json!({ "type": "doc" }))).unwrap();
         assert!(linked_pages(&opened, "a", false).unwrap().is_empty());
     }
 
     fn with_page_p() -> Opened {
         let opened = empty_workspace();
-        tree::create(&opened.index, "p", "P", None, "page", 1).unwrap();
+        tree::create(&opened.index, &no_files(), "p", "P", None, "page", 1).unwrap();
         opened
     }
 
@@ -3308,7 +3511,7 @@ mod tests {
     fn a_template_page_with_a_spanless_header_cell_should_open_editable_and_take_its_template_s_title_on_an_edit() {
         let mut opened = empty_workspace();
         // Named after its package when made, its title following content.
-        tree::create(&opened.index, "p", "samk-templates", None, "page", 1).unwrap();
+        tree::create(&opened.index, &no_files(), "p", "samk-templates", None, "page", 1).unwrap();
         let doc = ydoc::new_doc();
         let before = doc.transact().snapshot();
         let fragment = doc.get_or_insert_xml_fragment("default");
@@ -3382,5 +3585,277 @@ mod tests {
         let (doc, _) = &opened.pages["p"];
         tree::follow_content(&opened.index, "p", &content_title(doc).unwrap(), 3).unwrap();
         assert_eq!(title_of(&opened), "Paper");
+    }
+
+    // ---- Sync prerequisites ----
+
+    /// A copy of `doc`, as another device that synced it has it.
+    fn replica(doc: &Doc) -> Doc {
+        let copy = ydoc::new_doc();
+        let state = doc.transact().encode_state_as_update_v1(&StateVector::default());
+        copy.transact_mut().apply_update(Update::decode_v1(&state).unwrap()).unwrap();
+        copy
+    }
+
+    /// Gives `a` and `b` each other's changes, as two devices meeting.
+    fn meet(a: &Doc, b: &Doc) {
+        let to_b = a.transact().encode_state_as_update_v1(&b.transact().state_vector());
+        let to_a = b.transact().encode_state_as_update_v1(&a.transact().state_vector());
+        b.transact_mut().apply_update(Update::decode_v1(&to_b).unwrap()).unwrap();
+        a.transact_mut().apply_update(Update::decode_v1(&to_a).unwrap()).unwrap();
+    }
+
+    fn index_with(pages: &[(&str, &str, Option<&str>)]) -> Doc {
+        let index = ydoc::new_doc();
+        for (id, kind, parent) in pages {
+            tree::create(&index, &no_files(), id, &id.to_uppercase(), *parent, kind, 1).unwrap();
+        }
+        index
+    }
+
+    #[test]
+    fn a_move_and_a_rename_and_a_star_on_two_devices_should_all_stay() {
+        let here = index_with(&[("f", "folder", None), ("p", "page", None)]);
+        let there = replica(&here);
+        assert!(tree::move_to(&here, &no_files(), "p", Some("f"), None));
+        tree::rename(&there, "p", "Renamed", 5).unwrap();
+        tree::set_starred(&there, "p", true).unwrap();
+        meet(&here, &there);
+        for index in [&here, &there] {
+            let page = info(&tree_entry(index, "p"));
+            assert_eq!(page.parent_id.as_deref(), Some("f"), "the move stayed");
+            assert_eq!((page.title.as_str(), page.starred), ("Renamed", true), "the rename and star stayed");
+        }
+    }
+
+    #[test]
+    fn an_edit_s_touch_and_a_move_on_two_devices_should_both_stay() {
+        let here = empty_workspace();
+        tree::create(&here.index, &no_files(), "f", "F", None, "folder", 1).unwrap();
+        tree::create(&here.index, &no_files(), "p", "P", None, "page", 1).unwrap();
+        let there = replica(&here.index);
+        touch(&here, "p", Some("From content".into())).unwrap();
+        assert!(tree::move_to(&there, &no_files(), "p", Some("f"), None));
+        meet(&here.index, &there);
+        let page = info(&tree_entry(&there, "p"));
+        assert_eq!((page.title.as_str(), page.parent_id.as_deref()), ("From content", Some("f")));
+    }
+
+    #[test]
+    fn moves_into_each_other_on_two_devices_should_read_as_a_tree_without_a_cycle() {
+        let here = index_with(&[("a", "folder", None), ("b", "folder", None), ("c", "page", Some("b"))]);
+        let there = replica(&here);
+        assert!(tree::move_to(&here, &no_files(), "a", Some("b"), None));
+        assert!(tree::move_to(&there, &no_files(), "b", Some("a"), None));
+        meet(&here, &there);
+        for index in [&here, &there] {
+            let all = tree::entries(index, &no_files());
+            let parent = |id: &str| all[id].get("parentId").and_then(Value::as_str).map(str::to_owned);
+            // The cycle's smallest id goes to the top; the rest keeps its place.
+            assert_eq!(parent("a"), None);
+            assert_eq!(parent("b").as_deref(), Some("a"));
+            assert_eq!(parent("c").as_deref(), Some("b"));
+            assert_eq!(tree::listed(index, &no_files()).len(), 3, "every page is still listed");
+        }
+    }
+
+    #[test]
+    fn a_page_moved_into_a_folder_deleted_elsewhere_should_read_at_the_top() {
+        let here = index_with(&[("f", "folder", None), ("p", "page", None)]);
+        let there = replica(&here);
+        assert!(tree::move_to(&here, &no_files(), "p", Some("f"), None));
+        tree::remove(&there, &no_files(), "f").unwrap();
+        meet(&here, &there);
+        let page = info(&tree::entries(&here, &no_files())["p"]);
+        assert_eq!(page.parent_id, None);
+        assert_eq!(titles_under(&here, None), ["P"]);
+    }
+
+    #[test]
+    fn an_entry_in_the_old_form_should_become_a_map_on_its_first_change_and_keep_unknown_fields() {
+        let index = ydoc::new_doc();
+        let pages = index.get_or_insert_map("pages");
+        let old = json!({ "id": "p", "kind": "page", "title": "Old", "order": 1, "futureField": 7 });
+        pages.insert(&mut index.transact_mut(), "p", ydoc::json_to_any(&old));
+        assert_eq!(info(&tree_entry(&index, "p")).title, "Old", "read as it is");
+        tree::set_starred(&index, "p", true).unwrap();
+        let txn = index.transact();
+        let Some(Out::YMap(entry)) = pages.get(&txn, "p") else {
+            panic!("the entry isn't a map");
+        };
+        assert_eq!(entry.get(&txn, "futureField").map(|v| v.to_string(&txn)).as_deref(), Some("7"));
+        assert_eq!(entry.get(&txn, "title").map(|v| v.to_string(&txn)).as_deref(), Some("Old"));
+    }
+
+    #[test]
+    fn a_change_should_write_only_the_fields_it_changes() {
+        let index = index_with(&[("p", "page", None)]);
+        let before = index.transact().state_vector();
+        tree::set_starred(&index, "p", false).unwrap();
+        assert_eq!(index.transact().state_vector(), before, "already unstarred: nothing written");
+        tree::set_starred(&index, "p", true).unwrap();
+        let update = index.transact().encode_state_as_update_v1(&before);
+        assert!(!String::from_utf8_lossy(&update).contains("titleSource"), "only `starred` was written");
+    }
+
+    /// A page whose blocks hold what the editor's schema lacks: a node type
+    /// from a newer Mycel, and an attribute it doesn't know on a paragraph.
+    fn page_from_the_future() -> Doc {
+        stored(json!([
+            { "type": "futureBlock", "attrs": { "mode": "x" }, "content": [{ "type": "text", "text": "kept" }] },
+            { "type": "paragraph", "attrs": { "futureAttr": 3 }, "content": [{ "type": "text", "text": "Hi" }] },
+        ]))
+    }
+
+    #[test]
+    fn attributes_the_editor_lacks_should_survive_the_trip_through_rust() {
+        let doc = stored(json!([
+            { "type": "paragraph", "attrs": { "futureAttr": 3 }, "content": [{ "type": "text", "text": "Hi" }] },
+        ]));
+        let (blocks, _, _) = open_doc(&Store::in_memory(), &doc).unwrap();
+        assert!(blocks.contains("futureAttr"), "{blocks}");
+        assert_eq!(would_change(&doc, &blocks_from_editor(&blocks).unwrap()), None);
+    }
+
+    #[test]
+    fn a_page_with_a_node_type_mycel_lacks_should_not_open_and_be_left_as_it_is() {
+        // Typst can't be written for a node it doesn't know (`to_typst`), so
+        // such a page isn't opened, let alone bound to the editor.
+        let doc = page_from_the_future();
+        let before = doc.transact().snapshot();
+        assert!(open_doc(&Store::in_memory(), &doc).is_err());
+        assert_eq!(doc.transact().snapshot(), before);
+        // Blocks read and written back as they are change nothing.
+        let fragment = doc.get_or_insert_xml_fragment("default");
+        let blocks = ydoc::fragment_to_json(&fragment, &doc.transact());
+        assert_eq!(would_change(&doc, &blocks), None);
+    }
+
+    #[test]
+    fn a_page_whose_unknown_node_the_editor_dropped_should_not_be_bound() {
+        let doc = page_from_the_future();
+        let dropped = json!({ "type": "doc", "content": [
+            { "type": "paragraph", "attrs": { "futureAttr": 3 }, "content": [{ "type": "text", "text": "Hi" }] },
+        ]});
+        assert!(would_change(&doc, &dropped).is_some(), "the node is missing");
+        let no_attr = json!({ "type": "doc", "content": [
+            { "type": "futureBlock", "attrs": { "mode": "x" }, "content": [{ "type": "text", "text": "kept" }] },
+            { "type": "paragraph", "content": [{ "type": "text", "text": "Hi" }] },
+        ]});
+        assert!(would_change(&doc, &no_attr).is_some(), "the attribute is missing");
+    }
+
+    /// Opened workspace with page `p` open and writable, its document
+    /// stamped by a newer Mycel's schema.
+    fn with_newer_page() -> Opened {
+        let mut opened = with_page_p();
+        let doc = stored(json!([{ "type": "paragraph", "content": [{ "type": "text", "text": "Hi" }] }]));
+        let map = doc.get_or_insert_map("schema");
+        map.insert(&mut doc.transact_mut(), (crate::schema::SCHEMA_VERSION + 1).to_string(), true);
+        let update = doc.transact().encode_state_as_update_v1(&StateVector::default());
+        opened.store.append(&opened.page_name("p"), &update).unwrap();
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        opened.pages.insert("p".into(), (doc, true));
+        opened
+    }
+
+    #[test]
+    fn a_page_from_a_newer_schema_should_refuse_every_write() {
+        let opened = with_newer_page();
+        let blocks = r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Bye"}]}]}"#;
+        assert!(edit_page(&opened, "p", blocks).is_err());
+        assert!(set_page_attrs(&opened, "p", &json!({ "template": null })).is_err());
+        assert!(change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "a.txt", b"x")).is_err());
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        assert!(super::page_source(&doc).unwrap().contains("Hi"), "nothing was written");
+    }
+
+    #[test]
+    fn save_should_refuse_a_newer_schema_s_document_and_stamp_others() {
+        let store = Store::in_memory();
+        let doc = ydoc::new_doc();
+        let before = doc.transact().snapshot();
+        let text = doc.get_or_insert_text("t");
+        yrs::Text::push(&text, &mut doc.transact_mut(), "x");
+        assert!(save(&store, "d", &doc, &before).unwrap());
+        assert_eq!(crate::schema::version_of(&store.load("d").unwrap()), crate::schema::SCHEMA_VERSION);
+        let newer = with_newer_page();
+        let doc = &newer.pages["p"].0;
+        let before = doc.transact().snapshot();
+        yrs::Text::push(&doc.get_or_insert_text("t"), &mut doc.transact_mut(), "x");
+        assert!(save(&newer.store, "p", doc, &before).is_err());
+    }
+
+    #[test]
+    fn writing_a_whole_text_file_should_merge_with_an_edit_made_elsewhere() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "refs.bib", b"one two")).unwrap();
+        let other = replica(&opened.store.load(&opened.page_name("p")).unwrap());
+        // Elsewhere: an edit at the start of the file.
+        {
+            use yrs::Text as _;
+            let sources = other.get_or_insert_map("sources");
+            let mut txn = other.transact_mut();
+            let Some(Out::YText(text)) = sources.get(&txn, "refs.bib") else { panic!("a text") };
+            text.insert(&mut txn, 0, "zero ");
+        }
+        // Here: the file written whole (a view saving its text, not an edit).
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "refs.bib", b"one two three")).unwrap();
+        let here = opened.store.load(&opened.page_name("p")).unwrap();
+        meet(&here, &other);
+        let text = read_page_file(&opened.store, &here, "refs.bib").unwrap().unwrap();
+        assert_eq!(String::from_utf8(text).unwrap(), "zero one two three");
+    }
+
+    #[test]
+    fn writing_a_chapter_kept_as_blocks_should_update_its_blocks_in_place() {
+        let opened = with_page_p();
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        let before = doc.transact().snapshot();
+        {
+            let sources = doc.get_or_insert_map("sources");
+            let mut txn = doc.transact_mut();
+            let chapter = sources.insert(&mut txn, "ch1.typ", yrs::XmlFragmentPrelim::default());
+            let blocks = json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "One" }] }] });
+            ydoc::update_fragment(&mut txn, &chapter, &blocks);
+        }
+        save(&opened.store, &opened.page_name("p"), &doc, &before).unwrap();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "ch1.typ", b"One\n\nTwo\n")).unwrap();
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        let txn = doc.transact();
+        let chapter = txn.get_map("sources").unwrap().get(&txn, "ch1.typ").unwrap();
+        assert!(matches!(chapter, Out::YXmlFragment(_)), "still blocks");
+        drop(txn);
+        let text = String::from_utf8(read_page_file(&opened.store, &doc, "ch1.typ").unwrap().unwrap()).unwrap();
+        assert!(text.contains("One") && text.contains("Two"), "{text}");
+    }
+
+    #[test]
+    fn a_new_asset_file_should_carry_its_size_and_a_bare_key_should_still_read() {
+        let opened = with_page_p();
+        change_page(&opened, "p", |doc| write_page_file(&opened.store, doc, "pic.png", b"\x89PNG....")).unwrap();
+        let doc = opened.store.load(&opened.page_name("p")).unwrap();
+        {
+            let txn = doc.transact();
+            let value = txn.get_map("files").unwrap().get(&txn, "pic.png").unwrap();
+            assert_eq!(AssetRef::read(&value).unwrap().size, Some(8));
+        }
+        let key = opened.store.put_asset(b"old").unwrap();
+        let files = doc.get_or_insert_map("files");
+        files.insert(&mut doc.transact_mut(), "old.png", key.as_str());
+        assert_eq!(read_page_file(&opened.store, &doc, "old.png").unwrap().as_deref(), Some(&b"old"[..]));
+        let sizes: Vec<f64> = page_file_list(&opened.store, &doc).unwrap().into_iter().map(|f| f.size).collect();
+        assert_eq!(sizes, [3.0, 8.0], "a bare key's size comes from the store");
+    }
+
+    #[test]
+    fn page_links_should_be_kept_on_the_device_not_in_the_index() {
+        let opened = empty_workspace();
+        tree::create(&opened.index, &no_files(), "a", "A", None, "page", 1).unwrap();
+        tree::create(&opened.index, &no_files(), "b", "B", None, "page", 1).unwrap();
+        record_links(&opened, "a", &["b".to_owned()]).unwrap();
+        assert!(opened.index.transact().get_map("pageLinks").is_none());
+        let from: Vec<String> = linked_pages(&opened, "b", false).unwrap().into_iter().map(|p| p.id).collect();
+        assert_eq!(from, ["a"]);
     }
 }
