@@ -36,7 +36,8 @@ const path = computed(() => page.value?.file ?? null)
 const name = computed(() => nameOf(path.value))
 const folder = computed(() => (path.value ? folderOf(path.value) : ""))
 const unsaved = computed(() => path.value !== null && props.dirty(props.pageId))
-const badgeTip = computed(() => (unsaved.value ? `${path.value} (unsaved changes, ${shortcutLabel("save")} saves)` : (path.value ?? "")))
+// Only the name and the unsaved dot have tooltips: one on the whole badge stacked over the name's.
+const unsavedTip = computed(() => `Unsaved changes, ${shortcutLabel("save")} saves`)
 
 /** The file's name being edited: its stem, the extension staying. */
 const renaming = ref(false)
@@ -87,7 +88,6 @@ async function finishRename(commit: boolean) {
       @press="() => run('star')"
     />
     <View v-else testID="file-badge" class="h-7 min-w-0 shrink flex-row items-center gap-1 rounded-full border border-border pl-2 pr-1">
-      <template #tooltip><Tooltip :text="badgeTip" /></template>
       <Icon name="file" size="sm" tone="muted-foreground" />
       <View v-if="renaming" class="min-w-0 flex-row items-center gap-1">
         <InlineInput v-model="draft" :label="`Rename ${name}`" testID="rename-open-file" @commit="() => void finishRename(true)" @cancel="() => void finishRename(false)" />
@@ -97,6 +97,7 @@ async function finishRename(commit: boolean) {
       <Button v-else testID="file-name" :label="name" variant="ghost" size="sm" tooltip="Rename the file" @press="startRename" />
       <Text v-if="folder" testID="file-folder" class="min-w-0 shrink line-clamp-1 text-xs text-muted-foreground">— {{ folder }}</Text>
       <View v-if="unsaved" testID="file-dirty" accessibilityLabel="Unsaved changes" class="pr-1">
+        <template #tooltip><Tooltip :text="unsavedTip" /></template>
         <Icon name="dot" size="sm" tone="primary" />
       </View>
     </View>
