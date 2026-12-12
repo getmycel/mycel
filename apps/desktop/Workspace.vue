@@ -16,6 +16,7 @@ import { ENGINE, useDocument } from "./src/files/document"
 import { useFileCommands } from "./src/files/fileCommands"
 import { useOpenFromOutside } from "./src/files/outside"
 import { openPath } from "./src/native/files"
+import { onRemotePageChange } from "./src/native/sync"
 import { notify } from "./src/dialogs/toasts"
 import { nameOf } from "./src/workspace/tree"
 import FileNotice from "./src/files/FileNotice.vue"
@@ -177,6 +178,13 @@ const sideEditable = computed(() => (ownSide.value ? pagesB.readOnly.value === n
 const sideChange = (b: string) => (ownSide.value ? pagesB.edit(b) : relayEdit("b", b, pages.edit))
 // The second pane's own page saves with the window's.
 onUnmounted(() => pagesB.close())
+// A page another device changed opens again in each pane showing it, once
+// the user pauses.
+const stopRemote = onRemotePageChange((id) => {
+  pages.remoteChanged(id)
+  pagesB.remoteChanged(id)
+})
+onUnmounted(stopRemote)
 
 // The rail's Files tab: each pane's page's files, read when the page opens.
 const filesA = shallowRef<readonly PageFileEntry[]>([])
