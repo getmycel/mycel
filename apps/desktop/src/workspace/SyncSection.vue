@@ -61,9 +61,9 @@ onUnmounted(() => stop?.())
   <View testID="sync-section" class="gap-2 pt-2">
     <Text role="header" class="text-sm font-semibold">Sync</Text>
     <template v-if="status?.enabled">
-      <Text testID="sync-state" class="text-sm">{{ stateText }} with {{ status.server }}</Text>
-      <Text v-if="status.error" class="text-xs text-muted-foreground">{{ status.error }}</Text>
-      <TextField label="Workspace id (for joining from another device)" testID="sync-workspace-id" :modelValue="status.workspace" disabled />
+      <Text testID="sync-state" class="text-sm">{{ stateText }} with {{ status?.server }}</Text>
+      <Text v-if="status?.error" class="text-xs text-muted-foreground">{{ status?.error }}</Text>
+      <TextField label="Workspace id (for joining from another device)" testID="sync-workspace-id" :modelValue="status?.workspace ?? ''" disabled />
       <Button testID="sync-disable" label="Stop syncing" variant="outline" :disabled="busy" @press="disable" />
     </template>
     <template v-else>
