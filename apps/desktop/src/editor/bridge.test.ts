@@ -98,6 +98,24 @@ test("the bridge reports edits and caret moves apart, and stops when disposed", 
   expect(moves).toBe(1)
 })
 
+test("setting decorations isn't a caret move, even after an edit moved the caret", async () => {
+  const editor = editorOf()
+  const bridge = createEditorBridge(editor, measuredBox())
+  let moves = 0
+  bridge.onCaretMove(() => moves++)
+  editor.setDecorations("mycelReveal", [revealDecoration(1, 5, false)])
+  await settled()
+  expect(moves).toBe(0)
+  editor.run(setTextSelection(3))
+  editor.run(insertContent("x"))
+  editor.setDecorations("mycelReveal", [])
+  await settled()
+  expect(moves).toBe(1)
+  editor.run(setTextSelection(2))
+  await settled()
+  expect(moves).toBe(2)
+})
+
 test("a revealed block is lit, then fades", () => {
   expect(revealDecoration(9, 22, false)).toEqual({ from: 9, to: 22, kind: "node", attrs: { class: "rounded-(--radius-sm) bg-primary/25" } })
   const fading = revealDecoration(9, 22, true).attrs?.class as string

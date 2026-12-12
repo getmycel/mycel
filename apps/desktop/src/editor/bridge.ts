@@ -190,6 +190,12 @@ export function onDocChange(editor: RichEditorSession, listener: (blocks: string
   })
 }
 
+/** Where the selection is: its type and both ends. */
+function selectionKey(editor: RichEditorSession): string {
+  const { type, anchor, head } = editor.selection
+  return `${type}:${anchor}:${head}`
+}
+
 /** The bridge for `editor`, measured by `box`. `dispose` stops its listeners. */
 export function createEditorBridge(editor: RichEditorSession, box: EditorBox): EditorBridge & { dispose(): void } {
   const stops: Stop[] = []
@@ -209,12 +215,19 @@ export function createEditorBridge(editor: RichEditorSession, box: EditorBox): E
     blocks: () => JSON.stringify(editor.getJSON()),
     caret: () => caretLocation(editor),
     onChange: (listener) => listen(onDocChange(editor, () => listener())),
-    onCaretMove: (listener) =>
-      listen(
+    onCaretMove: (listener) => {
+      // Setting decorations is a transaction too, with the document and the selection as they were:
+      // headings get theirs as they scroll into view, and the preview mustn't run to the caret then.
+      let last = selectionKey(editor)
+      return listen(
         editor.on("transaction", (event) => {
-          if (!(event as { docChanged: boolean }).docChanged) listener()
+          const now = selectionKey(editor)
+          const moved = now !== last
+          last = now
+          if (moved && !(event as { docChanged: boolean }).docChanged) listener()
         }),
-      ),
+      )
+    },
     revealBlock: (path, prefix) => Promise.resolve(revealPath(editor, path, prefix)),
     scroll: (): EditorScroll => ({ offset: box.offset(), viewport: box.viewport(), content: box.content() }),
     onScroll: (listener) => listen(box.onResize(listener)),
