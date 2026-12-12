@@ -6,7 +6,13 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### Sync prerequisites (2026-12-12, branch `sync-prereqs`, uncommitted for review)
+### Desktop sync (2026-12-12, branch `desktop-sync`)
+
+- **Done** (DEVLOG 2026-12-12 "Desktop sync"): the open workspace syncs through a self-hosted `mycel-server` (getmycel/mycel-server) with core's `mycel-sync` and `mycel-sync-client`. The Rust is in `ext/sync.rs` (device key, per-workspace config, the write hook in `Store::append`, applying other devices' entries, the connection thread) and `ext/sync_store.rs` (entries and snapshots in `sync_entries`/`sync_snapshots`, migration 4). The UI is the "Sync" section of workspace settings (`SyncSection.vue`), and a page another device changed opens again once typing pauses (`usePages`' `remoteChanged`).
+- **Next:** syncing assets (images and fonts live in `assets`, which doesn't sync yet, so another device lacks them); live merging into the open editor instead of reopening; snapshots to bound the log; refreshing the library (fonts) when another device changes it; a "Join workspace…" entry in the switcher.
+- **Watch out:** the device key's seed sits in `meta`, unencrypted. Every open records what the log lacks (`catch_up`), which loads each document of a synced workspace once. A page's update waits (`applied = 0`) until the index names the page.
+
+### Sync prerequisites (2026-12-12, merged as #30)
 
 - **Done** (DEVLOG 2026-12-12 "Sync prerequisites"): the six client fixes of `docs/options/collaboration-sync.md` in `ext/mycel-native`: a schema version per document (`schema.rs`, `SCHEMA_VERSION`); index entries as maps per page and parent cycles repaired on read; plugins, allowed hosts, page links and linked files' paths on the device only (`device.rs`, `links`); documents named by workspace id (`names.rs`); whole-file writes merged in place; `files` entries with sizes. `upgrade.rs` migrates each workspace once.
 - **Next:** core's `packages/store` (the web app's) needs the same layout before both apps share a workspace. The architecture page (`docs/architecture/mycel-architecture.html`) describes core's store; update and republish it when core follows. M5's storage (`entries`/`snapshots`, device keys) is the protocol work's.
