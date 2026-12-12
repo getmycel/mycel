@@ -103,6 +103,40 @@ pub(crate) fn all(store: &Store) -> Result<Vec<Link>, String> {
     links
 }
 
+/// The path of every linked page's file, by page id: where on this device
+/// each open-file page's file is. The index doesn't hold these paths, so they
+/// never reach another device.
+pub(crate) fn paths(store: &Store) -> Result<std::collections::HashMap<String, String>, String> {
+    Ok(all_with_pages(store)?.into_iter().map(|(page, link)| (page, link.path)).collect())
+}
+
+/// Every stored link, with its page's id.
+#[expect(
+    clippy::let_and_return,
+    reason = "the statement must go before the connection guard"
+)]
+fn all_with_pages(store: &Store) -> Result<Vec<(String, Link)>, String> {
+    let conn = store.conn();
+    let mut stmt = conn
+        .prepare("SELECT page_id, path, disk, saved FROM links")
+        .map_err(|e| e.to_string())?;
+    let links = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                Link {
+                    path: row.get(1)?,
+                    disk: row.get(2)?,
+                    saved: row.get(3)?,
+                },
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string());
+    links
+}
+
 /// Notes that Mycel wrote `disk` to linked file `path`, from page source
 /// `saved`; a path no page is linked to is left alone.
 pub(crate) fn note_written(store: &Store, path: &str, disk: &[u8], saved: &str) -> Result<(), String> {
@@ -216,6 +250,16 @@ mod tests {
         set_link(&store, "q", &link_to("/a.typ", "")).unwrap();
         assert_eq!(link(&store, "p").unwrap(), None);
         assert_eq!(page_for_path(&store, "/a.typ").unwrap().as_deref(), Some("q"));
+    }
+
+    #[test]
+    fn paths_should_name_each_linked_page_s_file() {
+        let store = Store::in_memory();
+        set_link(&store, "p", &link_to("/a.typ", "")).unwrap();
+        set_link(&store, "q", &link_to("/b.typ", "")).unwrap();
+        let paths = paths(&store).unwrap();
+        assert_eq!(paths.len(), 2);
+        assert_eq!(paths["q"], "/b.typ");
     }
 
     #[test]

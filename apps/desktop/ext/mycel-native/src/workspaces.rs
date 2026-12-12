@@ -1,9 +1,10 @@
 //! The workspaces on this device, as main's `WorkspaceRegistry` keeps them:
 //! the document `mycel-workspaces`, whose map `workspaces` holds one entry
-//! per workspace by id. A workspace's documents are named with its prefix
-//! (`""` for the first, `mycel-ws-<id>-` for the others); which one is open
-//! is remembered in the data folder's `workspace` file (main's
-//! `localStorage` choice).
+//! per workspace by id. A workspace's documents are named with its id
+//! (`names.rs`). Entries from before that also have a `prefix` (`""` for the
+//! first, `mycel-ws-<id>-` for the others), which `upgrade.rs` reads once to
+//! rename their documents. Which workspace is open is remembered in the
+//! data folder's `workspace` file (main's `localStorage` choice).
 
 use std::path::Path;
 
@@ -24,10 +25,9 @@ const CHOSEN: &str = "workspace";
 /// A workspace on this device (the store's `WorkspaceEntry`).
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct WorkspaceEntry {
+    /// Opaque: it names the workspace's documents.
     pub id: String,
     pub name: String,
-    /// What its storage names start with: `""` for the first workspace.
-    pub prefix: String,
     /// Milliseconds since the epoch.
     pub created_at: f64,
 }
@@ -39,7 +39,6 @@ impl WorkspaceEntry {
         Self {
             id: String::new(),
             name: FIRST_NAME.to_owned(),
-            prefix: String::new(),
             created_at,
         }
     }
@@ -48,13 +47,18 @@ impl WorkspaceEntry {
         Some(Self {
             id: value.get("id")?.as_str()?.to_owned(),
             name: value.get("name")?.as_str()?.to_owned(),
-            prefix: value.get("prefix")?.as_str()?.to_owned(),
             created_at: value.get("createdAt").and_then(Value::as_f64).unwrap_or(0.0),
         })
     }
 
-    fn json(&self) -> Value {
-        json!({ "id": self.id, "name": self.name, "prefix": self.prefix, "createdAt": self.created_at })
+    /// The entry as the registry keeps it; `prefix`, of an entry from before
+    /// documents were named by id, is kept as it was.
+    fn json(&self, prefix: Option<&str>) -> Value {
+        let mut json = json!({ "id": self.id, "name": self.name, "createdAt": self.created_at });
+        if let Some(prefix) = prefix {
+            json["prefix"] = Value::from(prefix);
+        }
+        json
     }
 }
 
@@ -74,7 +78,7 @@ fn now() -> f64 {
         .floor()
 }
 
-/// Every workspace in `store`, the first one first, then oldest first (main's
+/// Every workspace in `store`, oldest first, so the first one first (main's
 /// `list`). An empty registry gets its first entry, saved.
 fn list(store: &Store) -> Result<Vec<WorkspaceEntry>, String> {
     let doc = store.load(REGISTRY)?;
@@ -82,18 +86,42 @@ fn list(store: &Store) -> Result<Vec<WorkspaceEntry>, String> {
     if all.is_empty() {
         let mut first = WorkspaceEntry::first(now());
         first.id = crate::workspace::new_id()?;
+        // The first workspace owns the documents from before there were
+        // several (`mycel-index`, `mycel-page-<id>`): its `prefix` `""` says
+        // so, for `upgrade.rs` to rename them.
         change(store, &doc, |entries, txn| {
-            entries.insert(txn, first.id.as_str(), ydoc::json_to_any(&first.json()));
+            entries.insert(txn, first.id.as_str(), ydoc::json_to_any(&first.json(Some(""))));
         })?;
         all.push(first);
     }
+    // Main put the first workspace (prefix `""`) first; it is also the oldest.
+    let first = |entry: &WorkspaceEntry| entry_json(&doc, &entry.id).is_some_and(|e| e["prefix"] == "");
     all.sort_by(|a, b| {
-        (!a.prefix.is_empty())
-            .cmp(&!b.prefix.is_empty())
+        first(b)
+            .cmp(&first(a))
             .then_with(|| a.created_at.total_cmp(&b.created_at))
             .then_with(|| a.id.cmp(&b.id))
     });
     Ok(all)
+}
+
+/// Registry entry `id` as stored, when there is one.
+fn entry_json(doc: &Doc, id: &str) -> Option<Value> {
+    let txn = doc.transact();
+    match txn.get_map(ENTRIES)?.get(&txn, id)? {
+        yrs::Out::Any(any) => Some(ydoc::any_to_json(&any)),
+        _ => None,
+    }
+}
+
+/// What workspace `id`'s document names started with before they were
+/// named by id (`""` for the first workspace), when its entry says.
+///
+/// # Errors
+/// When the registry can't be read.
+pub(crate) fn legacy_prefix(store: &Store, id: &str) -> Result<Option<String>, String> {
+    let doc = store.load(REGISTRY)?;
+    Ok(entry_json(&doc, id).and_then(|entry| entry["prefix"].as_str().map(str::to_owned)))
 }
 
 fn entries(doc: &Doc) -> Vec<WorkspaceEntry> {
@@ -156,25 +184,27 @@ fn rename(store: &Store, id: &str, name: &str) -> Result<(), String> {
         return Ok(());
     }
     name.clone_into(&mut entry.name);
+    let prefix = entry_json(&doc, id).and_then(|e| e["prefix"].as_str().map(str::to_owned));
     change(store, &doc, |entries, txn| {
-        entries.insert(txn, id, ydoc::json_to_any(&entry.json()));
+        entries.insert(txn, id, ydoc::json_to_any(&entry.json(prefix.as_deref())));
     })
 }
 
 /// Adds an empty workspace named `name` to `store` (main's `create`).
 fn create(store: &Store, name: &str) -> Result<WorkspaceEntry, String> {
-    list(store)?;
+    // Made after every workspace there is, so listing oldest first keeps the
+    // first workspace first even when both were made in one millisecond.
+    let latest = list(store)?.iter().map(|entry| entry.created_at).fold(0.0, f64::max);
     let id = crate::workspace::new_id()?;
     let name = name.trim();
     let entry = WorkspaceEntry {
-        prefix: format!("mycel-ws-{id}-"),
         name: if name.is_empty() { "Untitled workspace".to_owned() } else { name.to_owned() },
         id,
-        created_at: now(),
+        created_at: now().max(latest + 1.0),
     };
     let doc = store.load(REGISTRY)?;
     change(store, &doc, |entries, txn| {
-        entries.insert(txn, entry.id.as_str(), ydoc::json_to_any(&entry.json()));
+        entries.insert(txn, entry.id.as_str(), ydoc::json_to_any(&entry.json(None)));
     })?;
     Ok(entry)
 }
@@ -192,13 +222,17 @@ fn delete(store: &Store, open: &str, id: &str) -> Result<WorkspaceEntry, String>
     if all.len() < 2 {
         return Err("the last workspace can't be deleted".to_owned());
     }
+    // Its documents by their current names (one never opened since they
+    // were named by id still has its old names), while its entry still
+    // says what they were.
+    crate::upgrade::workspace(store, id)?;
     // Off the list first: if erasing stops halfway, what's left is
     // unreachable, not half a workspace (as main does).
     let doc = store.load(REGISTRY)?;
     change(store, &doc, |entries, txn| {
         entries.remove(txn, id);
     })?;
-    crate::workspace::erase(store, &doomed.prefix)?;
+    crate::workspace::erase(store, &doomed.id)?;
     Ok(doomed)
 }
 
@@ -310,11 +344,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_empty_registry_should_get_the_first_workspace_with_no_prefix() {
+    fn an_empty_registry_should_get_the_first_workspace_owning_the_unprefixed_documents() {
         let store = Store::in_memory();
         let all = list(&store).unwrap();
         assert_eq!(all.len(), 1);
-        assert_eq!((all[0].name.as_str(), all[0].prefix.as_str()), ("Personal", ""));
+        assert_eq!(all[0].name, "Personal");
+        assert_eq!(legacy_prefix(&store, &all[0].id).unwrap().as_deref(), Some(""));
         assert_eq!(list(&store).unwrap(), all, "made once, then read back");
     }
 
@@ -326,7 +361,7 @@ mod tests {
         create(&store, "").unwrap();
         let names: Vec<String> = list(&store).unwrap().into_iter().map(|e| e.name).collect();
         assert_eq!(names, ["Personal", "Work", "Untitled workspace"]);
-        assert_eq!(b.prefix, format!("mycel-ws-{}-", b.id));
+        assert_eq!(legacy_prefix(&store, &b.id).unwrap(), None);
     }
 
     #[test]
@@ -357,27 +392,49 @@ mod tests {
         let shared = store.put_asset(b"shared").unwrap();
         let only_work = store.put_asset(b"only work").unwrap();
         let unused = store.put_asset(b"unused").unwrap();
-        let page = |prefix: &str, id: &str, assets: &[&str]| {
+        let page = |workspace: &str, id: &str, assets: &[&str]| {
             let index = ydoc::new_doc();
-            crate::workspace::tree::create(&index, id, "P", None, "page", 1).unwrap();
+            crate::workspace::tree::create(&index, &Default::default(), id, "P", None, "page", 1).unwrap();
             let doc = ydoc::new_doc();
             let files = doc.get_or_insert_map("files");
             for key in assets {
                 files.insert(&mut doc.transact_mut(), *key, format!("asset:{key}"));
             }
-            for (name, doc) in [(format!("{prefix}mycel-index"), &index), (format!("{prefix}mycel-page-{id}"), &doc)] {
+            let names = [(crate::names::index(workspace), &index), (crate::names::page(workspace, id), &doc)];
+            for (name, doc) in names {
                 let update = doc.transact().encode_state_as_update_v1(&yrs::StateVector::default());
                 store.append(&name, &update).unwrap();
             }
         };
-        page("", "p1", &[&shared]);
-        page(&work.prefix, "p2", &[&shared, &only_work]);
+        page(&first.id, "p1", &[&shared]);
+        page(&work.id, "p2", &[&shared, &only_work]);
         delete(&store, &first.id, &work.id).unwrap();
         let names = store.names().unwrap();
-        assert!(names.iter().all(|name| !name.starts_with(&work.prefix)), "{names:?}");
+        let prefix = crate::names::workspace_prefix(&work.id);
+        assert!(names.iter().all(|name| !name.starts_with(&prefix)), "{names:?}");
         let mut kept = vec![shared, unused];
         kept.sort();
         assert_eq!(store.asset_keys().unwrap(), kept, "only the deleted one's own assets go");
+    }
+
+    #[test]
+    fn delete_should_erase_a_workspace_never_opened_since_its_documents_had_a_prefix() {
+        let store = Store::in_memory();
+        let first = list(&store).unwrap().remove(0);
+        let old = ydoc::new_doc();
+        let entries = old.get_or_insert_map(ENTRIES);
+        let entry = json!({ "id": "w2", "name": "Old", "prefix": "mycel-ws-w2-", "createdAt": 5 });
+        let before = old.transact().state_vector();
+        entries.insert(&mut old.transact_mut(), "w2", ydoc::json_to_any(&entry));
+        store.append(REGISTRY, &old.transact().encode_diff_v1(&before)).unwrap();
+        let index = ydoc::new_doc();
+        crate::workspace::tree::create(&index, &Default::default(), "p", "P", None, "page", 1).unwrap();
+        let update = index.transact().encode_state_as_update_v1(&yrs::StateVector::default());
+        store.append("mycel-ws-w2-mycel-index", &update).unwrap();
+        store.append("mycel-ws-w2-mycel-page-p", b"\x00\x00").unwrap();
+        delete(&store, &first.id, "w2").unwrap();
+        let names = store.names().unwrap();
+        assert!(names.iter().all(|name| !name.contains("w2")), "{names:?}");
     }
 
     #[test]

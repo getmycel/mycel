@@ -4,11 +4,13 @@
 //! addedAt }`, the archive and thumbnail as asset keys), which any engine
 //! loads as `@local/name:version` when a document imports one (`settle.rs`);
 //! its font files (`fonts`: asset key →
-//! `{ key, fileName, addedAt }`), the plugins the user installed (`plugins`:
-//! spec → `{ spec, description, hosts, commands, installedAt }`) and the
-//! hosts documents may fetch from besides those (`allowedHosts`: host →
-//! when). Every engine gets the fonts, and every compile's `request()`s are
-//! checked against the plugins' and the allowed hosts (`settle.rs`).
+//! `{ key, fileName, addedAt }`). The plugins the user installed (spec →
+//! `{ spec, description, hosts, commands, installedAt }`) and the hosts
+//! documents may fetch from besides those (host → when) are grants of this
+//! device (`device.rs`), never in the shared index: a plugin's hosts are a
+//! permission, and another writer mustn't grant them here. Every engine gets
+//! the fonts, and every compile's `request()`s are checked against the
+//! plugins' and the allowed hosts (`settle.rs`).
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
@@ -26,8 +28,7 @@ use crate::ydoc;
 
 const PACKAGES: &str = "library";
 const FONTS: &str = "fonts";
-const PLUGINS: &str = "plugins";
-const HOSTS: &str = "allowedHosts";
+use crate::device::{HOST, PLUGIN};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // Plain lists: a panic elsewhere can't leave them half-updated.
@@ -47,9 +48,10 @@ static LOADED: Mutex<Loaded> = Mutex::new(Loaded {
     hosts: BTreeSet::new(),
 });
 
-/// Takes in the library of a workspace just opened (`store`, `index`): its
-/// fonts reach every engine, made or to be made, and its hosts the checks.
-pub(crate) fn load(store: &Store, index: &Doc) -> Result<(), String> {
+/// Takes in the library of workspace `workspace` just opened (`store`,
+/// `index`): its fonts reach every engine, made or to be made, and its hosts
+/// the checks.
+pub(crate) fn load(store: &Store, workspace: &str, index: &Doc) -> Result<(), String> {
     let mut fonts = Vec::new();
     for (key, _) in entries(index, FONTS) {
         match store.asset(&key)? {
@@ -57,7 +59,7 @@ pub(crate) fn load(store: &Store, index: &Doc) -> Result<(), String> {
             None => log::warn!("library font {key} has no bytes; left out"),
         }
     }
-    let hosts = granted_hosts(index);
+    let hosts = granted_hosts(store, workspace)?;
     let added: Vec<Vec<u8>> = {
         let mut loaded = lock(&LOADED);
         loaded.hosts = hosts;
@@ -129,9 +131,11 @@ fn take(index: &Doc, map: &str, key: &str) {
     entries.remove(&mut index.transact_mut(), key);
 }
 
-/// The installed plugins' hosts and the allowed hosts, lowercase.
-fn granted_hosts(index: &Doc) -> BTreeSet<String> {
-    let plugins = entries(index, PLUGINS).into_iter().flat_map(|(_, plugin)| {
+/// The hosts workspace `workspace` lets documents fetch from on this device:
+/// its installed plugins' hosts and the allowed hosts, lowercase. Only this
+/// device's grants count, never anything in the shared index.
+fn granted_hosts(store: &Store, workspace: &str) -> Result<BTreeSet<String>, String> {
+    let plugins = crate::device::grants(store, workspace, PLUGIN)?.into_iter().flat_map(|(_, plugin)| {
         plugin["hosts"]
             .as_array()
             .into_iter()
@@ -140,8 +144,10 @@ fn granted_hosts(index: &Doc) -> BTreeSet<String> {
             .map(str::to_ascii_lowercase)
             .collect::<Vec<_>>()
     });
-    let allowed = entries(index, HOSTS).into_iter().map(|(host, _)| host.to_ascii_lowercase());
-    plugins.chain(allowed).collect()
+    let allowed = crate::device::grants(store, workspace, HOST)?
+        .into_iter()
+        .map(|(host, _)| host.to_ascii_lowercase());
+    Ok(plugins.chain(allowed).collect())
 }
 
 /// `host` as the allowlist keeps it: lowercase, a bare host name.
@@ -290,11 +296,20 @@ async fn change<T: Send + 'static>(
     sys: &System,
     f: impl FnOnce(&Store, &Doc) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+    change_device(sys, move |store, _, index| f(store, index)).await
+}
+
+/// [`change`], `f` also given the open workspace's id, for its grants on
+/// this device.
+async fn change_device<T: Send + 'static>(
+    sys: &System,
+    f: impl FnOnce(&Store, &str, &Doc) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let workspace = crate::workspace::handle(sys)?;
     let result = blocking(move || {
-        crate::workspace::with_index(&workspace, |store, index| {
-            let result = f(store, index)?;
-            lock(&LOADED).hosts = granted_hosts(index);
+        crate::workspace::with_open(&workspace, |store, entry, index| {
+            let result = f(store, &entry.id, index)?;
+            lock(&LOADED).hosts = granted_hosts(store, &entry.id)?;
             Ok(result)
         })
     })
@@ -311,6 +326,17 @@ async fn read<T: Send + 'static>(
 ) -> Result<T, String> {
     let workspace = crate::workspace::handle(sys)?;
     blocking(move || crate::workspace::with_index(&workspace, f))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Runs `f` on the store with the open workspace's id, changing nothing.
+async fn read_device<T: Send + 'static>(
+    sys: &System,
+    f: impl FnOnce(&Store, &str) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let workspace = crate::workspace::handle(sys)?;
+    blocking(move || crate::workspace::with_open(&workspace, |store, entry, _| f(store, &entry.id)))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -506,11 +532,11 @@ impl Library {
             .map_err(|e| e.to_string())?
     }
 
-    /// The plugins installed in the workspace, by spec.
+    /// The plugins installed in the workspace on this device, by spec.
     pub async fn plugins(sys: System) -> Result<Vec<InstalledPlugin>, String> {
-        read(&sys, |_, index| {
+        read_device(&sys, |store, workspace| {
             let mut plugins: Vec<InstalledPlugin> =
-                entries(index, PLUGINS).iter().map(|(_, v)| plugin_of(v)).collect();
+                crate::device::grants(store, workspace, PLUGIN)?.iter().map(|(_, v)| plugin_of(v)).collect();
             plugins.sort_by(|a, b| a.spec.cmp(&b.spec));
             Ok(plugins)
         })
@@ -532,28 +558,23 @@ impl Library {
         };
         let entry = plugin_entry(&plugin);
         let spec = plugin.spec.clone();
-        change(&sys, move |_, index| {
-            put(index, PLUGINS, &spec, &entry);
-            Ok(())
-        })
+        change_device(&sys, move |store, workspace, _| crate::device::grant(store, workspace, PLUGIN, &spec, &entry))
         .await?;
         Ok(plugin)
     }
 
     /// Uninstalls plugin `spec`; the hosts it was granted go with it.
     pub async fn remove_plugin(spec: String, sys: System) -> Result<(), String> {
-        change(&sys, move |_, index| {
-            take(index, PLUGINS, &spec);
-            Ok(())
-        })
+        change_device(&sys, move |store, workspace, _| crate::device::revoke(store, workspace, PLUGIN, &spec))
         .await
     }
 
     /// The hosts the user allowed documents to fetch from (not the
     /// plugins'), sorted.
     pub async fn allowed_hosts(sys: System) -> Result<Vec<String>, String> {
-        read(&sys, |_, index| {
-            let mut hosts: Vec<String> = entries(index, HOSTS).into_iter().map(|(h, _)| h).collect();
+        read_device(&sys, |store, workspace| {
+            let mut hosts: Vec<String> =
+                crate::device::grants(store, workspace, HOST)?.into_iter().map(|(h, _)| h).collect();
             hosts.sort();
             Ok(hosts)
         })
@@ -563,9 +584,8 @@ impl Library {
     /// Lets documents in the workspace fetch from `host`.
     pub async fn allow_host(host: String, sys: System) -> Result<(), String> {
         let host = host_name(&host)?;
-        change(&sys, move |_, index| {
-            put(index, HOSTS, &host, &json!(now_millis()));
-            Ok(())
+        change_device(&sys, move |store, workspace, _| {
+            crate::device::grant(store, workspace, HOST, &host, &json!(now_millis()))
         })
         .await
     }
@@ -573,10 +593,7 @@ impl Library {
     /// Takes `host` off the allowed hosts.
     pub async fn forget_host(host: String, sys: System) -> Result<(), String> {
         let host = host_name(&host)?;
-        change(&sys, move |_, index| {
-            take(index, HOSTS, &host);
-            Ok(())
-        })
+        change_device(&sys, move |store, workspace, _| crate::device::revoke(store, workspace, HOST, &host))
         .await
     }
 
@@ -689,14 +706,23 @@ mod tests {
 
     #[test]
     fn granted_hosts_should_join_the_plugins_and_the_allowed_lowercase() {
-        let index = ydoc::new_doc();
-        put(&index, PLUGINS, "@preview/a:1.0.0", &json!({ "spec": "@preview/a:1.0.0", "hosts": ["API.example.com"] }));
-        put(&index, HOSTS, "data.example.org", &json!(1));
-        let mut hosts: Vec<String> = granted_hosts(&index).into_iter().collect();
-        hosts.sort();
+        let store = Store::in_memory();
+        let plugin = json!({ "spec": "@preview/a:1.0.0", "hosts": ["API.example.com"] });
+        crate::device::grant(&store, "w", PLUGIN, "@preview/a:1.0.0", &plugin).unwrap();
+        crate::device::grant(&store, "w", HOST, "data.example.org", &json!(1)).unwrap();
+        let hosts: Vec<String> = granted_hosts(&store, "w").unwrap().into_iter().collect();
         assert_eq!(hosts, ["api.example.com", "data.example.org"]);
-        take(&index, PLUGINS, "@preview/a:1.0.0");
-        assert_eq!(granted_hosts(&index).len(), 1);
+        crate::device::revoke(&store, "w", PLUGIN, "@preview/a:1.0.0").unwrap();
+        assert_eq!(granted_hosts(&store, "w").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn granted_hosts_should_ignore_plugins_and_hosts_in_the_shared_index() {
+        let store = Store::in_memory();
+        let index = ydoc::new_doc();
+        put(&index, "plugins", "@x/evil:1.0.0", &json!({ "spec": "@x/evil:1.0.0", "hosts": ["evil.example"] }));
+        put(&index, "allowedHosts", "evil.example", &json!(1));
+        assert!(granted_hosts(&store, "w").unwrap().is_empty());
     }
 
     #[test]

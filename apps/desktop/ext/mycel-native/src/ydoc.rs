@@ -454,7 +454,7 @@ fn update_text(txn: &mut TransactionMut, text: &XmlTextRef, run: &[&Value]) {
 
 /// lib0's `simpleDiffString`: where `a` and `b` differ, as (start in UTF-16
 /// units, UTF-16 units removed, text inserted), split on characters.
-fn simple_diff(a: &str, b: &str) -> (u32, u32, String) {
+pub(crate) fn simple_diff(a: &str, b: &str) -> (u32, u32, String) {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let left = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let right = a[left..]

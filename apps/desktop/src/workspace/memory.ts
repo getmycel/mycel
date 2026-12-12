@@ -72,7 +72,7 @@ function page(partial: Partial<PageMeta>): PageMeta {
 export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
   let index: PageMeta[] = (options.pages ?? []).map(page)
   const listeners = new Set<() => void>()
-  let workspaces: WorkspaceEntry[] = [...(options.workspaces ?? [{ id: "w1", name: "Mycel", prefix: "", createdAt: 1 }])]
+  let workspaces: WorkspaceEntry[] = [...(options.workspaces ?? [{ id: "w1", name: "Mycel", createdAt: 1 }])]
   let current = workspaces[0]!.id
   let settings: WorkspaceSettings = { editorLook: "template" }
   let folders = [...(options.folders ?? [])]
@@ -99,7 +99,7 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
       return workspaces.find((w) => w.id === current)!
     },
     async createWorkspace(name) {
-      const entry: WorkspaceEntry = { id: `w${workspaces.length + 1}`, name, prefix: `w${workspaces.length + 1}:`, createdAt: Date.now() }
+      const entry: WorkspaceEntry = { id: `w${workspaces.length + 1}`, name, createdAt: Date.now() }
       workspaces = [...workspaces, entry]
       return entry
     },

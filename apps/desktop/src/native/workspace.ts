@@ -45,8 +45,6 @@ export interface PageMeta {
 export interface WorkspaceEntry {
   id: string
   name: string
-  /** What its storage names start with: `""` for the first workspace. */
-  prefix: string
   /** Milliseconds since the epoch. */
   createdAt: number
 }

@@ -22,7 +22,7 @@ test("the tree shows the top level, folders open and close, and pressing a page 
   await app.waitFor("id:page:Chapter 1")
   expect(app.shows("id:page:Chapter 2")).toBe(true)
   // What was opened is remembered for the workspace.
-  expect(JSON.parse(app.storage()[`${EXPANDED_KEY}:`] ?? "[]")).toEqual(["notes"])
+  expect(JSON.parse(app.storage()[`${EXPANDED_KEY}:w1`] ?? "[]")).toEqual(["notes"])
 
   await app.press("id:page:Chapter 1")
   await app.waitFor("text:opened: c1")
@@ -45,7 +45,7 @@ test("opening a page in a closed folder opens the folder to show its row; closin
   await app.waitFor("text:opened: sketch")
   await app.waitFor("id:page:Sketch")
   expect(app.accessibility("id:page:Sketch")?.selected).toBe(true)
-  expect(JSON.parse(app.storage()[`${EXPANDED_KEY}:`] ?? "[]")).toContain("ideas")
+  expect(JSON.parse(app.storage()[`${EXPANDED_KEY}:w1`] ?? "[]")).toContain("ideas")
 
   // The user closes the folder around the open page: it stays closed.
   await app.press("id:page:Ideas:toggle")
