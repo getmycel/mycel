@@ -14,17 +14,25 @@
 //! [`Sync::on`]'s `page` listeners are told so the editor reloads it when the
 //! user is idle.
 //!
+//! Assets (images, fonts) sync as blobs, by their key. While connected,
+//! this device offers the server the assets its documents use and asks it
+//! for those it lacks, every [`ASSET_SCAN`] and only for documents that
+//! changed ([`crate::sync_assets`]). When one arrives, the pages using it are
+//! told to the `page` listeners, as for an edit.
+//!
 //! A document's [`DocId`] is a hash of its name inside the workspace
 //! (`index`, `page/<id>`), so every device names it alike.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use mycel_sync::{
-    AuthorId, DeviceKey, DocId, Entry, PayloadKind, Store as _, WorkspaceId, WorkspaceNonce,
+    AuthorId, BlobId, BlobStore as _, DeviceKey, DocId, Entry, PayloadKind, Store as _,
+    WorkspaceId, WorkspaceNonce,
 };
 use mycel_sync_client::{ClientError, Config, Event, Outgoing};
 use nsh_core::prelude::*;
@@ -35,6 +43,7 @@ use yrs::updates::decoder::Decode as _;
 use yrs::{ReadTxn as _, Transact as _, Update};
 
 use crate::store::Store;
+use crate::sync_assets::{Assets, Changed};
 use crate::sync_store::SyncStore;
 
 /// `meta` key of this install's device key (the seed, hex).
@@ -43,6 +52,9 @@ const KEY_META: &str = "sync-device-key";
 const EPOCH: u32 = 0;
 /// The longest wait between reconnects.
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// How often a connection looks at changed documents for assets to offer
+/// or ask for.
+const ASSET_SCAN: Duration = Duration::from_secs(2);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -142,6 +154,8 @@ struct Attached {
     database: PathBuf,
     /// The open workspace, which entries that arrive are written into.
     open: Box<dyn Fn() -> Option<crate::workspace::Handle> + Send + std::marker::Sync>,
+    /// Documents whose assets may have changed, for the connection.
+    changed: Mutex<Changed>,
 }
 
 static ATTACHED: Mutex<Option<Arc<Attached>>> = Mutex::new(None);
@@ -179,6 +193,7 @@ impl Attached {
             stop: watch::channel(false).0,
             database: database.to_owned(),
             open: Box::new(crate::workspace::current),
+            changed: Mutex::new(Changed::default()),
         })
     }
 }
@@ -263,6 +278,7 @@ fn record_in(
         store.mark_applied(&entry).map_err(|e| e.to_string())?;
         drop(store);
         attached.send(vec![entry]);
+        lock(&attached.changed).doc(name);
         Ok(())
     })())
 }
@@ -421,24 +437,86 @@ async fn sync_until_closed(
     stop: &mut watch::Receiver<bool>,
 ) -> Result<(), ClientError> {
     let (outgoing, queue) = mpsc::unbounded_channel();
-    *lock(&attached.outgoing) = Some(outgoing);
+    *lock(&attached.outgoing) = Some(outgoing.clone());
+    // Without its own connection to the database, assets just don't sync.
+    let mut blobs = Assets::open(&attached.database, &attached.app_workspace)
+        .inspect_err(|error| log::warn!("sync: assets won't sync: {error}"))
+        .ok()
+        .map(|assets| Blobs {
+            assets,
+            offered: HashSet::new(),
+            outgoing,
+        });
+    lock(&attached.changed).all();
     let (events, mut arrived) = mpsc::unbounded_channel();
     let run = connection.run(&attached.store, queue, events);
     tokio::pin!(run);
+    let mut scan = tokio::time::interval(ASSET_SCAN);
     let result = loop {
         tokio::select! {
             result = &mut run => break result,
-            Some(event) = arrived.recv() => handle(attached, event),
+            Some(event) = arrived.recv() => handle(attached, blobs.as_mut(), event),
+            _ = scan.tick() => {
+                if let Some(blobs) = blobs.as_mut() {
+                    sync_assets(attached, blobs);
+                }
+            }
             _ = stop.changed() => return Ok(()),
         }
     };
     while let Ok(event) = arrived.try_recv() {
-        handle(attached, event);
+        handle(attached, blobs.as_mut(), event);
     }
     result
 }
 
-fn handle(attached: &Attached, event: Event) {
+/// One connection's asset exchange.
+#[derive(Debug)]
+struct Blobs {
+    assets: Assets,
+    /// Assets offered on this connection.
+    offered: HashSet<BlobId>,
+    outgoing: mpsc::UnboundedSender<Outgoing>,
+}
+
+/// Reads the documents that changed: offers the server the assets they use
+/// that this device holds (once a connection), and asks for the rest.
+fn sync_assets(attached: &Attached, blobs: &mut Blobs) {
+    let mut changed = std::mem::take(&mut *lock(&attached.changed));
+    let used = match blobs.assets.refresh(&mut changed) {
+        Ok(used) => used,
+        Err(error) => {
+            log::warn!("sync: couldn't read the documents' assets: {error}");
+            lock(&attached.changed).all();
+            return;
+        }
+    };
+    if used.is_empty() {
+        return;
+    }
+    let (mut held, mut missing) = (Vec::new(), Vec::new());
+    {
+        let store = lock(&attached.store);
+        for id in used {
+            match store.has_blob(&id) {
+                Ok(true) => held.push(id),
+                Ok(false) => missing.push(id),
+                Err(error) => log::warn!("sync: {error}"),
+            }
+        }
+    }
+    held.retain(|id| blobs.offered.insert(*id));
+    // A closed queue means the connection is ending; the next one offers
+    // and asks again.
+    if !held.is_empty() {
+        let _ = blobs.outgoing.send(Outgoing::HaveBlobs(held));
+    }
+    if !missing.is_empty() {
+        let _ = blobs.outgoing.send(Outgoing::WantBlobs(missing));
+    }
+}
+
+fn handle(attached: &Attached, blobs: Option<&mut Blobs>, event: Event) {
     match event {
         Event::Appended(entries) => apply(attached, &entries),
         Event::Adopted(snapshot) => {
@@ -456,6 +534,29 @@ fn handle(attached: &Attached, event: Event) {
         }
         Event::Rejected(rejected) => log::warn!("sync: refused from the server: {rejected}"),
         Event::Awareness(_) => {}
+        Event::BlobsOffered(ids) => {
+            if let Some(blobs) = blobs {
+                // Read what changed first, so a page that just started using
+                // one counts.
+                sync_assets(attached, blobs);
+                let wanted: Vec<BlobId> =
+                    ids.into_iter().filter(|id| blobs.assets.uses(id)).collect();
+                if !wanted.is_empty() {
+                    let _ = blobs.outgoing.send(Outgoing::WantBlobs(wanted));
+                }
+            }
+        }
+        Event::BlobsReceived(ids) => {
+            if let Some(blobs) = blobs {
+                tell_pages(&blobs.assets.pages_using(&ids));
+            }
+        }
+        Event::BlobsRejected(ids) => {
+            log::warn!(
+                "sync: {} assets from the server didn't match their keys",
+                ids.len()
+            );
+        }
     }
 }
 
@@ -516,10 +617,16 @@ fn apply_updates(attached: &Attached, updates: &[(DocId, &[u8])]) -> Result<Vec<
     };
     let (done, pages) =
         crate::workspace::apply_remote(&workspace, &attached.app_workspace, updates)?;
-    if !pages.is_empty() {
-        lock(page_listeners())
-            .retain(|listener| pages.iter().all(|page| listener.send(page.clone()).is_ok()));
+    {
+        let mut changed = lock(&attached.changed);
+        if done.contains(&doc_id("index")) {
+            changed.doc(&crate::names::index(&attached.app_workspace));
+        }
+        for page in &pages {
+            changed.doc(&crate::names::page(&attached.app_workspace, page));
+        }
     }
+    tell_pages(&pages);
     Ok(done)
 }
 
@@ -623,6 +730,14 @@ fn status_listeners() -> &'static Mutex<Vec<mpsc::UnboundedSender<()>>> {
 fn page_listeners() -> &'static Mutex<Vec<mpsc::UnboundedSender<String>>> {
     static LISTENERS: Mutex<Vec<mpsc::UnboundedSender<String>>> = Mutex::new(Vec::new());
     &LISTENERS
+}
+
+/// Tells the `page` listeners that pages `pages` changed.
+fn tell_pages(pages: &[String]) {
+    if !pages.is_empty() {
+        lock(page_listeners())
+            .retain(|listener| pages.iter().all(|page| listener.send(page.clone()).is_ok()));
+    }
 }
 
 fn tell_status() {
@@ -961,8 +1076,22 @@ mod tests {
             &to.key.author().to_string(),
         ]);
 
-        // Offline edits first, then both connect.
+        // Offline edits first, then both connect. The page shows an image.
         write_page(&a, "a", "p1", "hello");
+        let image = with_open(&a, |store, _, _| {
+            let key = store.put_asset(b"png bytes")?;
+            let name = crate::names::page("a", "p1");
+            let doc = store.load(&name)?;
+            let before = doc.transact().state_vector();
+            doc.get_or_insert_map("files").insert(
+                &mut doc.transact_mut(),
+                "image.png",
+                format!("asset:{key}"),
+            );
+            store.append_raw(&name, &doc.transact().encode_state_as_update_v1(&before))?;
+            Ok(key)
+        })
+        .unwrap();
         catch_up_on(&a, &from);
         catch_up_on(&b, &to);
         let (from, to) = (Arc::new(from), Arc::new(to));
@@ -992,6 +1121,9 @@ mod tests {
             lock(&from.config).server_key.is_some(),
             "the server's key is pinned"
         );
+        until("the page's image", &|| {
+            with_open(&b, |store, _, _| store.asset(&image)).unwrap() == Some(b"png bytes".to_vec())
+        });
 
         // A live edit, as `Store::append` records it.
         with_open(&a, |store, _, _| {

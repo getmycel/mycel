@@ -33,6 +33,7 @@ mod schema;
 mod settle;
 mod store;
 mod sync;
+mod sync_assets;
 mod sync_store;
 mod thumbnail;
 mod upgrade;

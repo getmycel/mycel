@@ -2019,7 +2019,7 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 [[package]]
 name = "mycel-convert"
 version = "0.3.0"
-source = "git+https://github.com/getmycel/mycel-core?rev=649f6c453ff2062292ac1128a597f0e173d894f7#649f6c453ff2062292ac1128a597f0e173d894f7"
+source = "git+https://github.com/getmycel/mycel-core?rev=5165cb0f78bc3e519e4e9759b97edb76c550057d#5165cb0f78bc3e519e4e9759b97edb76c550057d"
 dependencies = [
  "flate2",
  "mycel-doc-model",
@@ -2033,7 +2033,7 @@ dependencies = [
 [[package]]
 name = "mycel-doc-model"
 version = "0.3.0"
-source = "git+https://github.com/getmycel/mycel-core?rev=649f6c453ff2062292ac1128a597f0e173d894f7#649f6c453ff2062292ac1128a597f0e173d894f7"
+source = "git+https://github.com/getmycel/mycel-core?rev=5165cb0f78bc3e519e4e9759b97edb76c550057d#5165cb0f78bc3e519e4e9759b97edb76c550057d"
 dependencies = [
  "serde",
  "serde_json",
@@ -2089,17 +2089,18 @@ dependencies = [
 [[package]]
 name = "mycel-sync"
 version = "0.3.0"
-source = "git+https://github.com/getmycel/mycel-core?rev=649f6c453ff2062292ac1128a597f0e173d894f7#649f6c453ff2062292ac1128a597f0e173d894f7"
+source = "git+https://github.com/getmycel/mycel-core?rev=5165cb0f78bc3e519e4e9759b97edb76c550057d#5165cb0f78bc3e519e4e9759b97edb76c550057d"
 dependencies = [
  "blake3",
  "ed25519-dalek",
+ "sha2 0.11.3",
  "thiserror",
 ]
 
 [[package]]
 name = "mycel-sync-client"
 version = "0.3.0"
-source = "git+https://github.com/getmycel/mycel-core?rev=649f6c453ff2062292ac1128a597f0e173d894f7#649f6c453ff2062292ac1128a597f0e173d894f7"
+source = "git+https://github.com/getmycel/mycel-core?rev=5165cb0f78bc3e519e4e9759b97edb76c550057d#5165cb0f78bc3e519e4e9759b97edb76c550057d"
 dependencies = [
  "futures-util",
  "getrandom 0.4.3",
@@ -2113,7 +2114,7 @@ dependencies = [
 [[package]]
 name = "mycel-world"
 version = "0.3.0"
-source = "git+https://github.com/getmycel/mycel-core?rev=649f6c453ff2062292ac1128a597f0e173d894f7#649f6c453ff2062292ac1128a597f0e173d894f7"
+source = "git+https://github.com/getmycel/mycel-core?rev=5165cb0f78bc3e519e4e9759b97edb76c550057d#5165cb0f78bc3e519e4e9759b97edb76c550057d"
 dependencies = [
  "flate2",
  "serde",
