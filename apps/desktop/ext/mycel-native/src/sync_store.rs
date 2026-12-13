@@ -8,14 +8,17 @@
 //! its payload is in its document. An entry not applied yet is one whose
 //! write was cut short, or a page's the index doesn't name yet; applying a
 //! Yjs update twice changes nothing, so applying again is always safe.
+//!
+//! Its blobs ([`BlobStore`]) are the app's assets (`assets`), which every
+//! workspace on the device shares: an asset's key is its blob id in hex.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
 use mycel_sync::{
-    Accepted, DocId, DocLog, Entry, Missing, Rejected, Snapshot, SnapshotOutcome, Store, Vector,
-    VectorDigest, WorkspaceId,
+    Accepted, BlobId, BlobStore, DocId, DocLog, Entry, Missing, Rejected, Snapshot,
+    SnapshotOutcome, Store, Vector, VectorDigest, WorkspaceId,
 };
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -225,6 +228,41 @@ impl SyncStore {
     }
 }
 
+impl BlobStore for SyncStore {
+    type Error = SyncStoreError;
+
+    fn has_blob(&self, id: &BlobId) -> Result<bool, SyncStoreError> {
+        let found = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM assets WHERE key = ?1",
+                [id.to_string()],
+                |_| Ok(()),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
+    fn blob(&self, id: &BlobId) -> Result<Option<Vec<u8>>, SyncStoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT data FROM assets WHERE key = ?1",
+                [id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    fn put_blob(&mut self, id: &BlobId, data: &[u8]) -> Result<(), SyncStoreError> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO assets (key, data) VALUES (?1, ?2)",
+            params![id.to_string(), data],
+        )?;
+        Ok(())
+    }
+}
+
 impl Store for SyncStore {
     type Error = SyncStoreError;
 
@@ -407,5 +445,30 @@ mod tests {
             Err(Rejected::Gap { .. })
         ));
         assert_eq!(store.summary().unwrap(), []);
+    }
+
+    #[test]
+    fn blobs_should_be_the_app_s_assets() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mycel.sqlite");
+        let app = crate::store::Store::open(&path).unwrap();
+        let mut store = SyncStore::open(&path, WorkspaceId::from_bytes([1; 32])).unwrap();
+
+        // An asset the app stored is a blob under its key.
+        let key = app.put_asset(b"png").unwrap();
+        let id: BlobId = key.parse().unwrap();
+        assert_eq!(id, BlobId::of(b"png"));
+        assert!(store.has_blob(&id).unwrap());
+        assert_eq!(store.blob(&id).unwrap(), Some(b"png".to_vec()));
+
+        // A blob that arrives is an asset the app reads.
+        let font = BlobId::of(b"font");
+        assert!(!store.has_blob(&font).unwrap());
+        store.put_blob(&font, b"font").unwrap();
+        store.put_blob(&font, b"font").unwrap();
+        assert_eq!(
+            app.asset(&font.to_string()).unwrap(),
+            Some(b"font".to_vec())
+        );
     }
 }

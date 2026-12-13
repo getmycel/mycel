@@ -13,13 +13,13 @@ publish = false
 nsh-core = "0.9.0"
 # Mycel's libraries (getmycel/mycel-core), pinned to a commit on its main. To
 # build against a local clone, see "Changing core" in AGENTS.md.
-mycel-world = { git = "https://github.com/getmycel/mycel-core", rev = "649f6c453ff2062292ac1128a597f0e173d894f7", features = ["system-fonts"] }
-mycel-doc-model = { git = "https://github.com/getmycel/mycel-core", rev = "649f6c453ff2062292ac1128a597f0e173d894f7" }
+mycel-world = { git = "https://github.com/getmycel/mycel-core", rev = "5165cb0f78bc3e519e4e9759b97edb76c550057d", features = ["system-fonts"] }
+mycel-doc-model = { git = "https://github.com/getmycel/mycel-core", rev = "5165cb0f78bc3e519e4e9759b97edb76c550057d" }
 # Importing .docx and Markdown (no Typst dependency).
-mycel-convert = { git = "https://github.com/getmycel/mycel-core", rev = "649f6c453ff2062292ac1128a597f0e173d894f7" }
+mycel-convert = { git = "https://github.com/getmycel/mycel-core", rev = "5165cb0f78bc3e519e4e9759b97edb76c550057d" }
 # Syncing workspaces through a mycel-server.
-mycel-sync = { git = "https://github.com/getmycel/mycel-core", rev = "649f6c453ff2062292ac1128a597f0e173d894f7" }
-mycel-sync-client = { git = "https://github.com/getmycel/mycel-core", rev = "649f6c453ff2062292ac1128a597f0e173d894f7" }
+mycel-sync = { git = "https://github.com/getmycel/mycel-core", rev = "5165cb0f78bc3e519e4e9759b97edb76c550057d" }
+mycel-sync-client = { git = "https://github.com/getmycel/mycel-core", rev = "5165cb0f78bc3e519e4e9759b97edb76c550057d" }
 thiserror = "2"
 # Mycel's own plugins, built into the app (getmycel/mycel-plugins).
 mycel-plugins = { git = "https://github.com/getmycel/mycel-plugins", tag = "v0.1.0" }

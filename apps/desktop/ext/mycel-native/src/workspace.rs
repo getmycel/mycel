@@ -2372,7 +2372,7 @@ fn asset_keys_in_json(value: &Value, keys: &mut std::collections::HashSet<String
 
 /// Every asset key the stored document `doc` holds: in its maps' values
 /// (page files, library packages and fonts) and its blocks.
-fn asset_keys_of(doc: &Doc, keys: &mut std::collections::HashSet<String>) {
+pub(crate) fn asset_keys_of(doc: &Doc, keys: &mut std::collections::HashSet<String>) {
     fn walk<T: yrs::ReadTxn>(value: &Out, txn: &T, keys: &mut std::collections::HashSet<String>) {
         match value {
             Out::Any(any) => asset_keys_in_json(&ydoc::any_to_json(any), keys),
