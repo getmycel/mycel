@@ -549,6 +549,10 @@ fn handle(attached: &Attached, blobs: Option<&mut Blobs>, event: Event) {
         Event::BlobsReceived(ids) => {
             if let Some(blobs) = blobs {
                 tell_pages(&blobs.assets.pages_using(&ids));
+                let index = crate::names::index(&attached.app_workspace);
+                if blobs.assets.used_by(&index, &ids) {
+                    reload_library(attached);
+                }
             }
         }
         Event::BlobsRejected(ids) => {
@@ -733,6 +737,23 @@ fn page_listeners() -> &'static Mutex<Vec<mpsc::UnboundedSender<String>>> {
 }
 
 /// Tells the `page` listeners that pages `pages` changed.
+/// Takes in the synced workspace's library again, when it is the open one:
+/// for a library font or package whose bytes arrived after its index entry.
+fn reload_library(attached: &Attached) {
+    let Some(workspace) = (attached.open)() else {
+        return;
+    };
+    let result = crate::workspace::with_open(&workspace, |store, entry, index| {
+        if entry.id != attached.app_workspace {
+            return Ok(());
+        }
+        crate::library::reload(store, &entry.id, index)
+    });
+    if let Err(error) = result {
+        log::warn!("sync: couldn't reload the library: {error}");
+    }
+}
+
 fn tell_pages(pages: &[String]) {
     if !pages.is_empty() {
         lock(page_listeners())
@@ -1006,6 +1027,44 @@ mod tests {
         assert_eq!(page_text(&b, "b", "p1"), "hello");
         // Another workspace's handle takes none of it.
         assert_eq!(apply_remote(&b, "c", &refs).unwrap(), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_library_font_should_load_once_both_its_entry_and_bytes_arrive() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = WorkspaceId::from_bytes([2; 32]);
+        let (a, from) = device(dir.path(), "a", workspace);
+        let (b, to) = device(dir.path(), "b", workspace);
+        // Not a real font: the library takes any bytes in, and each test's
+        // must differ, as the loaded fonts are the process's.
+        let bytes = b"library font of a_library_font_should_load".to_vec();
+        let added = bytes.clone();
+        with_open(&a, move |store, _, index| {
+            let key = store.put_asset(&added)?;
+            index.get_or_insert_map("fonts").insert(
+                &mut index.transact_mut(),
+                key.as_str(),
+                crate::ydoc::json_to_any(&serde_json::json!({ "key": key, "fileName": "x.ttf" })),
+            );
+            Ok(())
+        })
+        .unwrap();
+        catch_up_on(&a, &from);
+
+        let sent: Vec<(DocId, Vec<u8>)> = entries(&from)
+            .iter()
+            .map(|e| (e.header().doc, e.payload().to_vec()))
+            .collect();
+        let refs: Vec<(DocId, &[u8])> = sent.iter().map(|(d, u)| (*d, u.as_slice())).collect();
+        apply_remote(&b, "b", &refs).unwrap();
+        assert!(
+            !crate::library::engine_fonts().contains(&bytes),
+            "its bytes haven't arrived"
+        );
+
+        with_open(&b, |store, _, _| store.put_asset(&bytes)).unwrap();
+        reload_library(&to);
+        assert!(crate::library::engine_fonts().contains(&bytes));
     }
 
     /// Two devices syncing through a real `mycel-server`: the binary

@@ -112,6 +112,14 @@ impl Assets {
         self.uses.values().any(|ids| ids.contains(id))
     }
 
+    /// Whether document `name` (its full store name) uses any of `ids`, as
+    /// last read.
+    pub(crate) fn used_by(&self, name: &str, ids: &[BlobId]) -> bool {
+        self.uses
+            .get(name)
+            .is_some_and(|used| ids.iter().any(|id| used.contains(id)))
+    }
+
     /// The ids of the pages that use any of `ids`.
     pub(crate) fn pages_using(&self, ids: &[BlobId]) -> Vec<String> {
         let mut pages: Vec<String> = self
@@ -187,5 +195,33 @@ mod tests {
         );
         assert!(!assets.uses(&photo));
         assert!(assets.uses(&other) && assets.uses(&font));
+    }
+
+    #[test]
+    fn used_by_should_answer_for_the_named_document_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("app.sqlite");
+        let store = Store::open(&database).unwrap();
+        let photo = BlobId::of(b"photo");
+        let font = BlobId::of(b"font");
+        let index = crate::names::index("w");
+        write(
+            &store,
+            &crate::names::page("w", "p1"),
+            "a.png",
+            &photo.to_string(),
+        );
+        write(&store, &index, "f", &font.to_string());
+
+        let mut assets = Assets::open(&database, "w").unwrap();
+        let mut changed = Changed::default();
+        changed.all();
+        assets.refresh(&mut changed).unwrap();
+        assert!(assets.used_by(&index, &[photo, font]));
+        assert!(
+            !assets.used_by(&index, &[photo]),
+            "the page's, not the index's"
+        );
+        assert!(!assets.used_by(&crate::names::index("other"), &[font]));
     }
 }

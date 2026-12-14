@@ -52,34 +52,69 @@ static LOADED: Mutex<Loaded> = Mutex::new(Loaded {
 /// `index`): its fonts reach every engine, made or to be made, and its hosts
 /// the checks.
 pub(crate) fn load(store: &Store, workspace: &str, index: &Doc) -> Result<(), String> {
-    let mut fonts = Vec::new();
-    for (key, _) in entries(index, FONTS) {
-        match store.asset(&key)? {
-            Some(bytes) => fonts.push((key, bytes)),
-            None => log::warn!("library font {key} has no bytes; left out"),
-        }
-    }
-    let hosts = granted_hosts(store, workspace)?;
-    let added: Vec<Vec<u8>> = {
-        let mut loaded = lock(&LOADED);
-        loaded.hosts = hosts;
-        let known: HashSet<String> = loaded.fonts.iter().map(|(key, _)| key.clone()).collect();
-        let new: Vec<(String, Vec<u8>)> = fonts.into_iter().filter(|(key, _)| !known.contains(key)).collect();
-        loaded.fonts.extend(new.iter().cloned());
-        new.into_iter().map(|(_, bytes)| bytes).collect()
-    };
+    let added = take_in(store, workspace, index)?;
     if !added.is_empty() {
         // Off the calling thread: an engine may be compiling, and this runs
         // on the UI's thread when the workspace opens.
+        std::thread::spawn(move || add_to_engines(&added));
+    }
+    Ok(())
+}
+
+/// [`load`] again, for an index another device changed: fonts it added
+/// (or whose bytes just arrived) reach the engines, and then the listeners
+/// are told, so what they compile again finds them.
+///
+/// # Errors
+///
+/// When the store can't be read.
+pub(crate) fn reload(store: &Store, workspace: &str, index: &Doc) -> Result<(), String> {
+    let added = take_in(store, workspace, index)?;
+    if added.is_empty() {
+        changed();
+    } else {
+        // Off the calling thread, which holds the open workspace: an engine
+        // may be compiling.
         std::thread::spawn(move || {
-            for bytes in added {
-                crate::each_engine(|engine| {
-                    engine.world.add_font(bytes.clone());
-                });
-            }
+            add_to_engines(&added);
+            changed();
         });
     }
     Ok(())
+}
+
+/// Takes the library's hosts and the fonts not loaded yet into [`LOADED`];
+/// returns those fonts' bytes, for the engines.
+fn take_in(store: &Store, workspace: &str, index: &Doc) -> Result<Vec<Vec<u8>>, String> {
+    let known: HashSet<String> = lock(&LOADED).fonts.iter().map(|(key, _)| key.clone()).collect();
+    let mut fonts = Vec::new();
+    for (key, _) in entries(index, FONTS) {
+        if known.contains(&key) {
+            continue;
+        }
+        match store.asset(&key)? {
+            Some(bytes) => fonts.push((key, bytes)),
+            // Expected while another device's font is still syncing: the
+            // index comes before the bytes.
+            None => log::info!("library font {key} has no bytes yet; left out"),
+        }
+    }
+    let hosts = granted_hosts(store, workspace)?;
+    let mut loaded = lock(&LOADED);
+    loaded.hosts = hosts;
+    // Checked again under the lock: `add_font` may have loaded one meanwhile.
+    fonts.retain(|(key, _)| !loaded.fonts.iter().any(|(known, _)| known == key));
+    loaded.fonts.extend(fonts.iter().cloned());
+    Ok(fonts.into_iter().map(|(_, bytes)| bytes).collect())
+}
+
+/// Adds font files `fonts` to every engine made.
+fn add_to_engines(fonts: &[Vec<u8>]) {
+    for bytes in fonts {
+        crate::each_engine(|engine| {
+            engine.world.add_font(bytes.clone());
+        });
+    }
 }
 
 /// Forgets the library of the workspace closed: a new engine gets only the
