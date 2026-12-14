@@ -107,3 +107,28 @@ test("a page another device changed opens again once typing pauses, its pending 
   expect(pages.generation.value).toBe(generation + 1)
 })
 
+test("a page opened again for another device's change stays shown, taking no edits, until it is back", async () => {
+  const { io, calls } = fakeIo()
+  let release = () => {}
+  const open = io.open
+  const pages = usePages({ reloadIdle: 0 }, io)
+  await pages.open("p1")
+  pages.ready(doc({ template: TEMPLATE }))
+  const shown: (string | null)[] = []
+  io.open = async (id, engine) => {
+    await new Promise<void>((resolve) => (release = resolve))
+    return open(id, engine)
+  }
+
+  pages.remoteChanged("p1")
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  shown.push(pages.page.value?.id ?? null)
+  pages.edit(doc({ template: TEMPLATE }, "lost"))
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  shown.push(pages.page.value?.id ?? null)
+
+  expect(shown).toEqual(["p1", "p1"])
+  expect(calls).toEqual(["close p1"])
+})
+

@@ -1653,3 +1653,13 @@ Images and fonts now reach the other device. Core #11 adds blobs to the protocol
 - **Asking too early:** a device that gets a page before its image was uploaded asks, the server skips it, and the server's offer once the upload lands makes it ask again.
 - **Tests:** core: wire round trips and limits, transfers in parts, empty blobs, bytes that don't match, parts out of order, parts nobody asked for. Server: an e2e test where Bob asks before the upload and gets only the blob he needs, and a later device gets one at once. App: `sync_store.rs` (assets are blobs and back), `sync_assets.rs` (uses follow the changed documents), and the `MYCEL_SERVER_BIN` end-to-end test now also checks that the page's image reaches device B.
 - **Not done:** blobs no document uses any more stay on the server and the devices (no collection). Library fonts that arrive aren't loaded until the workspace opens again. Blobs over 64 MiB don't sync, and nothing tells the user.
+
+## 2026-12-14 — Library refresh (branch `library-refresh`)
+
+Fonts and packages another device adds now show up without reopening the workspace.
+
+- **When:** `workspace::apply_remote` calls `library::reload` after placing an index update, still holding `Opened` (the same order `change_device` takes `LOADED` in). A failed reload is logged: the updates are stored already. On `BlobsReceived`, if the index uses a received blob (`Assets::used_by`), the library reloads through `with_open`, checking the open workspace is the synced one. That covers a font whose bytes arrive after its index entry.
+- **Order:** `reload` adds new fonts to the engines on a thread of its own, then tells the `Library.on("change")` listeners, so a compile that follows finds them. Fonts already loaded aren't read from the store again, as every index update reloads. A font without bytes is logged at info: expected while it syncs.
+- **Recompiling:** nothing compiled again after a font arrived, from sync or added here: the preview compiled only on a source change, so the missing-fonts notice stayed until the next edit. `PreviewPane` now watches `libraryContents()` (font keys and package specs, joined, so a refresh's new arrays don't count) and flushes the compile when the last one had something unresolved. Typst picks the font up: `FontStore::push` changes the `LazyHash<FontBook>` through `DerefMut`, which resets its hash.
+- **Tests:** `sync_assets.rs` (`used_by` answers for the named document only), `sync.rs` (a font's entry arrives first and isn't loaded; its bytes arrive and it is). 232 Rust tests, `nsh-vue test` 787 passed.
+- **Watch out:** `rustfmt` on `library.rs` or `workspace.rs` reformats the whole file (they aren't rustfmt-clean); edit by hand.

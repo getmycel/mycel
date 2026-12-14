@@ -13,7 +13,7 @@ import { previewFollow } from "../pane/prefs"
 import { currentTheme, themeChoice } from "../shell/theme"
 import type { PaneContext } from "../shell/layout"
 import Button from "../ui/Button.vue"
-import { setBlockedHosts, setMissingFonts } from "../library/library"
+import { libraryContents, setBlockedHosts, setMissingFonts } from "../library/library"
 import { compileAsk, missingFonts } from "./compile"
 import { sourceModeOf } from "../source/sourceMode"
 import { holdPreview, previewFor, releasePreview } from "./registry"
@@ -64,6 +64,12 @@ watch(
   () => [compile.details.value, session.room.value] as const,
   () => session.fitRemembered(),
 )
+
+// A font or package added to the library (here, or by another device through sync) may be
+// what the last compile couldn't find: it compiles again, as no edit would make it.
+watch(libraryContents, () => {
+  if (compile.details.value?.unresolved.length) compile.flush()
+})
 
 // What the focused pane's compile tells the library: the hosts it refused and the fonts it lacked.
 watch(

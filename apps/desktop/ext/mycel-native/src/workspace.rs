@@ -1890,6 +1890,11 @@ pub(crate) fn apply_remote(
     }
     if done.contains(&index_id) {
         lock(listeners()).retain(|listener| listener.send(()).is_ok());
+        // The updates are in the store already: a library that can't be
+        // read now is read again on the next update or reopen.
+        if let Err(error) = crate::library::reload(&opened.store, workspace, &opened.index) {
+            log::warn!("sync: couldn't reload the library: {error}");
+        }
     }
     Ok((done, pages))
 }

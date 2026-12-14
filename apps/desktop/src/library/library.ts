@@ -60,6 +60,12 @@ const blocked = shallowRef<readonly string[]>([])
 
 export const libraryPackagesNow = (): readonly LibraryPackage[] => packages.value
 export const libraryFontsNow = (): readonly LibraryFont[] => fonts.value
+/**
+ * What a compile can find in the library, as one string that changes only when that does
+ * (each refresh makes new lists): its fonts' keys and its packages' specs.
+ */
+export const libraryContents = (): string =>
+  [...fonts.value.map((font) => font.key), ...packages.value.map((pkg) => pkg.spec)].join("\n")
 export const installedPluginsNow = (): readonly InstalledPlugin[] => installed.value
 export const builtinPluginsNow = (): readonly PluginManifest[] => builtin.value
 export const allowedHostsNow = (): readonly string[] => hosts.value

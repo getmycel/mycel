@@ -166,12 +166,29 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
 
   const open = (id: string) => {
     close()
+    return load(id, false)
+  }
+
+  /**
+   * Opens the open page `id` again where it is: its editor stays on screen,
+   * taking no edits, until the new one is ready, so nothing else shows in
+   * between (`open` would show no page for a moment).
+   */
+  const reopen = (id: string) => {
+    flush()
+    readOnly.value = "checking"
+    return load(id, true)
+  }
+
+  /** Opens page `id` in turn; `shown`: it is open in Rust now, and closed there first. */
+  const load = (id: string, shown: boolean) => {
     wanted = id
     opening = opening.then(async () => {
       // Pressed past, or closed, before its turn came.
       if (wanted !== id) return
       try {
         error.value = null
+        if (shown) io.close(id)
         const opened = await io.open(id, options.engine?.() ?? PAGE_ENGINE)
         if (wanted !== id) {
           attempt(() => io.close(id))
@@ -223,7 +240,7 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
       () => {
         if (page.value?.id !== id) return
         if (Date.now() - lastEdit < idle) remoteChanged(id)
-        else void open(id)
+        else void reopen(id)
       },
       Math.max(0, lastEdit + idle - Date.now()),
     )
