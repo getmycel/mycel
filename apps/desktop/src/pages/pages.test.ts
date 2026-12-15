@@ -132,3 +132,23 @@ test("a page opened again for another device's change stays shown, taking no edi
   expect(calls).toEqual(["close p1"])
 })
 
+
+test("a page says it is loading until it is open or closed, a failed open included", async () => {
+  const { io } = fakeIo()
+  const pages = usePages({}, io)
+  expect(pages.loading.value).toBe(false)
+  const opening = pages.open("p1")
+  expect(pages.loading.value).toBe(true)
+  await opening
+  expect(pages.loading.value).toBe(false)
+  expect(pages.page.value?.id).toBe("p1")
+
+  void pages.open("p2")
+  pages.close()
+  expect(pages.loading.value).toBe(false)
+
+  const failing = usePages({}, { ...io, open: () => Promise.reject(new Error("gone")) })
+  await failing.open("p3")
+  expect(failing.loading.value).toBe(false)
+  expect(failing.page.value).toBe(null)
+})

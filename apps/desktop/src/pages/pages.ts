@@ -142,11 +142,14 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
 
   /** The page last asked for, while it opens; `null` once closed. */
   let wanted: string | null = null
+  /** Whether a page asked for is still opening (reactive): the window shows no page meanwhile, and says so only once it is done. */
+  const loading = ref(false)
   /** Opens run one after another, so the last one asked for gives the engine its files last. */
   let opening: Promise<void> = Promise.resolve()
 
   const close = () => {
     wanted = null
+    loading.value = false
     flush()
     const open = page.value
     if (open) attempt(() => io.close(open.id))
@@ -160,6 +163,7 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
    */
   const forget = () => {
     wanted = null
+    loading.value = false
     flush()
     page.value = null
   }
@@ -183,6 +187,7 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
   /** Opens page `id` in turn; `shown`: it is open in Rust now, and closed there first. */
   const load = (id: string, shown: boolean) => {
     wanted = id
+    loading.value = true
     opening = opening.then(async () => {
       // Pressed past, or closed, before its turn came.
       if (wanted !== id) return
@@ -202,6 +207,8 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
         generation.value++
       } catch (e) {
         if (wanted === id) error.value = String(e)
+      } finally {
+        if (wanted === id) loading.value = false
       }
     })
     return opening
@@ -246,7 +253,7 @@ export function usePages(options: PagesOptions = {}, io: PagesIo = NATIVE_IO) {
     )
   }
 
-  return { page, source, attrs, readOnly, generation, error, open, close, ready, edit, flush, forget, remoteChanged }
+  return { page, source, attrs, readOnly, generation, error, loading, open, close, ready, edit, flush, forget, remoteChanged }
 }
 
 export type PagesState = ReturnType<typeof usePages>
