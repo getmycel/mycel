@@ -8,7 +8,7 @@
 // it. The second pane has no page of its own yet.
 import { Text, View } from "nsh"
 import { Typst } from "mycel-native"
-import { computed, onUnmounted, shallowRef, watch } from "vue"
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
 import EditorZoomBar from "./src/editor/EditorZoomBar.vue"
 import { setPageOpener } from "./src/editor/links/pages"
@@ -94,6 +94,24 @@ const pages = usePages({ changed: () => void store.refresh() })
 const linked = useLinkedFiles(pages, store)
 const doc = useDocument({ claim: async (opened) => (await store.openFile(opened.path, false, true)) !== null })
 const { page, readOnly } = pages
+// A page deleted elsewhere (another device, through sync) leaves the list without `removed`: the window lets it go too.
+watch(store.pages, (list) => {
+  const id = page.value?.id
+  if (id !== undefined && store.readError.value === null && !list.some((p) => p.id === id)) pages.close()
+})
+/** Whether this window has shown a page: from then on, closing it (deleting it, say) leaves "No page open" instead of bringing back the starter. */
+const hadPage = ref(false)
+watch(
+  () => page.value !== null,
+  (has) => {
+    if (has) hadPage.value = true
+  },
+  { immediate: true },
+)
+/** The first pane has nothing to show: no page, no file opened on its own and no edited starter (while a page opens it is blank; after, it says so). */
+const noPage = computed(() => page.value === null && hadPage.value && doc.path.value === null && !doc.dirty.value)
+/** The first pane says no page is open: nothing is opening either. Until then its preview keeps the last page. */
+const saysNoPage = computed(() => noPage.value && !pages.loading.value)
 /** The open page's blocks (`v-if` narrowing doesn't reach its children). */
 const blocks = computed(() => page.value?.blocks ?? "")
 const shown = computed(() => (page.value ? store.get(page.value.id) : undefined))
@@ -102,7 +120,9 @@ const linkedFile = computed(() => shown.value?.file ?? null)
 useWindowTitle(() =>
   page.value
     ? { title: shown.value?.title ?? page.value.title, dirty: linkedFile.value !== null && linked.dirty(page.value.id) }
-    : { title: doc.title.value, dirty: doc.dirty.value },
+    : noPage.value
+      ? { title: null, dirty: false }
+      : { title: doc.title.value, dirty: doc.dirty.value },
 )
 
 void store.start()
@@ -126,7 +146,7 @@ setPreviewHooks({ openPage: (id) => void pages.open(id) })
 setPageOpener((id) => showPage(id, false))
 
 /** The engine pane `key` compiles in: the open document's or page's for the first, its own for the second. */
-const engineOf = (key: string) => (key === "b" ? secondPaneEngine() : page.value ? PAGE_ENGINE : ENGINE)
+const engineOf = (key: string) => (key === "b" ? secondPaneEngine() : page.value || noPage.value ? PAGE_ENGINE : ENGINE)
 
 // The pane that follows the window's open page: `pageIn("a")` says which page the first pane
 // shows (closing the first pane moves the second's page there), and `sync.ts` carries edits
@@ -160,7 +180,7 @@ watch(
 const ownSide = computed(() => pagesB.page.value !== null && pagesB.page.value.id === pageIn("b"))
 /** Whether pane `key` shows a page (the second: the first's, or its own once opened). */
 const showsPage = (key: string) => {
-  if (key === "a") return true
+  if (key === "a") return !saysNoPage.value
   const want = pageIn("b")
   return want !== null && (ownSide.value || (page.value !== null && page.value.id === want))
 }
@@ -216,11 +236,11 @@ onUnmounted(
   register(
     "save",
     () => (page.value && linkedFile.value ? linked.save(page.value.id) : doc.save()),
-    () => (page.value && linkedFile.value ? linked.dirty(page.value.id) : true),
+    () => (page.value && linkedFile.value ? linked.dirty(page.value.id) : !noPage.value),
   ),
 )
 // Save As links the shown page to the file it writes (a workspace page leaves for Open files); without one, the document.
-onUnmounted(register("save-as", () => (page.value ? linked.saveAs(page.value.id) : doc.saveAs())))
+onUnmounted(register("save-as", () => (page.value ? linked.saveAs(page.value.id) : doc.saveAs()), () => !noPage.value))
 // Export to folder writes the shown page as `<name>/main.typ` with its files in a folder the user picks.
 onUnmounted(
   register(
@@ -258,6 +278,7 @@ useExportTarget({
   flush: () => pages.flush(),
   // A page's files go with a .typ export, which is then a .zip; an opened file's own are beside it on disk.
   files: async () => (page.value ? await pageFilesOf(page.value.id) : []),
+  shows: () => !noPage.value,
 })
 // "New from template…" makes a page of the template's starter and shows it; a failure is told by the dialog that asked.
 useTemplateSink(async (starter, spec) => {
@@ -274,11 +295,11 @@ const notice = computed(() => {
   if (reason === null || reason === "checking") return null
   return `Read-only here: the editor would change this page (at ${reason}), so edits aren't written.`
 })
-const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : !doc.dirty.value && doc.path.value !== null))
+const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : noPage.value || (!doc.dirty.value && doc.path.value !== null)))
 /** The titles of the two panes, for the switch a narrow window shows (the title now: a rename shows at once; a pane without a page: empty). */
 const titleOf = (shownPage: { id: string; title: string } | null) => (shownPage ? (store.get(shownPage.id)?.title ?? shownPage.title) : "")
 const paneTitles = () => ({
-  a: page.value ? titleOf(page.value) : doc.title.value,
+  a: page.value ? titleOf(page.value) : noPage.value ? "" : doc.title.value,
   b: showsPage("b") ? titleOf(pageOf("b")) : "",
 })
 /** Each pane's source mode (`src/source/`): its block editor says which document it shows. */
@@ -291,7 +312,7 @@ const sourceB = sourceModeOf("b")
       <!-- A page: its crumbs, title, star or file badge; the document opened on its own: its title. -->
       <template #title>
         <HeaderTitle v-if="page" :store="store" :pageId="page?.id ?? ''" :dirty="linked.dirty" @open="(id) => showPage(id, false)" />
-        <FileTitle v-else :doc="doc" />
+        <FileTitle v-else-if="!noPage" :doc="doc" />
       </template>
       <template #actions>
         <Button
@@ -311,7 +332,7 @@ const sourceB = sourceModeOf("b")
         <MissingFontsNotice />
         <BlockedHostPrompt />
         <FileNotice v-if="page && linkedFile" :doc="linked.notices" />
-        <FileNotice v-else :doc="doc" />
+        <FileNotice v-else-if="!noPage" :doc="doc" />
       </template>
       <template #sidebar>
         <WorkspaceSidebar :store="store" :selected="page?.id ?? null" :dirty="linked.dirty" @open="showPage" />
@@ -343,7 +364,7 @@ const sourceB = sourceModeOf("b")
       <template #editor="{ pane }">
         <!-- Each pane with a page has source mode (`src/source/`): its Typst over its block editor, which stays mounted. -->
         <!-- A page's other files show over its editor (`PaneFileView.vue`), which then takes no source mode. -->
-        <View v-if="pane.key === 'a'" class="flex-1">
+        <View v-if="pane.key === 'a' && !saysNoPage" class="flex-1">
         <PaneFileView :pane="pane" :pageId="filesPageOf('a')" :files="filesA" :source="page ? pages.source.value : ''">
           <SourcePane :pane="pane" :editable="(page ? readOnly === null : true) && shownPath('a') === null" :name="page?.title ?? doc.title.value">
             <!-- A page: its editor writes to Yjs once checked. -->
@@ -365,8 +386,8 @@ const sourceB = sourceModeOf("b")
                 @change="(b) => relayEdit('a', b, pages.edit)"
               />
             </View>
-            <!-- A file: a new editor for each one opened, so undo stays within it. -->
-            <View v-else class="flex-1">
+            <!-- A file: a new editor for each one opened, so undo stays within it (none while a page opens after one closed). -->
+            <View v-else-if="!noPage" class="flex-1">
               <Editor
                 v-for="generation in [doc.generation.value]"
                 :key="generation"
@@ -379,6 +400,18 @@ const sourceB = sourceModeOf("b")
           </SourcePane>
         </PaneFileView>
         </View>
+        <!-- The first pane after its page closed with none opening in its place. -->
+        <EmptyState
+          v-else-if="pane.key === 'a'"
+          testID="no-page"
+          icon="page"
+          title="No page open"
+          description="Open a page from the sidebar, or make a new one."
+        >
+          <template #actions>
+            <Button testID="no-page-new" :label="COMMANDS['new-page'].label" size="sm" @press="() => run('new-page')" />
+          </template>
+        </EmptyState>
         <!-- A page opened to the side: the first pane's page (edits are carried between the two editors, `sync.ts`) or its own. -->
         <View v-else-if="showsPage(pane.key)" testID="side-page" class="flex-1">
           <PaneFileView :pane="pane" :pageId="filesPageOf('b')" :files="filesB" :source="sourceOfB">
@@ -415,7 +448,7 @@ const sourceB = sourceModeOf("b")
         <PreviewPane
           v-if="showsPage(pane.key)"
           :pane="pane"
-          :source="sourceModeOf(pane.key).previewSource(pane.key === 'b' ? sourceOfB : page ? pages.source.value : doc.source.value)"
+          :source="sourceModeOf(pane.key).previewSource(pane.key === 'b' ? sourceOfB : page || noPage ? pages.source.value : doc.source.value)"
           :engine="engineOf(pane.key)"
           :defaultArgs="(pane.key === 'b' && ownSide ? pagesB.attrs.value : page ? pages.attrs.value : {}).defaultTemplateArgs ?? null"
         />

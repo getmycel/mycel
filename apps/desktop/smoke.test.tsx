@@ -881,6 +881,25 @@ step("page list works (switch, rename, delete)", async () => {
   expect(app.shows("id:page:Second")).toBe(true)
 })
 
+step("deleting the only page leaves no page open, not the welcome document", async () => {
+  const app = await launch()
+  await pageWith(app, "= Only\n\nAlone\n", "Only")
+  await until(app, "Only shown", () => shownInTree(app, "Only"))
+  app.onDialog(() => "Delete page")
+  await app.press("id:page-actions:Only")
+  await app.press("Delete page")
+  await until(app, "no page open", () => app.shows("id:no-page"), 10_000)
+  expect(app.shows("id:page:Only")).toBe(false)
+  expect(app.shows("Welcome to Mycel")).toBe(false)
+  // Nothing to save, export or preview.
+  expect(app.accessibility("id:save")?.disabled).toBe(true)
+  expect(app.shows("id:page-1")).toBe(false)
+  // Its New page makes a page and shows it.
+  await app.press("id:no-page-new")
+  await app.waitFor("id:page:Untitled")
+  await until(app, "the new page shown", () => !app.shows("id:no-page") && app.shows("id:editor"))
+})
+
 step("page tree works (folder, child page under its parent, breadcrumbs, Ctrl+Alt+B toggles the sidebar)", async () => {
   const app = await launch()
   await notesPage(app)
