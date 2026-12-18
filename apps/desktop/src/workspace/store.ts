@@ -74,8 +74,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   const pages = shallowRef<readonly PageMeta[]>([])
   const workspaces = shallowRef<readonly WorkspaceEntry[]>([])
   const entry = shallowRef<WorkspaceEntry | null>(null)
-  /** The workspace dialog: a new workspace's name, or the open one's settings. */
-  const dialog = shallowRef<{ kind: "new-workspace" } | { kind: "settings" } | null>(null)
+  /** The workspace dialog: a new workspace's name, joining one another device syncs, or the open one's settings. */
+  const dialog = shallowRef<{ kind: "new-workspace" } | { kind: "join-workspace" } | { kind: "settings" } | null>(null)
   const settings = shallowRef<WorkspaceSettings>(FALLBACK_SETTINGS)
   const expanded = shallowRef<ReadonlySet<string>>(new Set())
   const space = shallowRef<Space>("mycel")
@@ -528,6 +528,20 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     if (look) await saveSettings(entry.value?.name ?? name, look)
   }
 
+  /**
+   * Joins workspace `id`, which another device syncs through `server`, as a new workspace named
+   * `name` here, and leaves for it (Rust opens it). Throws what the join failed with, for the
+   * dialog to say; the window's pages have let go by then.
+   */
+  async function joinWorkspace(server: string, id: string, name: string): Promise<void> {
+    await hooks.leaving?.()
+    await backend.joinWorkspace(server, id, name)
+    await loadWorkspaces()
+    await loadExpanded()
+    await refresh()
+    show("mycel")
+  }
+
   /** Renames the open workspace and changes its settings. */
   async function saveSettings(name: string, next: WorkspaceSettings): Promise<void> {
     const open = entry.value
@@ -631,6 +645,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     revealProject,
     switchTo,
     createWorkspace,
+    joinWorkspace,
     saveSettings,
     deleteWorkspace,
   }

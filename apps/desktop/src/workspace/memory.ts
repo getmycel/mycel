@@ -14,6 +14,9 @@ import type { WorkspaceBackend } from "./backend"
 
 export interface MemoryOptions {
   pages?: readonly Partial<PageMeta>[]
+  /** The pages a joined workspace brings (`joinWorkspace`), and why a join fails, if it does. */
+  joined?: readonly Partial<PageMeta>[]
+  joinError?: string
   workspaces?: readonly WorkspaceEntry[]
   /** Folders added to the sidebar (their paths). */
   folders?: readonly string[]
@@ -41,6 +44,8 @@ export interface MemoryLog {
   /** The imported pages: their title, Typst and the paths of their files. */
   importedPages: { title: string; source: string; files: string[] }[]
   switched: string[]
+  /** Each join: `server workspace name`. */
+  joins: string[]
   settings: WorkspaceSettings[]
 }
 
@@ -78,7 +83,7 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
   let folders = [...(options.folders ?? [])]
   const picks = [...(options.picks ?? [])]
   const imports = [...(options.imports ?? [])]
-  const log: MemoryLog = { revealed: [], closed: [], copied: [], imported: [], importedPages: [], switched: [], settings: [] }
+  const log: MemoryLog = { revealed: [], closed: [], copied: [], imported: [], importedPages: [], switched: [], joins: [], settings: [] }
   const changed = () => listeners.forEach((l) => l())
   const set = (next: PageMeta[]) => {
     index = next
@@ -111,6 +116,14 @@ export function memoryBackend(options: MemoryOptions = {}): MemoryBackend {
       current = id
       // Each workspace has pages of its own: a fresh index.
       set([])
+    },
+    async joinWorkspace(server, workspace, name) {
+      log.joins.push(`${server} ${workspace} ${name}`)
+      if (options.joinError) throw new Error(options.joinError)
+      const entry: WorkspaceEntry = { id: `w${workspaces.length + 1}`, name, createdAt: Date.now() }
+      workspaces = [...workspaces, entry]
+      current = entry.id
+      set((options.joined ?? []).map(page))
     },
     async deleteWorkspace(id) {
       if (id === current || workspaces.length < 2) throw new Error("that workspace can't be deleted")

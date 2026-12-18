@@ -37,6 +37,8 @@ const backend = memoryBackend({
     { id: "w1", name: "Mycel", createdAt: 1 },
     { id: "w2", name: "Work", createdAt: 2 },
   ],
+  // "Join a synced workspace…" brings this page.
+  joined: [{ id: "laptop-page", title: "From the laptop", order: 1 }],
   folders: ["/home/me/projects"],
   projects: {
     "/home/me/thesis": [

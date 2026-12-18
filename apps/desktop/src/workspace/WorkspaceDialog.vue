@@ -13,7 +13,8 @@ const props = defineProps<{ store: WorkspaceStore }>()
 
 const name = ref("")
 const creating = computed(() => props.store.dialog.value?.kind === "new-workspace")
-const shown = computed(() => props.store.dialog.value !== null)
+// Joining has a dialog of its own (`JoinWorkspaceDialog.vue`).
+const shown = computed(() => props.store.dialog.value !== null && props.store.dialog.value.kind !== "join-workspace")
 const canDelete = computed(() => !creating.value && props.store.workspaces.value.length > 1)
 const valid = computed(() => name.value.trim() !== "")
 

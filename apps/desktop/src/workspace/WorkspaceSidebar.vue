@@ -22,6 +22,7 @@ import { IMPORT_KINDS, entryOf, pathsOfUris } from "./importFiles"
 import type { WorkspaceStore } from "./store"
 import { containersOf } from "./tree"
 import { WASH } from "../ui/motion"
+import JoinWorkspaceDialog from "./JoinWorkspaceDialog.vue"
 import WorkspaceDialog from "./WorkspaceDialog.vue"
 import type { PageMeta } from "../native/workspace"
 import { appVersion } from "../native/app"
@@ -204,5 +205,6 @@ onUnmounted(dragEnd)
     </View>
 
     <WorkspaceDialog :store="store" />
+    <JoinWorkspaceDialog :store="store" />
   </View>
 </template>

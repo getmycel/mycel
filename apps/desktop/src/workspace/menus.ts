@@ -73,7 +73,7 @@ export function switcherMenu(input: {
   const own: MenuEntry[] = workspaces.length
     ? workspaces.map((w) => ({ id: `workspace:${w.id}`, label: w.name, checked: w.id === current && space === "mycel" }))
     : [{ id: "space:mycel", label: "Mycel workspace", checked: space === "mycel" }]
-  if (workspaces.length) own.push({ id: "new-workspace", label: "New workspace…" })
+  if (workspaces.length) own.push({ id: "new-workspace", label: "New workspace…" }, { id: "join-workspace", label: "Join a synced workspace…" })
   const disk: MenuEntry[] = []
   if (input.hasFiles) disk.push({ id: "space:files", label: "Open files", checked: space === "files" })
   for (const path of input.folders) disk.push({ id: `space:${path}`, label: input.folderName(path), checked: space === path })
