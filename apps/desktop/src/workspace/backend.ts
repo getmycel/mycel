@@ -8,6 +8,7 @@
 // Plain .ts: the `vue` alias is only for .vue files, which nsh-vue rewrites.
 import * as files from "../native/files"
 import * as project from "../native/project"
+import * as sync from "../native/sync"
 import * as workspace from "../native/workspace"
 import { isNotNative } from "../native/not-native"
 
@@ -19,6 +20,8 @@ export interface WorkspaceBackend {
   createWorkspace: typeof workspace.createWorkspace
   renameWorkspace: typeof workspace.renameWorkspace
   switchWorkspace: typeof workspace.switchWorkspace
+  /** Makes a workspace here that syncs one another device syncs, and opens it. */
+  joinWorkspace: typeof sync.joinWorkspace
   deleteWorkspace: typeof workspace.deleteWorkspace
   workspaceSettings: typeof workspace.workspaceSettings
   setWorkspaceSettings: typeof workspace.setWorkspaceSettings
@@ -61,6 +64,7 @@ export const nativeBackend: WorkspaceBackend = {
   createWorkspace: workspace.createWorkspace,
   renameWorkspace: workspace.renameWorkspace,
   switchWorkspace: workspace.switchWorkspace,
+  joinWorkspace: sync.joinWorkspace,
   deleteWorkspace: workspace.deleteWorkspace,
   workspaceSettings: workspace.workspaceSettings,
   setWorkspaceSettings: workspace.setWorkspaceSettings,

@@ -261,6 +261,35 @@ test("a new workspace takes a name and is switched to", async () => {
   await app.waitFor("No pages yet.")
 })
 
+test("Join a synced workspace… in the switcher makes a new workspace from the server and switches to it", async () => {
+  const app = await launch()
+  // The open workspace's settings only turn sync on for it: joining isn't there.
+  await app.press("id:workspace-settings")
+  await app.waitFor("id:workspace-dialog")
+  expect(app.shows("id:sync-enable")).toBe(true)
+  expect(app.shows("Join as a new workspace")).toBe(false)
+  await app.press("id:workspace-cancel")
+  await app.waitUntil(() => !app.shows("id:workspace-dialog"))
+
+  await app.press("id:space-switcher")
+  await app.press("Join a synced workspace…")
+  await app.waitFor("id:join-dialog")
+  expect(app.shows("id:workspace-dialog")).toBe(false)
+  expect(app.enabled("id:join-submit")).toBe(false)
+  await app.type("id:join-server", "https://sync.example.com")
+  await app.type("id:join-id", "abc123")
+  await app.type("id:join-name", "Laptop")
+  // The admin's command names the workspace (the device key is Rust's, not stood in here).
+  expect(app.value("id:join-command")).toContain("mycel-server add-member abc123 ")
+  await app.press("id:join-submit")
+  await app.waitUntil(() => !app.shows("id:join-dialog"))
+  // The new workspace is open, with the pages the server brought.
+  await app.waitFor("id:page:From the laptop")
+  expect(app.shows("id:page:Second")).toBe(false)
+  await app.press("id:space-switcher")
+  await app.waitFor("Laptop")
+})
+
 // ---- Import (main's Import menu and sidebar drops) -------------------------------
 
 test("Import → Typst document takes a .zip with the files the document uses: the page is named after the zip and opened", async () => {

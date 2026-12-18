@@ -33,6 +33,7 @@ function onSelect(id: string) {
   if (id === "add-folder") void store.addFolder()
   else if (id === "remove-folder" && store.folder.value !== null) void store.removeFolder(store.folder.value)
   else if (id === "new-workspace") store.dialog.value = { kind: "new-workspace" }
+  else if (id === "join-workspace") store.dialog.value = { kind: "join-workspace" }
   else if (id.startsWith("workspace:")) void store.switchTo(id.slice("workspace:".length))
   else if (id.startsWith("space:")) store.show(id.slice("space:".length))
 }
