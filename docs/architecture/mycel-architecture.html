@@ -624,7 +624,7 @@ flowchart LR
 scripts/fonts.sh
 (cd apps/desktop/ext/mycel-native &amp;&amp; cargo clippy --all-targets -j 6 -- -D warnings)
 
-<span class="c"># The desktop app (nsh 0.9 + nsh-vue 0.1.4; see apps/desktop/README.md)</span>
+<span class="c"># The desktop app (nsh 0.10 + nsh-vue 0.2; see apps/desktop/README.md)</span>
 (cd apps/desktop &amp;&amp; nsh-vue check &amp;&amp; nsh-vue test)   <span class="c"># types at .vue lines, then the tests headless</span>
 (cd apps/desktop &amp;&amp; nsh-vue dev)                     <span class="c"># the app, with hot reload</span>
 

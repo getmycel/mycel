@@ -1693,3 +1693,12 @@ A workspace with pages now opens on "No page open" (or on the page the last laun
 - **Switching:** Rust's `Sync.join` opens the new workspace, but the store wasn't told, so the window and sidebar kept the old workspace's pages. `store.joinWorkspace` lets the open page go first and reads the workspaces, folders and pages again afterwards, as `switchTo` does (`backend.joinWorkspace`; `memory.ts` stands it in, with `joined` pages and `joinError`).
 - **Settings:** the sync section only turns sync on or off. Off: one line on what syncing does, the server, and the admin's `mycel-server allow-device <device key>` with Copy command. On: "Id to join from another device" with Copy id and a pointer to the switcher's entry.
 - **Tests:** `workspace.test.tsx` "Join a synced workspace… in the switcher…" (settings have no join; the dialog's command; joining switches to the new workspace with its pages). Headless on nsh 0.9.0: 791 passed, 0 failed. Not tried against a real server.
+
+## 2026-12-18 — nsh 0.10.1 and nsh-vue 0.2.0 (branch `nsh-0.10`)
+
+The app moves from nsh 0.9.0 and nsh-vue 0.1.4 to nsh 0.10.1 and nsh-vue 0.2.0 (tag `v0.2.0`, commit e541e37). Pinned in `nsh.json` and `nsh.lock`, `nsh-core = "0.10.1"` in `ext/mycel-native` (Cargo.lock: only `nsh-core` and `nsh-macros` changed), `NSH_VERSION`/`NSH_VUE_TAG` in `ci.yml` and `release.yml`, and `apps/desktop/README.md`.
+
+- **The block menu** (the 0.10.0 bug: picking Typst code made a Heading 1): `Editor.vue` rebuilt the menu's options on every highlight change, and nsh 0.10 drops a keyed list's rows when it is replaced by equal ones ("a kept row is gone"). The options now follow the items alone (`slashItems`); an arrow changes only `active`.
+- **`menus.test.tsx` "a long block menu…":** the plugins' blocks join the list a moment after it opens, so ArrowUp could wrap to the end of the 14 built-in rows before the 21-row list arrived. The test waits for a plugin row first, and finds the last row by its label instead of expecting Image.
+- **`panes.test.tsx` "two panes on one page…":** under 0.10 `app.type("QZX")` reaches the editor as two changes ("Q", then "ZX"), so two writes. The echo guard (`pane/sync.ts`) was fine: each echo from the other pane was dropped. The test types one character per pane.
+- **Tests:** clippy clean; headless on nsh 0.10.1: 794 passed, 0 failed, 70 skipped. Not tried in a real window yet. New debug-only warnings: "a signal was written in an effect" (28) and "…in a component body" (32).
