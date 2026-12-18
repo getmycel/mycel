@@ -7,8 +7,11 @@ import { fakeWorkspace } from "../pane/fixture/fakeWorkspace"
 
 const DESKTOP = { platform: "linux", width: 1280, height: 820 } as const
 
-async function window() {
-  const workspace = fakeWorkspace([{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text." }])
+const NOTES = [{ id: "p1", title: "Notes", source: "= Notes\n\nFirst page text." }]
+
+/** The window on a stand-in workspace (`pages`: Notes; none, and it opens on the starter document). */
+async function window(pages = NOTES) {
+  const workspace = fakeWorkspace(pages)
   const calls = workspace.calls
   const app = await open("../../App.tsx", {
     ...DESKTOP,
@@ -30,7 +33,7 @@ async function window() {
       },
     },
   })
-  await app.waitFor("id:page:Notes")
+  await app.waitFor(pages.length ? "id:no-page" : "Welcome to Mycel")
   return { app, calls }
 }
 
@@ -66,19 +69,17 @@ test("each app shortcut runs its command in the window, the editor focused or no
   await app.keyboard.press("mod+alt+b")
   await app.waitFor("id:page:Notes")
 
-  // Ctrl+O, Ctrl+S, Ctrl+Shift+S on the document (no page shown): the system's open and save
-  // dialogs; an unsaved document's Save asks where, as Save As does.
+  // With no page open: Ctrl+O is the system's open dialog; Ctrl+S and Ctrl+Shift+S have nothing to save.
   await app.keyboard.press("mod+o")
   await app.waitUntil(() => calls.includes("open dialog"))
   await app.keyboard.press("mod+s")
-  await app.waitUntil(() => calls.filter((c) => c === "save dialog").length === 1)
   await app.keyboard.press("mod+shift+s")
-  await app.waitUntil(() => calls.filter((c) => c === "save dialog").length === 2)
 
   // Ctrl+N: a new page, made by the workspace (the stand-in answers with Notes, which shows).
   await app.keyboard.press("mod+n")
   await app.waitUntil(() => calls.includes("create Untitled page"))
   await app.waitFor("First page text.")
+  expect(calls).not.toContain("save dialog")
 
   // Ctrl+Alt+S: the page as Typst source, then as blocks again.
   await app.keyboard.press("mod+alt+s")
@@ -118,6 +119,16 @@ test("Ctrl+W closes the window, once nothing unsaved is lost", async () => {
   expect(app.windowIds()).toContain("main")
   await app.keyboard.press("mod+w")
   await app.waitUntil(() => !app.windowIds().includes("main"))
+})
+
+// A workspace with no pages opens on the starter document: an unsaved document's Save asks
+// where, in the system's save dialog, as Save As does.
+test("Ctrl+S and Ctrl+Shift+S on the starter document open the save dialog", async () => {
+  const { app, calls } = await window([])
+  await app.keyboard.press("mod+s")
+  await app.waitUntil(() => calls.filter((c) => c === "save dialog").length === 1)
+  await app.keyboard.press("mod+shift+s")
+  await app.waitUntil(() => calls.filter((c) => c === "save dialog").length === 2)
 })
 
 // Ctrl+Q is the platform's own (NSH refuses to bind it: "it quits the app"), so the window

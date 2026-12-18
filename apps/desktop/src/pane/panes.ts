@@ -33,19 +33,20 @@ export function parsePanePages(raw: string | null): PanePages {
 }
 
 const pages = shallowRef<PanePages>({ a: null, b: null })
-let loaded = false
+let reading: Promise<void> | undefined
 
-/** Reads the pages the last launch left in the panes, once. */
-export async function startPanes(): Promise<void> {
-  if (loaded) return
-  loaded = true
-  let raw: string | null = null
-  try {
-    raw = await Storage.getItem(PANES_KEY)
-  } catch {
-    // No storage: nothing remembered.
-  }
-  pages.value = parsePanePages(raw)
+/** Reads the pages the last launch left in the panes, once: every caller waits for that one read. */
+export function startPanes(): Promise<void> {
+  reading ??= (async () => {
+    let raw: string | null = null
+    try {
+      raw = await Storage.getItem(PANES_KEY)
+    } catch {
+      // No storage: nothing remembered.
+    }
+    pages.value = parsePanePages(raw)
+  })()
+  return reading
 }
 
 /** The page pane `key` shows (reactive). */
