@@ -218,6 +218,7 @@ the palette's.
 | A rendered `#table(..)` opens as a table | instant replace, caret in its first cell | — | tested (`editor.test.tsx`) |
 | Alt+F10 puts the keys on a bubble's buttons; arrows move the mark | the marked button's ring (`MARKED`, `ring-2 ring-ring`) moves at once, as the keyboard's own focus ring does | — | tested (`menus.test.tsx`: the keys act); ring not looked at |
 | Editor zoom (strip buttons, Ctrl/⌘ + − 0, Ctrl/⌘ + wheel) | instant: the text is laid out again at the new sizes, an eased scale would stretch it | — | tested (`strip.test.tsx`, `editor.test.tsx`) |
+| A bubble by the caret appears (the block menu on `/`, `#` or `@`; the format bubble on a selection; the link bubble) | `<Transition>` with `POPUP_ENTER`: grows in as the other popups do (`slow`, ease-out, from 0.97 and 4pt above); going from one bubble to another (format to link) swaps at once; it leaves at once, since its content (the menu's items, the selection) goes with it | instant (NSH lands the motion) | tested (`menus.test.tsx`: shows, keys act); real window: smoke "slash menu", "formatting bubble"; motion not watched |
 
 ## Header title and status: motion inventory
 

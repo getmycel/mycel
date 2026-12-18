@@ -4,7 +4,7 @@
 //
 // Reduced motion: each class string ends in its `motion-reduce:` reset, and
 // code that animates layout asks `moves()` first.
-import { LayoutAnimation, reduceMotion } from "nsh"
+import { LayoutAnimation, reduceMotion, type MotionSpec } from "nsh"
 
 /** Durations, in milliseconds. */
 export const DURATION = {
@@ -67,3 +67,14 @@ export const TOOLTIP_MOTION = {
   starting: "opacity-0",
   ending: "opacity-0",
 } as const
+
+/**
+ * `POPUP_MOTION`'s entrance as a motion, for a popup that `<Transition>` brings
+ * in (the editor's bubbles): from 0.97 and transparent, 4pt above, at `slow`,
+ * ease-out. Reduced motion lands it at once.
+ */
+export const POPUP_ENTER: MotionSpec = {
+  keyframes: { opacity: [0, 1], scale: [0.97, 1], translateY: [-4, 0] },
+  duration: DURATION.slow,
+  easing: "easeOut",
+}
