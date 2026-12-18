@@ -66,6 +66,13 @@ jobs:
       NSH_VUE_TAG: v0.2.0 # commit e541e37 of Snoozyman/nsh-vue
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
+      # sccache keeps each compiled crate in GitHub's cache, shared by every
+      # branch. rust-cache alone saves only the crate's dependencies, so
+      # `nsh-vue test` built the crate's tests and nsh's headless runner
+      # again on each run (about 19 of its 25 minutes).
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v5
 
@@ -79,6 +86,8 @@ jobs:
           sudo apt-get install -y libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev libssl-dev pkg-config
 
       - uses: dtolnay/rust-toolchain@stable
+
+      - uses: mozilla-actions/sccache-action@v0.0.11
 
       - uses: Swatinem/rust-cache@v2
         with:
