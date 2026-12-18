@@ -19,10 +19,10 @@
     },
     {
       "name": "nsh-vue",
-      "version": "0.1.4",
+      "version": "0.2.0",
       "source": "git+https://github.com/Snoozyman/nsh-vue",
-      "commit": "46f0330a5f92fd16053832a5ef758fb0b00ed7fd",
-      "dir": "github.com/Snoozyman/nsh-vue/0.1.4",
+      "commit": "e541e37bfb37354a28605580dd29a06c5421c4cd",
+      "dir": "github.com/Snoozyman/nsh-vue/0.2.0",
       "exports": {
         "nsh-vue": "runtime/index.ts"
       }

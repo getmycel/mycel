@@ -140,15 +140,16 @@ test("two panes on one page: an edit in either shows in both and is written once
   await app.waitUntil(() => holding(app, "first paragraph") === 2, { timeout: 4000 })
   const before = Number(said(app, "writes "))
 
-  await app.type("id:pane:a:editor >> id:editor", "QZX")
-  await app.waitUntil(() => holding(app, "QZXAlpha") === 2, { timeout: 4000 })
+  await app.type("id:pane:a:editor >> id:editor", "Q")
+  await app.waitUntil(() => holding(app, "QAlpha") === 2, { timeout: 4000 })
   await app.wait(300)
-  // One edit, one write: the other editor's copy was not written back as an edit of its own.
+  // One keystroke, one write (a longer `type` can reach the editor as several changes):
+  // the other editor's copy was not written back as an edit of its own.
   expect(Number(said(app, "writes ")) - before).toBe(1)
 
   // And the other way round.
-  await app.type("id:pane:b:editor >> id:editor", "KLM")
-  await app.waitUntil(() => holding(app, "KLMQZXAlpha") === 2, { timeout: 4000 })
+  await app.type("id:pane:b:editor >> id:editor", "K")
+  await app.waitUntil(() => holding(app, "KQAlpha") === 2, { timeout: 4000 })
   await app.wait(300)
   expect(Number(said(app, "writes ")) - before).toBe(2)
 })

@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### nsh 0.10.1 and nsh-vue 0.2.0 (2026-12-18, branch `nsh-0.10`)
+
+- **Done** (DEVLOG "nsh 0.10.1 and nsh-vue 0.2.0"): the toolchain is pinned to nsh 0.10.1 and nsh-vue 0.2.0 in `nsh.json`/`nsh.lock`, `nsh-core` in the crate, CI, the release workflow and `apps/desktop/README.md`. The block menu's arrows and Enter work again under 0.10.
+- **Next:** install 0.10.1 and nsh-vue 0.2.0 on the dev machine once merged (`~/.nsh`, `~/.cargo/bin/nsh-vue`). nsh 0.10 still logs "a kept row is gone" 5 times in the headless suite (around `editor.test.tsx` "block shortcuts…" and "the empty line…"): another keyed list rebuilt with equal rows. Real window (`--target linux smoke.test.tsx`) passes but for "math editing works", which fails the same way on `main` with 0.9.0. nsh 0.10 now warns (debug builds only) "a signal was written in an effect / in a component body", 60 times over the suite: find where nsh-vue's output or our code writes a signal inside a run.
+- **Watch out:** under 0.10 a keyed `Each` list must not be rebuilt with equal rows on every change (it loses its rows: "a kept row is gone"). Keep a list's options in a computed that follows the items alone.
+
 ### No page open (2026-12-14, merged as #34; launch 2026-12-18, branch `launch-no-page`)
 
 - **Done** (DEVLOG "No page open"): once a window has shown a page, closing it with none in its place (deleting it, here or on another device) shows "No page open" with New page, not the starter. Save, Save As and Export are off then. While a page opens, the pane stays blank and the preview keeps the last page (`usePages().loading`).
@@ -101,7 +107,7 @@ views; one menu model; the contents rail left by default, with a Settings > Layo
 - **CI:** the job "NSH app (check + tests)" (not required) took 27 minutes on a cold cache; it now stops at 45.
 - **State:** PARITY.md has 186 done, 80 partial and 4 open (two deferred function blocks, "Whole document", the
   KDE/GNOME thumbnailer). `nsh-vue test` 779: 710 passed, 0 failed, 69 skipped; clippy `-D warnings` clean.
-- **Toolchain:** nsh 0.9.0 and nsh-vue 0.1.4 (tag `v0.1.4`, commit 46f0330). Compiled `.vue` output goes to
+- **Toolchain:** nsh 0.10.1 and nsh-vue 0.2.0 (tag `v0.2.0`, commit e541e37; 0.9.0 and 0.1.4 until 2026-12-18). Compiled `.vue` output goes to
   `.nsh-vue/out/` (`nsh-vue.json`); TSX imports components from `#components`.
 - **NSH 0.9 host bug, worked around:** a restored maximized window kept its content at the default size (the
   host skips a resize when the saved size equals the new one). `src/shell/windowPlacement.ts` rewrites the saved
