@@ -41,8 +41,8 @@ defaults:
 
 env:
   # Pinned: the versions the port was built and tested with.
-  NSH_VERSION: v0.9.0
-  NSH_VUE_TAG: v0.1.4 # commit 46f0330 of Snoozyman/nsh-vue
+  NSH_VERSION: v0.10.1
+  NSH_VUE_TAG: v0.2.0 # commit e541e37 of Snoozyman/nsh-vue
 
 jobs:
   linux:

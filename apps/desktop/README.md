@@ -6,8 +6,8 @@ Each `X.vue` compiles into `.nsh-vue/out/` at the same path (`nsh-vue.json`), wh
 
 ## Setup
 
-- nsh 0.9.0 (`nsh --version`): the release archive from `https://github.com/longbridge/nsh/releases/download/v0.9.0/nsh-<os>-<arch>.tar.gz`, or `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.9.0 sh`.
-- The nsh-vue compiler, 0.1.4: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.4 nsh-vue`.
+- nsh 0.10.1 (`nsh --version`): the release archive from `https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-<os>-<arch>.tar.gz`, or `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.10.1 sh`.
+- The nsh-vue compiler, 0.2.0: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.2.0 nsh-vue`.
 - Rust, and on Linux GTK 4.14+ with its development packages (`libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev`). `ext/mycel-native` fetches Mycel's libraries (mycel-core) and plugins (mycel-plugins) as cargo git dependencies, and nsh fetches the themes (mycel-themes); no Bun or Node.
 
 CI pins the same versions (`.github/workflows/ci.yml`, job "NSH app (check + tests)").

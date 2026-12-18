@@ -333,9 +333,10 @@ const bubble = computed<"slash" | "link" | "format" | null>(() => {
   if (format.value.canFormat) return "format"
   return null
 })
-const slashOptions = computed(() =>
-  (slash.state.value?.items ?? []).map((item) => ({ key: item.id, label: item.label, hint: item.hint })),
-)
+// The rows follow the items only, not the highlight: an arrow keeps the same items (`moveActive`), so the
+// list isn't rebuilt with every key (nsh 0.10 loses its rows when a keyed list is replaced by equal rows).
+const slashItems = computed(() => slash.state.value?.items ?? [])
+const slashOptions = computed(() => slashItems.value.map((item) => ({ key: item.id, label: item.label, hint: item.hint })))
 
 // ---- Alt+F10: the keys on the bubble's buttons ------------------------------------
 

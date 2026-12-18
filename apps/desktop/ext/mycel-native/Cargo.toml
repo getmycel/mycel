@@ -10,7 +10,7 @@ publish = false
 [workspace]
 
 [dependencies]
-nsh-core = "0.9.0"
+nsh-core = "0.10.1"
 # Mycel's libraries (getmycel/mycel-core), pinned to a commit on its main. To
 # build against a local clone, see "Changing core" in AGENTS.md.
 mycel-world = { git = "https://github.com/getmycel/mycel-core", rev = "5165cb0f78bc3e519e4e9759b97edb76c550057d", features = ["system-fonts"] }

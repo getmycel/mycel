@@ -32,6 +32,8 @@ test("a long block menu scrolls inside its popup and keeps the highlighted row i
   const app = await atEnd()
   await app.type("id:editor", "\n/")
   await app.waitFor("id:slash-menu")
+  // The plugins' blocks join the list a moment after it opens; press keys only on the whole list.
+  await app.waitUntil(() => app.texts().includes("plugin"))
   /** Row `key` is highlighted and drawn wholly inside the menu. */
   const shown = (key: string) => {
     const menu = app.layout("id:slash-menu")
@@ -40,9 +42,26 @@ test("a long block menu scrolls inside its popup and keeps the highlighted row i
     return row.y >= menu.y && row.y + row.height <= menu.y + menu.height
   }
   expect(shown("h1")).toBe(true)
-  // ArrowUp wraps from the first row to the last one, below the first screen.
+  // ArrowUp wraps from the first row to the last one, below the first screen. The last is whatever
+  // the menu ends with (the plugins' blocks come after the built-in ones), told by the row's label.
+  const labels: string[] = []
+  const walk = (node: { role?: string | null; label?: string | null; children?: readonly unknown[] | null }) => {
+    if (node.role === "button" && node.label) labels.push(node.label)
+    for (const child of node.children ?? []) walk(child as typeof node)
+  }
+  walk(app.accessibility("id:slash-menu") ?? {})
+  const last = labels.at(-1) ?? ""
+  expect(labels.length).toBeGreaterThan(10)
   await app.keyboard.press("arrowup")
-  await app.waitUntil(() => shown("image"), { timeout: 2_000 })
+  await app.waitUntil(
+    () => {
+      const menu = app.layout("id:slash-menu")
+      const row = app.layout(`id:slash-menu >> role:button[${last}]`)
+      if (app.accessibility(`id:slash-menu >> role:button[${last}]`)?.selected !== true || !menu || !row) return false
+      return row.y >= menu.y && row.y + row.height <= menu.y + menu.height
+    },
+    { timeout: 2_000 },
+  )
   await app.keyboard.press("arrowdown")
   await app.waitUntil(() => shown("h1"), { timeout: 2_000 })
 })
