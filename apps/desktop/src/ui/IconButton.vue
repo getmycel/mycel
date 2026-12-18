@@ -23,7 +23,6 @@ const props = withDefaults(
     hasPopup?: boolean
     /** The keys act on it while the focus stays elsewhere (a bubble's buttons after Alt+F10): its ring shows. */
     marked?: boolean
-    testID?: string
   }>(),
   { size: "md" },
 )
@@ -34,7 +33,6 @@ const frame = computed(() => `${ICON_BUTTON_BASE} ${ICON_BUTTON_FRAME[props.size
 
 <template>
   <BaseButton
-    :testID="props.testID"
     :class="frame"
     :disabled="props.disabled"
     :selected="props.selected"

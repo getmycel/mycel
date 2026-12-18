@@ -19,7 +19,7 @@ export interface Option {
   hint?: string
 }
 
-const props = defineProps<{ options: readonly Option[]; active: number; label: string; testID?: string }>()
+const props = defineProps<{ options: readonly Option[]; active: number; label: string }>()
 const emit = defineEmits<{ pick: [index: number] }>()
 
 /** A row's height (`h-7`) and how many rows show before the list scrolls. */
@@ -57,7 +57,7 @@ watch(
 </script>
 
 <template>
-  <View :testID="props.testID" :class="POPUP" role="list" :accessibilityLabel="props.label">
+  <View :class="POPUP" role="list" :accessibilityLabel="props.label">
     <Scroll ref="scroller" :style="{ maxHeight: VIEWPORT }" @scroll="scrolled">
       <Button
         v-for="(option, index) in props.options"

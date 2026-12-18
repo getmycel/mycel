@@ -19,7 +19,6 @@ const props = defineProps<{
   accessibilityLabel: string
   /** What shows while nothing matches. */
   emptyText: string
-  testID?: string
 }>()
 const emit = defineEmits<{ "update:query": [query: string]; select: [id: string]; cancel: [] }>()
 
@@ -37,7 +36,6 @@ const details = computed(() => new Map(props.items.map((item) => [item.id, item.
 
 <template>
   <Command
-    :testID="props.testID"
     :items="rows"
     :query="props.query"
     :filterable="false"

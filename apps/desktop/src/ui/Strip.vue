@@ -4,12 +4,11 @@
 // own; what sits under it draws none.
 import { View } from "nsh"
 
-const props = defineProps<{ label: string; testID?: string }>()
+const props = defineProps<{ label: string }>()
 </script>
 
 <template>
   <View
-    :testID="props.testID"
     :accessibilityLabel="props.label"
     class="h-8 flex-row items-center gap-2 border-b border-border bg-card ps-2 pe-1"
   >

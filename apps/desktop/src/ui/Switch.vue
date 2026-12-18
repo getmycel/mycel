@@ -5,13 +5,12 @@ import { Text } from "nsh"
 import { Switch as BaseSwitch } from "nsh/base"
 import { FOCUS } from "./styles"
 
-const props = defineProps<{ label: string; modelValue: boolean; disabled?: boolean; testID?: string }>()
+const props = defineProps<{ label: string; modelValue: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ "update:modelValue": [checked: boolean] }>()
 </script>
 
 <template>
   <BaseSwitch
-    :testID="props.testID"
     :checked="props.modelValue"
     @change="(e) => emit('update:modelValue', e.checked)"
     :disabled="props.disabled"

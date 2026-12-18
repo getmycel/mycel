@@ -62,10 +62,6 @@ async function ask(rows: readonly FileRow[], used: boolean) {
   if (await confirm(title, message, "Delete", { cancel: "Keep", danger: true })) emit("remove", rows.flatMap((row) => row.files))
 }
 
-/** Delete on a focused row asks about that row. */
-function onKey(event: { key: string }, row: FileRow) {
-  if (event.key === "Delete") void ask([row], !row.unused)
-}
 
 async function addFiles() {
   try {
@@ -85,7 +81,8 @@ async function addFiles() {
       </ListRow>
       <View v-for="group in groups" :key="group.id" :testID="`file-group:${group.id}`" class="gap-px">
         <Text role="header" class="px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">{{ group.label }}</Text>
-        <View v-for="row in group.rows" :key="row.path" class="flex-row items-center" @keyDown="(event) => onKey(event, row)">
+        <!-- Delete (or Backspace) on a focused row asks about that row. -->
+        <View v-for="row in group.rows" :key="row.path" class="flex-row items-center" @key-down.delete="ask([row], !row.unused)">
           <ListRow
             fill
             :testID="`file:${row.path}`"
