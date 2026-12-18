@@ -9,7 +9,7 @@ import { computed, onUnmounted, shallowRef, watch } from "vue"
 import { notify } from "../dialogs/toasts"
 import type { PickedBytes } from "../library/pick"
 import { QUIET } from "../preview/jump"
-import { previewFor } from "../preview/registry"
+import { holdPreview, previewFor, releasePreview } from "../preview/registry"
 import { sourceModeOf } from "../source/sourceMode"
 import type { PaneContext } from "../shell/layout"
 import { editorSideWidth } from "../shell/sizes"
@@ -40,7 +40,10 @@ const emit = defineEmits<{
 
 const sourceOpen = computed(() => sourceModeOf(props.pane.key).open.value)
 const rail = createRail({ hidden: () => sourceOpen.value })
+// Held for the rail's life: the preview can go (no page open) and come back while the rail stays.
 const { session } = previewFor(props.pane.key)
+holdPreview(props.pane.key)
+onUnmounted(() => releasePreview(props.pane.key))
 // Back from the Typst source: the current heading is read again once the editor has found its place.
 watch(sourceOpen, (open, was) => {
   if (was && !open) setTimeout(() => rail.refresh(), QUIET)
