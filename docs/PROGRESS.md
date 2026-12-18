@@ -6,6 +6,11 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### No page open (2026-12-14, branch `no-page-open`)
+
+- **Done** (DEVLOG "No page open"): once a window has shown a page, closing it with none in its place (deleting it, here or on another device) shows "No page open" with New page, not the starter. Save, Save As and Export are off then. While a page opens, the pane stays blank and the preview keeps the last page (`usePages().loading`).
+- **Next:** decide whether launch should show "No page open" too when the workspace has pages (now it shows the starter); close the second pane's own page when it is deleted elsewhere.
+
 ### Desktop sync (2026-12-12, branch `desktop-sync`)
 
 - **Done** (DEVLOG 2026-12-12 "Desktop sync"): the open workspace syncs through a self-hosted `mycel-server` (getmycel/mycel-server) with core's `mycel-sync` and `mycel-sync-client`. The Rust is in `ext/sync.rs` (device key, per-workspace config, the write hook in `Store::append`, applying other devices' entries, the connection thread) and `ext/sync_store.rs` (entries and snapshots in `sync_entries`/`sync_snapshots`, migration 4). The UI is the "Sync" section of workspace settings (`SyncSection.vue`), and a page another device changed opens again once typing pauses (`usePages`' `remoteChanged`).

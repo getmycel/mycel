@@ -47,6 +47,8 @@ export interface ExportTarget {
   flush?: () => void | Promise<void>
   /** The page's files besides its main document, with their bytes; a Typst export with any is a `.zip`. */
   files?: () => readonly { path: string; data: Uint8Array }[] | Promise<readonly { path: string; data: Uint8Array }[]>
+  /** Whether there is a document now (none while the window shows no page); Export is off while there isn't. */
+  shows?: () => boolean
 }
 
 const target = shallowRef<ExportTarget | null>(null)
@@ -60,7 +62,7 @@ export function useExportTarget(mine: ExportTarget): void {
 }
 
 /** Whether there is a document to export (reactive). */
-export const canExport = (): boolean => target.value !== null
+export const canExport = (): boolean => target.value !== null && (target.value.shows?.() ?? true)
 
 /** A file name's stem from a title: no path characters, "Untitled" when nothing is left. */
 export function fileStem(title: string): string {
@@ -151,13 +153,13 @@ export function openExport(): void {
  * function that removes them.
  */
 export function startExportCommands(): () => void {
-  const enabled = () => target.value !== null
+  const enabled = canExport
   const stops = [
     register("export", openExport, enabled),
     ...FORMATS.map((f) =>
       register(f.id, () => {
         const doc = target.value
-        if (doc) return exportAs(f.id, doc)
+        if (doc && canExport()) return exportAs(f.id, doc)
       }, enabled),
     ),
   ]

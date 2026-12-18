@@ -177,3 +177,13 @@ test("a toast takes presses only on its card: what is beside it at the top of th
   await app.press("id:toast", { position: { x: 10, y: button.height / 2 } })
   await app.waitUntil(() => app.texts().filter((t) => t === "Exported PDF").length === 2)
 })
+
+test("with no document shown (no page open), Export is off and its command opens nothing", async () => {
+  const app = await fixture()
+  await app.waitFor("can export")
+  await app.press("id:hide-document")
+  await app.waitFor("nothing to export")
+  await app.press("id:export")
+  await app.wait(300)
+  expect(app.shows("Web page (.html)")).toBe(false)
+})

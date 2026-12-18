@@ -10,7 +10,7 @@ import { run, startCommands } from "../../shell/commands"
 import Button from "../../ui/Button.vue"
 import DialogHost from "../DialogHost.vue"
 import { closeWindow } from "../windowCommands"
-import { exportAs, useExportTarget } from "../exports"
+import { canExport, exportAs, useExportTarget } from "../exports"
 import { usePaletteSource } from "../palette"
 import { notify } from "../toasts"
 import { useUnsavedGuard } from "../unsaved"
@@ -32,11 +32,14 @@ usePaletteSource(
   (id) => (opened.value = `opened ${id}`),
 )
 useUnsavedGuard(() => ["Thesis"])
+// The window shows no document while `shown` is off (no page open): Export is off.
+const shown = ref(true)
 useExportTarget({
   engineId: () => 1,
   title: () => "Thesis",
   source: () => SOURCE,
   from: () => null,
+  shows: () => shown.value,
 })
 // The same document with files: its Typst export is a .zip.
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -60,6 +63,8 @@ const exportWithFiles = () =>
     <Button testID="toast" label="Toast" @press="() => notify('Exported PDF')" />
     <Button testID="toast-error" label="Error toast" @press="() => notify('Export failed', true)" />
     <Button testID="export" label="Export…" @press="() => run('export')" />
+    <Button testID="hide-document" label="Show no document" @press="() => (shown = false)" />
+    <Text testID="can-export" class="text-sm text-foreground">{{ canExport() ? "can export" : "nothing to export" }}</Text>
     <Button testID="export-zip" label="Export with files" @press="exportWithFiles" />
     <Button testID="close" label="Close window" @press="() => void closeWindow(own)" />
     <DialogHost />

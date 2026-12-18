@@ -1663,3 +1663,14 @@ Fonts and packages another device adds now show up without reopening the workspa
 - **Recompiling:** nothing compiled again after a font arrived, from sync or added here: the preview compiled only on a source change, so the missing-fonts notice stayed until the next edit. `PreviewPane` now watches `libraryContents()` (font keys and package specs, joined, so a refresh's new arrays don't count) and flushes the compile when the last one had something unresolved. Typst picks the font up: `FontStore::push` changes the `LazyHash<FontBook>` through `DerefMut`, which resets its hash.
 - **Tests:** `sync_assets.rs` (`used_by` answers for the named document only), `sync.rs` (a font's entry arrives first and isn't loaded; its bytes arrive and it is). 232 Rust tests, `nsh-vue test` 787 passed.
 - **Watch out:** `rustfmt` on `library.rs` or `workspace.rs` reformats the whole file (they aren't rustfmt-clean); edit by hand.
+
+## 2026-12-14 — No page open (branch `no-page-open`)
+
+Deleting the open page left the starter document ("Welcome to Mycel", not a page) on screen, which looked like the delete hadn't happened. Now the first pane says "No page open", with a New page button.
+
+- **When:** only once the window has shown a page (`hadPage`), with no file opened on its own and no edited starter. A fresh workspace still opens on the starter, so first run and the tests that start from it are unchanged.
+- **Switching pages:** `pages.open` closes the old page before the new one loads, so the window showed the starter for a moment, and an unmounted `SourcePane` would lose its Blocks | Typst switch. `usePages` now has a reactive `loading`: while a page opens, the pane's editor is blank but mounted, and the preview keeps the last page. The message shows only once nothing is loading.
+- **With no page:** Save, Save As and Export are off (`ExportTarget.shows`), the window is titled "Mycel", and the header and file notices for the starter are hidden.
+- **Deleted elsewhere:** a page another device deleted reached the sidebar but not the window, since sync refreshes the list without `removed`. The first pane now lets its page go when the page drops out of a list that read cleanly. The second pane's own page still doesn't.
+- **Tests:** smoke step "deleting the only page leaves no page open" (real window only), `pages.test.ts` (`loading`), `dialogs.test.tsx` (no document: Export off). Headless: 790 passed. Smoke: 37 passed, 3 failed, the same three, with the same messages, as on `main` (crops, plugins, math editing). "page list works" fails at its rename on `main` too (the field isn't cleared, giving "Renamed pageFirst").
+- **Not done:** relaunching after "No page open" shows the starter again, as does a device that just joined a workspace with pages.
