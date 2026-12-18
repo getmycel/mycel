@@ -9,7 +9,7 @@ changed, what's next, and gotchas found.
 ### nsh 0.10.1 and nsh-vue 0.2.0 (2026-12-18, branch `nsh-0.10`)
 
 - **Done** (DEVLOG "nsh 0.10.1 and nsh-vue 0.2.0"): the toolchain is pinned to nsh 0.10.1 and nsh-vue 0.2.0 in `nsh.json`/`nsh.lock`, `nsh-core` in the crate, CI, the release workflow and `apps/desktop/README.md`. The block menu's arrows and Enter work again under 0.10.
-- **Next:** install 0.10.1 and nsh-vue 0.2.0 on the dev machine once merged (`~/.nsh`, `~/.cargo/bin/nsh-vue`). nsh 0.10 now warns (debug builds only) "a signal was written in an effect / in a component body", 60 times over the suite: find where nsh-vue's output or our code writes a signal inside a run.
+- **Next:** install 0.10.1 and nsh-vue 0.2.0 on the dev machine once merged (`~/.nsh`, `~/.cargo/bin/nsh-vue`). nsh 0.10 still logs "a kept row is gone" 5 times in the headless suite (around `editor.test.tsx` "block shortcuts…" and "the empty line…"): another keyed list rebuilt with equal rows. Real window (`--target linux smoke.test.tsx`) passes but for "math editing works", which fails the same way on `main` with 0.9.0. nsh 0.10 now warns (debug builds only) "a signal was written in an effect / in a component body", 60 times over the suite: find where nsh-vue's output or our code writes a signal inside a run.
 - **Watch out:** under 0.10 a keyed `Each` list must not be rebuilt with equal rows on every change (it loses its rows: "a kept row is gone"). Keep a list's options in a computed that follows the items alone.
 
 ### No page open (2026-12-14, merged as #34; launch 2026-12-18, branch `launch-no-page`)
