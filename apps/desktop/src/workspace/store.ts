@@ -2,7 +2,7 @@
 // expanded, the workspaces on this device, the place the sidebar shows
 // (the workspace, the open files, or a local folder) and the actions on all
 // of them. One store per window, made from a `WorkspaceBackend`; components
-// get it as a prop (nsh-vue has no provide/inject).
+// get it as a prop, which keeps a test's fixture free to hand in its own.
 //
 // Every action catches its own failure and says it (`say`: a toast, as main's
 // `notify`, and `message`): a facade function Rust doesn't have yet

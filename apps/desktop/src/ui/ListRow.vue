@@ -23,7 +23,6 @@ const props = withDefaults(
     fill?: boolean
     /** A number or short detail before the label (`2.1`). */
     prefix?: string
-    testID?: string
   }>(),
   { level: 0 },
 )
@@ -42,7 +41,6 @@ const text = computed(
 
 <template>
   <BaseButton
-    :testID="props.testID"
     :class="frame"
     :style="style"
     :selected="props.current"

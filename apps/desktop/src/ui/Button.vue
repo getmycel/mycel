@@ -28,7 +28,6 @@ const props = withDefaults(
     tooltip?: string
     /** Its keyboard shortcut (`"mod+s"`), shown in the tooltip. */
     shortcut?: string
-    testID?: string
   }>(),
   { variant: "secondary", size: "md" },
 )
@@ -46,7 +45,6 @@ const tip = computed(() => props.tooltip ?? (props.shortcut ? props.label : ""))
 
 <template>
   <BaseButton
-    :testID="props.testID"
     :class="frame"
     :disabled="props.disabled"
     :selected="props.selected"

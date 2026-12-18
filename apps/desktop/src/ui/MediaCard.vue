@@ -15,14 +15,12 @@ const props = defineProps<{
   description?: string
   image?: string | null
   disabled?: boolean
-  testID?: string
 }>()
 const emit = defineEmits<{ press: [] }>()
 </script>
 
 <template>
   <Button
-    :testID="props.testID"
     :disabled="props.disabled"
     :accessibilityLabel="props.title"
     :accessibilityDescription="props.description"

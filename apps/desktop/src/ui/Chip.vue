@@ -11,7 +11,7 @@ import { FOCUS, type IconTone } from "./styles"
 
 type Tone = "neutral" | "accent" | "warn" | "danger"
 
-const props = withDefaults(defineProps<{ label: string; tone?: Tone; icon?: IconName; testID?: string; pressable?: boolean }>(), {
+const props = withDefaults(defineProps<{ label: string; tone?: Tone; icon?: IconName; pressable?: boolean }>(), {
   tone: "neutral",
 })
 
@@ -40,7 +40,6 @@ const icon = computed<IconName>(() => props.icon ?? "page")
 
 <template>
   <View
-    :testID="props.testID"
     :class="`h-5 flex-row items-center gap-1 rounded-full border px-2 ${FRAME[props.tone ?? 'neutral']}${props.pressable ? ` ${WASH} ${FOCUS} hover:bg-foreground/6 active:bg-foreground/12` : ''}`"
     :accessibilityLabel="props.label"
     :focusable="props.pressable"

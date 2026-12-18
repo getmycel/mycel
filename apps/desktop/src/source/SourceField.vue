@@ -20,7 +20,6 @@ const props = withDefaults(
     math?: boolean
     /** A field of one line: Enter finishes it. */
     singleLine?: boolean
-    testID?: string
   }>(),
   { math: false, singleLine: false },
 )
@@ -80,7 +79,6 @@ onUnmounted(() => unbind?.())
 
 <template>
   <CodeEditor
-    :testID="props.testID"
     variant="field"
     :initial="props.initial"
     :accessibilityLabel="props.label"

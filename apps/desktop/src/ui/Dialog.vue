@@ -21,7 +21,6 @@ const props = withDefaults(
     size?: "sm" | "md" | "lg" | "xl"
     tall?: boolean
     bare?: boolean
-    testID?: string
   }>(),
   { size: "sm" },
 )
@@ -50,7 +49,6 @@ const focusBody = () => body.value?.focus()
 
 <template>
   <BaseDialog
-    :testID="props.testID"
     :open="props.open"
     :animation="animation"
     :accessibilityLabel="props.title"

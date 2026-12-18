@@ -25,7 +25,6 @@ const props = withDefaults(
     /** A field's most lines before it scrolls. */
     maxRows?: number
     autoFocus?: boolean
-    testID?: string
   }>(),
   { variant: "page", maxRows: 20, autoFocus: false },
 )
@@ -53,7 +52,6 @@ const classes = computed(() =>
 <template>
   <Editor
     ref="editor"
-    :testID="props.testID"
     :defaultValue="props.initial"
     :accessibilityLabel="props.accessibilityLabel"
     :highlighting="false"
