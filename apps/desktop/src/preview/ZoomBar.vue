@@ -2,14 +2,17 @@
 // A zoom's controls in a pane strip: out, the current level (pressing it
 // resets to Fit), in. Shown once there is a page to zoom.
 import { View } from "nsh"
-import { computed } from "vue"
+import { computed, onUnmounted } from "vue"
 import type { PaneContext } from "../shell/layout"
 import Button from "../ui/Button.vue"
 import IconButton from "../ui/IconButton.vue"
-import { previewFor } from "./registry"
+import { holdPreview, previewFor, releasePreview } from "./registry"
 
 const props = defineProps<{ pane: PaneContext }>()
+// Held for the bar's life, so it is the one the pane's preview compiles in.
 const { session } = previewFor(props.pane.key)
+holdPreview(props.pane.key)
+onUnmounted(() => releasePreview(props.pane.key))
 
 const shown = computed(() => session.compile.pages.value.length > 0)
 </script>

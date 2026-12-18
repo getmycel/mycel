@@ -108,10 +108,15 @@ watch(
   },
   { immediate: true },
 )
-/** The first pane has nothing to show: no page, no file opened on its own and no edited starter (while a page opens it is blank; after, it says so). */
-const noPage = computed(() => page.value === null && hadPage.value && doc.path.value === null && !doc.dirty.value)
-/** The first pane says no page is open: nothing is opening either. Until then its preview keeps the last page. */
-const saysNoPage = computed(() => noPage.value && !pages.loading.value)
+/** Whether the page the last launch left in the first pane was read (`startPanes`): until then, and until the page list is read, the window can't tell a page is coming. */
+const panesRead = ref(false)
+const launched = computed(() => panesRead.value && store.listed.value)
+/** The first pane is for a page: it showed one, or the workspace has pages (at launch, or once sync brings them to a device that just joined). Only an empty workspace opens on the starter. */
+const wantsPage = computed(() => hadPage.value || store.pages.value.some((p) => p.kind === "page"))
+/** The first pane has nothing to show: no page, no file opened on its own and no edited starter (while a page opens, or the window launches, it is blank; after, it says so). */
+const noPage = computed(() => page.value === null && (wantsPage.value || !launched.value) && doc.path.value === null && !doc.dirty.value)
+/** The first pane says no page is open: the window has launched and nothing is opening. Until then its preview keeps the last page. */
+const saysNoPage = computed(() => noPage.value && launched.value && !pages.loading.value)
 /** The open page's blocks (`v-if` narrowing doesn't reach its children). */
 const blocks = computed(() => page.value?.blocks ?? "")
 const shown = computed(() => (page.value ? store.get(page.value.id) : undefined))
@@ -140,7 +145,7 @@ useOpenFromOutside(
 )
 usePaneCommands({ pageOf: () => page.value?.id ?? null, filesChanged: () => reloadFiles() })
 void startPanePrefs()
-void startPanes()
+void startPanes().then(() => (panesRead.value = true))
 setPreviewHooks({ openPage: (id) => void pages.open(id) })
 // A link to a page in the editor (Ctrl/Cmd-click, the link bubble) opens it the same way.
 setPageOpener((id) => showPage(id, false))

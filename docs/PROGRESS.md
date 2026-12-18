@@ -6,10 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
-### No page open (2026-12-14, branch `no-page-open`)
+### No page open (2026-12-14, merged as #34; launch 2026-12-18, branch `launch-no-page`)
 
 - **Done** (DEVLOG "No page open"): once a window has shown a page, closing it with none in its place (deleting it, here or on another device) shows "No page open" with New page, not the starter. Save, Save As and Export are off then. While a page opens, the pane stays blank and the preview keeps the last page (`usePages().loading`).
-- **Next:** decide whether launch should show "No page open" too when the workspace has pages (now it shows the starter); close the second pane's own page when it is deleted elsewhere.
+- **Launch** (DEVLOG "No page open at launch"): a workspace with pages opens on "No page open" too, or on the page the last launch left; only an empty workspace opens on the starter. Pages that sync brings to a device that just joined replace the starter the same way. Until the page list (`store.listed`) and the remembered page (`startPanes`) are read, the first pane is blank.
+- **Next:** close the second pane's own page when it is deleted elsewhere.
+- **Watch out:** whatever takes a pane's preview session for its life (`previewFor`) holds it too (`holdPreview`/`releasePreview`): the preview pane goes while no page is open, and the last holder letting go disposes the session under the others.
 
 ### Desktop sync (2026-12-12, branch `desktop-sync`)
 

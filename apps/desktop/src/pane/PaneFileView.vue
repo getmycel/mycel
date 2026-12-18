@@ -7,8 +7,8 @@
 // stays mounted, hidden, so its undo and the pane's preview wiring stay.
 // Another page in the pane shows its main document again.
 import { Text, View } from "nsh"
-import { computed, watch } from "vue"
-import { previewFor } from "../preview/registry"
+import { computed, onUnmounted, watch } from "vue"
+import { holdPreview, previewFor, releasePreview } from "../preview/registry"
 import type { PaneContext } from "../shell/layout"
 import Button from "../ui/Button.vue"
 import AssetFileView from "./AssetFileView.vue"
@@ -27,7 +27,10 @@ const props = defineProps<{
   source: string
 }>()
 
+// Held for the view's life, so it is the one the pane's preview compiles in.
 const { session } = previewFor(props.pane.key)
+holdPreview(props.pane.key)
+onUnmounted(() => releasePreview(props.pane.key))
 
 /** The chapters: what the last compile read through `#include`, and what the source includes as written. */
 const includes = computed(() => [...(session.compile.details.value?.includes ?? []), ...includedPaths(props.source)])

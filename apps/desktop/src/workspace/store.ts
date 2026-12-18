@@ -88,6 +88,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
   /** Why the page index or the workspaces couldn't be read last time, `null` once they were. */
   const pagesError = ref<string | null>(null)
   const workspacesError = ref<string | null>(null)
+  /** Whether the page index was read at least once (or failed to be): until then nobody knows if the workspace has pages. */
+  const listed = ref(false)
   /** What the tree says in place of its rows' empty state (main's "Couldn't read the folder"), `null` while both read. */
   const readError = computed(() => pagesError.value ?? workspacesError.value)
   /** The row being renamed. */
@@ -144,6 +146,8 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
       // Said in the tree (`readError`), not as a toast: nobody asked for the read.
       pagesError.value = `Couldn't read the pages: ${String(error)}`
       say(pagesError.value, "log")
+    } finally {
+      listed.value = true
     }
   }
 
@@ -585,6 +589,7 @@ export function createWorkspaceStore(backend: WorkspaceBackend, hooks: Workspace
     projectError,
     message,
     readError,
+    listed,
     renaming,
     dialog,
     rows,

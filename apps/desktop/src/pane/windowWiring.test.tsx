@@ -2,6 +2,7 @@
 // page store stood in (`fixture/fakeWorkspace.ts`: the headless runner has no data folder).
 import { expect, open, test } from "nsh/test"
 import { fakeWorkspace } from "./fixture/fakeWorkspace"
+import { PANES_KEY } from "./panes"
 
 // Wide enough that the editor side is clearly over the rail's 520pt fold line (1280 left it at
 // 519.5pt with the sidebar and the split handle: nsh 0.9 rounds that down, 0.8 rounded it up).
@@ -229,4 +230,26 @@ test("both panes on one page: typing in either pane shows in both", async () => 
   await app.keyboard.press("end")
   await app.type("id:pane:a:editor >> id:editor", " left")
   await app.waitUntil(() => both("First page text. right left"))
+})
+
+test("a workspace with pages opens on No page open, not the welcome document, and with nothing to save", async () => {
+  const workspace = fakeWorkspace(pages())
+  const app = await open("../../App.tsx", { ...DESKTOP, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("id:no-page")
+  expect(app.shows("Welcome to Mycel")).toBe(false)
+  expect(app.enabled("id:save")).toBe(false)
+  // A page pressed in the sidebar takes its place.
+  await app.press("id:page:Draft")
+  await app.waitFor("Second page text.")
+  expect(app.shows("id:no-page")).toBe(false)
+})
+
+// (Headless, the stood-in page list answers at once: whether the window stays blank until it has, instead of
+// showing the welcome document for a moment, only shows with a real data folder.)
+test("the page the last launch left open opens again, in place of No page open", async () => {
+  const workspace = fakeWorkspace(pages())
+  const app = await open("../../App.tsx", { ...DESKTOP, storage: { [PANES_KEY]: JSON.stringify({ a: "p2", b: null }) }, modules: { "mycel-native": workspace.members } })
+  await app.waitFor("Second page text.")
+  expect(app.shows("id:no-page")).toBe(false)
+  expect(app.shows("Welcome to Mycel")).toBe(false)
 })
