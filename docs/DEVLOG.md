@@ -1709,3 +1709,11 @@ The app moves from nsh 0.9.0 and nsh-vue 0.1.4 to nsh 0.10.1 and nsh-vue 0.2.0 (
 - **Key modifier:** the files list's Delete key is `@key-down.delete`, which takes Backspace too, as Vue's does (a confirm dialog still asks). No test: the test API can't focus a row.
 - **Looked at and left:** `readonly` (the state modules already export only getters and setters), `<Teleport>` for the toasts (the same `Overlay`, with one more view), `defineStore` (stores are module singletons; ours is made per window from a backend, so fixtures can hand in their own), the router (no stack of pages) and `App.vue` (`App.tsx` awaits at the top level).
 - **Tests:** headless on nsh 0.10.1: 794 passed, 0 failed. A fresh worktree's first run failed three tests on time; they passed when run again.
+
+## 2026-12-18 — The editor's bubbles grow in (branch `vue-motion`, on `nsh-0.10`)
+
+nsh-vue 0.2.0's `<Transition>` plays NSH's motions. The block menu, the format bubble and the link bubble were the only popups that appeared at once: they now grow in as the other menus do, with `POPUP_ENTER` (`src/ui/motion.ts`: `POPUP_MOTION`'s entrance as a `MotionSpec`, `slow`, ease-out, from 0.97 and 4pt above). One wrapper `View` in `Editor.vue`'s `#bubbleMenu` takes the motion, so going from the format bubble to the link bubble swaps at once. A bubble leaves at once: by then its content is gone (the menu's items go with the query), so a leave motion would shrink an empty box. DESIGN.md's block editor inventory has the row.
+
+- **The rest of the inventory stays as it was:** DESIGN.md gives each instant change its reason (notices are news, editors swap at once so typing isn't held back), and toasts, menus, tooltips and dialogs already move.
+- **Error boundaries (`onErrorCaptured`), looked at and left:** without one, a throw in a listener, a binding or a child's setup is logged and only that part is missing; with one, the guarded subtree is replaced, so one press handler's throw would swap a pane's editor for the fallback. A throw after an `await` is caught by neither.
+- **Tests:** headless on nsh 0.10.1: 794 passed, 0 failed. Real window (`--target linux smoke.test.tsx`): all but "math editing works", which fails the same way on `main` with nsh 0.9.0 (`Area $pi r^2x^2$`: the typed `x^2` lands inside the math), and one run of "page list works", which passed on two reruns.

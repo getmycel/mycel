@@ -14,6 +14,7 @@ import { Text, View, type ContextMenuEvent, type GestureResponderEvent, type Vie
 import { RichEditor, RichEditorPlugin, createRichEditor, defineExtension, redo, undo, type RichEditorSession, type RichNodeJSON } from "nsh/base"
 import { openUrl } from "nsh"
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue"
+import { POPUP_ENTER } from "../ui/motion"
 import { registerEditorBridge } from "../pane/editor-bridge"
 import { register } from "../shell/commands"
 import type { PaneKey } from "../shell/layout"
@@ -567,6 +568,9 @@ const classes = computed(() => ({
       class="flex-1"
     >
       <template #bubbleMenu>
+        <!-- A bubble grows in as the other popups do; going from one to another (format to link) swaps at once, and one leaves at once (its content goes with it). -->
+        <Transition :enter="POPUP_ENTER">
+        <View v-if="bubble">
         <OptionList
           v-if="bubble === 'slash'"
           testID="slash-menu"
@@ -588,6 +592,8 @@ const classes = computed(() => ({
           @cancel="cancelLink"
         />
         <FormatBubble v-else-if="bubble === 'format'" :format="format" :marked="marked" :colorRequest="colorRequest" @toggle="toggle" @color="color" @link="startLinkEdit" />
+        </View>
+        </Transition>
       </template>
       <template #contentLayer>
         <View ref="marker" class="absolute left-0 size-px" :style="{ top: markerTop }" />
