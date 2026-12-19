@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### App.vue as the entry (2026-12-19, branch `app-vue`)
+
+- **Done** (DEVLOG "App.vue as the entry"): `App.vue` is the app's window; nsh-vue compiles it to `App.tsx` (git-ignored), which mounts it. The theme and the placement fix start in its plain `<script>` block, which runs before the mount.
+- **Next:** republish the architecture page from `main` after the merge. Moving logic out of the `.vue` files into tested `.ts` modules goes on in branch `workspace-logic` (Workspace.vue first, then Editor.vue and SourceAtom.vue).
+- **Watch out:** `App.tsx` is generated now: edit `App.vue`. A hand-written `App.tsx` beside it would make `App.vue` an ordinary component again.
+
 ### nsh 0.10.1 and nsh-vue 0.2.0 (2026-12-18, branch `nsh-0.10`)
 
 - **Done** (DEVLOG "nsh 0.10.1 and nsh-vue 0.2.0"): the toolchain is pinned to nsh 0.10.1 and nsh-vue 0.2.0 in `nsh.json`/`nsh.lock`, `nsh-core` in the crate, CI, the release workflow and `apps/desktop/README.md`. The block menu's arrows and Enter work again under 0.10.

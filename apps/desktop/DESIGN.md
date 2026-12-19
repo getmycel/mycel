@@ -40,7 +40,7 @@ Every role is emitted for every theme, because `setTheme` drops roles a theme le
 **Applying a theme** (`src/shell/theme.ts`): one theme (`setTheme(t, t)` with its own scheme) or
 *Match system* (a light and a dark pick: `setTheme(light, dark)` and `setColorScheme("system")`).
 The choice is stored under the web app's key and format, `mycel:theme`. API: `startTheme()`
-(once, in `App.tsx`), `themeChoice`, `currentTheme`, `chooseTheme(partial)`, `THEMES`.
+(once, in `App.vue`), `themeChoice`, `currentTheme`, `chooseTheme(partial)`, `THEMES`.
 
 ## Radius, size and type
 

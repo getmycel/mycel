@@ -1,2 +1,4 @@
 .nsh/
 target/
+# Compiled from App.vue by nsh-vue.
+/App.tsx

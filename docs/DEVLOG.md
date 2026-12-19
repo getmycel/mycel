@@ -1717,3 +1717,9 @@ nsh-vue 0.2.0's `<Transition>` plays NSH's motions. The block menu, the format b
 - **The rest of the inventory stays as it was:** DESIGN.md gives each instant change its reason (notices are news, editors swap at once so typing isn't held back), and toasts, menus, tooltips and dialogs already move.
 - **Error boundaries (`onErrorCaptured`), looked at and left:** without one, a throw in a listener, a binding or a child's setup is logged and only that part is missing; with one, the guarded subtree is replaced, so one press handler's throw would swap a pane's editor for the fallback. A throw after an `await` is caught by neither.
 - **Tests:** headless on nsh 0.10.1: 794 passed, 0 failed. Real window (`--target linux smoke.test.tsx`): all but "math editing works", which fails the same way on `main` with nsh 0.9.0 (`Area $pi r^2x^2$`: the typed `x^2` lands inside the math), and one run of "page list works", which passed on two reruns.
+
+## 2026-12-19 — App.vue as the entry (branch `app-vue`)
+
+`App.tsx` is gone: `App.vue` is the window around `Workspace.vue`, and nsh-vue compiles it to `App.tsx` (NSH's entry, now git-ignored), ending with `mount(App)`. The `vue-attrs` entry left App.vue because `App.tsx` awaits `fixKeptPlacement` at the top level before mounting; a plain `<script>` block is the compiled module's own code, kept above the mount nsh-vue appends, so the theme and the placement fix still run first. Tests open `./App.tsx` as before.
+
+- **Tests:** headless on nsh 0.10.1: 794 passed, 0 failed, 70 skipped. Not tried in a real window.
