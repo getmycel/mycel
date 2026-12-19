@@ -9,8 +9,14 @@ changed, what's next, and gotchas found.
 ### App.vue as the entry (2026-12-19, branch `app-vue`)
 
 - **Done** (DEVLOG "App.vue as the entry"): `App.vue` is the app's window; nsh-vue compiles it to `App.tsx` (git-ignored), which mounts it. The theme and the placement fix start in its plain `<script>` block, which runs before the mount.
-- **Next:** republish the architecture page from `main` after the merge. Moving logic out of the `.vue` files into tested `.ts` modules goes on in branch `workspace-logic` (Workspace.vue first, then Editor.vue and SourceAtom.vue).
+- **Next:** merged as #41, and the architecture page is republished. Moving logic out of the `.vue` files into tested `.ts` modules goes on in branch `workspace-logic` (Workspace.vue first, then Editor.vue and SourceAtom.vue).
 - **Watch out:** `App.tsx` is generated now: edit `App.vue`. A hand-written `App.tsx` beside it would make `App.vue` an ordinary component again.
+
+### Logic out of the screens (2026-12-19, branch `workspace-logic`)
+
+- **Done** (DEVLOG "Logic out of Workspace.vue"): four composables, in plain `.ts`, from `Workspace.vue`: `pages/noPage.ts` (blank, "No page open" or the starter), `pane/secondPane.ts` (the second pane's own page or mirror), `pane/paneFiles.ts` (each pane's Files tab) and `files/saveCommands.ts` (Save, Save As, Export to folder). Behaviour unchanged; `noPage` and `paneFiles` have unit tests.
+- **Next:** `Editor.vue` (scroll reporting, link editing, the bubbles, the block handle, the column), then `SourceAtom.vue` (its look, its field, its picture). Unit tests for `secondPane` and the save commands.
+- **Watch out:** keep the order the window's effects are made in (`startPanes` before the pane watches, the first pane's watch before `useSecondPane`'s). In a `.ts` file import from `"nsh-vue"`, not `"vue"`. Names destructured from a composable compile to `__unref(x)` in the template, which reads the same as `x.value`.
 
 ### nsh 0.10.1 and nsh-vue 0.2.0 (2026-12-18, branch `nsh-0.10`)
 

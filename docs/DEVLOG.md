@@ -1723,3 +1723,14 @@ nsh-vue 0.2.0's `<Transition>` plays NSH's motions. The block menu, the format b
 `App.tsx` is gone: `App.vue` is the window around `Workspace.vue`, and nsh-vue compiles it to `App.tsx` (NSH's entry, now git-ignored), ending with `mount(App)`. The `vue-attrs` entry left App.vue because `App.tsx` awaits `fixKeptPlacement` at the top level before mounting; a plain `<script>` block is the compiled module's own code, kept above the mount nsh-vue appends, so the theme and the placement fix still run first. Tests open `./App.tsx` as before.
 
 - **Tests:** headless on nsh 0.10.1: 794 passed, 0 failed, 70 skipped. Not tried in a real window.
+
+## 2026-12-19 — Logic out of Workspace.vue (branch `workspace-logic`)
+
+The window's script held the state behind its panes as well as their wiring. Four composables in plain `.ts` take that state; `Workspace.vue`'s script went from 311 to 236 lines, and what stays is the wiring between the store, the pages, the linked files and the panes.
+
+- **`src/pages/noPage.ts`** (`useNoPage`): whether the first pane is blank, says "No page open", or shows the starter.
+- **`src/pane/secondPane.ts`** (`useSecondPane`): the second pane's own page or mirror, whether it takes edits, where its edits go, and which page its rail lists.
+- **`src/pane/paneFiles.ts`** (`usePaneFiles`): each pane's Files tab; a read that a newer one overtook is dropped.
+- **`src/files/saveCommands.ts`** (`useSaveCommands`): Save, Save As and Export to folder, and when the header's Save button is off.
+- **Checked:** the compiled template differs only where destructured names read as `__unref(x)` instead of `x.value`. Effects are made in the same order as before.
+- **Tests:** new `noPage.test.ts` (4) and `paneFiles.test.ts` (2): composables with `watch` run in plain `.test.ts` files, outside a component. Headless on nsh 0.10.1: 800 passed, 0 failed, 70 skipped. Not tried in a real window.
