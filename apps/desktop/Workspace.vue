@@ -8,12 +8,13 @@
 // it. The second pane has no page of its own yet.
 import { Text, View } from "nsh"
 import { Typst } from "mycel-native"
-import { computed, onUnmounted, ref, shallowRef, watch } from "vue"
+import { computed, onUnmounted, watch } from "vue"
 import Editor from "./src/editor/Editor.vue"
 import EditorZoomBar from "./src/editor/EditorZoomBar.vue"
 import { setPageOpener } from "./src/editor/links/pages"
 import { ENGINE, useDocument } from "./src/files/document"
 import { useFileCommands } from "./src/files/fileCommands"
+import { useSaveCommands } from "./src/files/saveCommands"
 import { useOpenFromOutside } from "./src/files/outside"
 import { openPath } from "./src/native/files"
 import { onRemotePageChange } from "./src/native/sync"
@@ -23,28 +24,28 @@ import FileNotice from "./src/files/FileNotice.vue"
 import FileTitle from "./src/files/FileTitle.vue"
 import HeaderTitle from "./src/workspace/HeaderTitle.vue"
 import { PAGE_ENGINE, usePages } from "./src/pages/pages"
+import { useNoPage } from "./src/pages/noPage"
 import AppShell from "./src/shell/AppShell.vue"
 import DialogHost from "./src/dialogs/DialogHost.vue"
-import { fileStem, useExportTarget } from "./src/dialogs/exports"
+import { useExportTarget } from "./src/dialogs/exports"
 import { palettePagesOf, usePaletteSource } from "./src/dialogs/palette"
 import { useUnsavedGuard } from "./src/dialogs/unsaved"
 import UpdateNotice from "./src/dialogs/UpdateNotice.vue"
 import BlockedHostPrompt from "./src/library/BlockedHostPrompt.vue"
 import MissingFontsNotice from "./src/library/MissingFontsNotice.vue"
 import { templateFiles, templateTitle, useTemplateSink } from "./src/library/newFromTemplate"
-import { COMMANDS, register, run, shortcutOf } from "./src/shell/commands"
+import { COMMANDS, run, shortcutOf } from "./src/shell/commands"
 import Button from "./src/ui/Button.vue"
 import Chip from "./src/ui/Chip.vue"
 import EmptyState from "./src/ui/EmptyState.vue"
-import { editorBridge } from "./src/pane/editor-bridge"
 import PaneBar from "./src/pane/PaneBar.vue"
 import PaneRail from "./src/pane/PaneRail.vue"
 import { usePaneCommands } from "./src/pane/paneCommands"
-import { loadPageFiles, type PageFileEntry } from "./src/pane/pageFiles"
+import { usePaneFiles } from "./src/pane/paneFiles"
+import { useSecondPane } from "./src/pane/secondPane"
 import PaneFileView from "./src/pane/PaneFileView.vue"
 import { showFile, shownPath } from "./src/pane/shownFile"
 import { closePane, openToSide, pageIn, secondPaneEngine, showPage as setPanePage, startPanes } from "./src/pane/panes"
-import { layout } from "./src/shell/layout"
 import { useWindowTitle } from "./src/shell/windowTitle"
 import { startPanePrefs } from "./src/pane/prefs"
 import { relayEdit } from "./src/pane/sync"
@@ -59,7 +60,6 @@ import ZoomBar from "./src/preview/ZoomBar.vue"
 import { nativeBackend } from "./src/workspace/backend"
 import { useWorkspaceCommands } from "./src/workspace/commands"
 import { askClose, confirmDelete, confirmDeleteWorkspace } from "./src/workspace/confirm"
-import { exportToFolder } from "./src/workspace/exportFolder"
 import { pageFilesOf, useLinkedFiles } from "./src/workspace/linked"
 import { createWorkspaceStore } from "./src/workspace/store"
 import WorkspaceSidebar from "./src/workspace/WorkspaceSidebar.vue"
@@ -99,24 +99,14 @@ watch(store.pages, (list) => {
   const id = page.value?.id
   if (id !== undefined && store.readError.value === null && !list.some((p) => p.id === id)) pages.close()
 })
-/** Whether this window has shown a page: from then on, closing it (deleting it, say) leaves "No page open" instead of bringing back the starter. */
-const hadPage = ref(false)
-watch(
-  () => page.value !== null,
-  (has) => {
-    if (has) hadPage.value = true
-  },
-  { immediate: true },
-)
-/** Whether the page the last launch left in the first pane was read (`startPanes`): until then, and until the page list is read, the window can't tell a page is coming. */
-const panesRead = ref(false)
-const launched = computed(() => panesRead.value && store.listed.value)
-/** The first pane is for a page: it showed one, or the workspace has pages (at launch, or once sync brings them to a device that just joined). Only an empty workspace opens on the starter. */
-const wantsPage = computed(() => hadPage.value || store.pages.value.some((p) => p.kind === "page"))
-/** The first pane has nothing to show: no page, no file opened on its own and no edited starter (while a page opens, or the window launches, it is blank; after, it says so). */
-const noPage = computed(() => page.value === null && (wantsPage.value || !launched.value) && doc.path.value === null && !doc.dirty.value)
-/** The first pane says no page is open: the window has launched and nothing is opening. Until then its preview keeps the last page. */
-const saysNoPage = computed(() => noPage.value && launched.value && !pages.loading.value)
+// Whether the first pane is blank, says "No page open", or shows the starter (`noPage.ts`).
+const { noPage, saysNoPage, panesWereRead } = useNoPage({
+  hasPage: () => page.value !== null,
+  workspaceHasPages: () => store.pages.value.some((p) => p.kind === "page"),
+  listed: () => store.listed.value,
+  loading: () => pages.loading.value,
+  showsDocument: () => doc.path.value !== null || doc.dirty.value,
+})
 /** The open page's blocks (`v-if` narrowing doesn't reach its children). */
 const blocks = computed(() => page.value?.blocks ?? "")
 const shown = computed(() => (page.value ? store.get(page.value.id) : undefined))
@@ -145,7 +135,7 @@ useOpenFromOutside(
 )
 usePaneCommands({ pageOf: () => page.value?.id ?? null, filesChanged: () => reloadFiles() })
 void startPanePrefs()
-void startPanes().then(() => (panesRead.value = true))
+void startPanes().then(panesWereRead)
 setPreviewHooks({ openPage: (id) => void pages.open(id) })
 // A link to a page in the editor (Ctrl/Cmd-click, the link bubble) opens it the same way.
 setPageOpener((id) => showPage(id, false))
@@ -168,41 +158,13 @@ watch(
   },
 )
 
-// The second pane shows the page the first shows (a mirror: Rust opens one document per
-// page, with no count of who has it), or a page of its own, opened here on its own engine.
-const pagesB = usePages({ changed: () => void store.refresh(), engine: secondPaneEngine })
-watch(
-  [() => pageIn("b"), () => page.value?.id ?? null, () => layout.value.split],
-  ([want, shownA, split]) => {
-    if (!split || want === null) pagesB.close()
-    // The first pane has it: it is the one open page, this pane mirrors it.
-    else if (want === shownA) pagesB.forget()
-    else if (pagesB.page.value?.id !== want) void pagesB.open(want)
-  },
-  { immediate: true },
-)
-/** Whether the second pane has a page open of its own (not the first pane's). */
-const ownSide = computed(() => pagesB.page.value !== null && pagesB.page.value.id === pageIn("b"))
-/** Whether pane `key` shows a page (the second: the first's, or its own once opened). */
-const showsPage = (key: string) => {
-  if (key === "a") return !saysNoPage.value
-  const want = pageIn("b")
-  return want !== null && (ownSide.value || (page.value !== null && page.value.id === want))
-}
-/** The page pane `key` shows. */
-const pageOf = (key: string) => (key === "b" && ownSide.value ? pagesB.page.value : page.value)
-/** What the second pane's editor starts from: its own page's blocks, or the first pane's as they are now. Read when the editor is made, not cached: the bridge's blocks are not reactive, and a cached read would keep an older document. */
-const sideBlocks = () => (ownSide.value ? (pagesB.page.value?.blocks ?? "") : (editorBridge("a")?.blocks() ?? blocks.value))
-/** The second pane's page's source (the preview's). */
-const sourceOfB = computed(() => (ownSide.value ? pagesB.source.value : pages.source.value))
-/** Both editors can take another pane's edits (`setBlocks`), so a mirror may edit the page too. */
-const mirrors = computed(() => !!editorBridge("a")?.setBlocks && !!editorBridge("b")?.setBlocks)
-/** Whether the second pane's editor takes edits. */
-const sideEditable = computed(() => (ownSide.value ? pagesB.readOnly.value === null : readOnly.value === null && mirrors.value))
-/** A second pane's edit: written to its own page, or carried to the first pane's editor and written there. */
-const sideChange = (b: string) => (ownSide.value ? pagesB.edit(b) : relayEdit("b", b, pages.edit))
-// The second pane's own page saves with the window's.
-onUnmounted(() => pagesB.close())
+// The second pane: the first's page (a mirror), or a page of its own (`secondPane.ts`).
+const { pagesB, ownSide, showsPage, pageOf, filesPageOf, sideBlocks, sourceOfB, sideEditable, sideChange } = useSecondPane({
+  first: pages,
+  changed: () => void store.refresh(),
+  firstBlocks: () => blocks.value,
+  firstSaysNoPage: () => saysNoPage.value,
+})
 // A page another device changed opens again in each pane showing it, once
 // the user pauses.
 const stopRemote = onRemotePageChange((id) => {
@@ -211,61 +173,25 @@ const stopRemote = onRemotePageChange((id) => {
 })
 onUnmounted(stopRemote)
 
-// The rail's Files tab: each pane's page's files, read when the page opens.
-const filesA = shallowRef<readonly PageFileEntry[]>([])
-const filesB = shallowRef<readonly PageFileEntry[]>([])
-const fileReads = { a: 0, b: 0 }
-function readFiles(key: "a" | "b", id: string | null, into: typeof filesA) {
-  const read = ++fileReads[key]
-  void loadPageFiles(id).then((files) => {
-    if (fileReads[key] === read) into.value = files
-  })
-}
-/** The page whose files pane `key`'s rail lists: its own, or (the second pane) the first's while it mirrors it. */
-const filesPageOf = (key: "a" | "b"): string | null => {
-  if (key === "a") return page.value?.id ?? null
-  if (ownSide.value) return pagesB.page.value?.id ?? null
-  const want = pageIn("b")
-  return want !== null && want === page.value?.id ? want : null
-}
-watch([() => filesPageOf("a"), () => pages.generation.value], ([id]) => readFiles("a", id, filesA), { immediate: true })
-watch([() => filesPageOf("b"), () => pagesB.generation.value], ([id]) => readFiles("b", id, filesB), { immediate: true })
-/** A rail added or deleted files: both panes list them again (the second may mirror the first's page). */
-const reloadFiles = () => {
-  readFiles("a", filesPageOf("a"), filesA)
-  readFiles("b", filesPageOf("b"), filesB)
-}
+// The rail's Files tab: each pane's page's files (`paneFiles.ts`).
+const {
+  filesA,
+  filesB,
+  reload: reloadFiles,
+} = usePaneFiles({ pageOf: filesPageOf, generation: (key) => (key === "a" ? pages.generation.value : pagesB.generation.value) })
 useWorkspaceCommands(store, () => page.value?.id ?? null)
-// Save writes an open file's page to its file; without one, the document.
-onUnmounted(
-  register(
-    "save",
-    () => (page.value && linkedFile.value ? linked.save(page.value.id) : doc.save()),
-    () => (page.value && linkedFile.value ? linked.dirty(page.value.id) : !noPage.value),
-  ),
-)
-// Save As links the shown page to the file it writes (a workspace page leaves for Open files); without one, the document.
-onUnmounted(register("save-as", () => (page.value ? linked.saveAs(page.value.id) : doc.saveAs()), () => !noPage.value))
-// Export to folder writes the shown page as `<name>/main.typ` with its files in a folder the user picks.
-onUnmounted(
-  register(
-    "export-to-folder",
-    async () => {
-      const id = page.value?.id
-      if (!id) return
-      pages.flush()
-      try {
-        const name = fileStem(store.get(id)?.title || "Untitled")
-        const main = await exportToFolder(name, pages.source.value, await pageFilesOf(id))
-        if (main) notify(`Exported to ${main}`)
-      } catch (error) {
-        notify(`Couldn't export to the folder: ${error instanceof Error ? error.message : String(error)}`, true)
-      }
-    },
-    () => page.value !== null,
-  ),
-)
-
+// Save, Save As and Export to folder (`saveCommands.ts`).
+const { saveDisabled } = useSaveCommands({
+  pageId: () => page.value?.id ?? null,
+  linkedFile: () => linkedFile.value,
+  noPage: () => noPage.value,
+  titleOf: (id) => store.get(id)?.title ?? "",
+  source: () => pages.source.value,
+  flush: () => pages.flush(),
+  filesOf: pageFilesOf,
+  linked,
+  doc,
+})
 
 // The dialogs lane's hooks: the palette lists the workspace's pages, closing asks about an
 // unsaved file, and Export acts on what is shown (a page or the opened file).
@@ -300,7 +226,6 @@ const notice = computed(() => {
   if (reason === null || reason === "checking") return null
   return `Read-only here: the editor would change this page (at ${reason}), so edits aren't written.`
 })
-const saveDisabled = computed(() => (page.value && linkedFile.value ? !linked.dirty(page.value.id) : noPage.value || (!doc.dirty.value && doc.path.value !== null)))
 /** The titles of the two panes, for the switch a narrow window shows (the title now: a rename shows at once; a pane without a page: empty). */
 const titleOf = (shownPage: { id: string; title: string } | null) => (shownPage ? (store.get(shownPage.id)?.title ?? shownPage.title) : "")
 const paneTitles = () => ({
