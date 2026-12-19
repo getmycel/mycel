@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### App.vue as the entry (2026-12-19, branch `app-vue`)
+
+- **Done** (DEVLOG "App.vue as the entry"): `App.vue` is the app's window; nsh-vue compiles it to `App.tsx` (git-ignored), which mounts it. The theme and the placement fix start in its plain `<script>` block, which runs before the mount.
+- **Next:** merged as #41, and the architecture page is republished. Moving logic out of the `.vue` files into tested `.ts` modules goes on in branch `workspace-logic` (Workspace.vue first, then Editor.vue and SourceAtom.vue).
+- **Watch out:** `App.tsx` is generated now: edit `App.vue`. A hand-written `App.tsx` beside it would make `App.vue` an ordinary component again.
+
 ### Logic out of the screens (2026-12-19, branch `workspace-logic`)
 
 - **Done** (DEVLOG "Logic out of Workspace.vue"): four composables, in plain `.ts`, from `Workspace.vue`: `pages/noPage.ts` (blank, "No page open" or the starter), `pane/secondPane.ts` (the second pane's own page or mirror), `pane/paneFiles.ts` (each pane's Files tab) and `files/saveCommands.ts` (Save, Save As, Export to folder). Behaviour unchanged; `noPage` and `paneFiles` have unit tests.
