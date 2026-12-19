@@ -1,6 +1,6 @@
 # Mycel desktop (NSH)
 
-Mycel's editor as a [Native Shell](https://github.com/longbridge/nsh) app, with its screens written as Vue single-file components through [nsh-vue](https://github.com/Snoozyman/nsh-vue). NSH draws native views, so there is no WebView; `App.tsx` stays the entry.
+Mycel's editor as a [Native Shell](https://github.com/longbridge/nsh) app, with its screens written as Vue single-file components through [nsh-vue](https://github.com/Snoozyman/nsh-vue). NSH draws native views, so there is no WebView. The entry is `App.vue`, the window around `Workspace.vue`; nsh-vue compiles it to `App.tsx` (git-ignored), which mounts it, and tests open that as before.
 
 Each `X.vue` compiles into `.nsh-vue/out/` at the same path (`nsh-vue.json`), which NSH builds as ordinary TSX; TSX code imports the components from `#components`. The compiled files are not committed.
 
