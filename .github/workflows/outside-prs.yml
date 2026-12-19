@@ -1,6 +1,10 @@
 # Code contributions aren't accepted yet (CONTRIBUTING.md): a pull request
 # from someone without write access is closed with a pointer there.
 #
+# Write access is asked of the API, not read from the event's
+# `author_association`: a private member of the org shows there as
+# CONTRIBUTOR, which closed the maintainer's own pull request.
+#
 # `pull_request_target` runs with the base repository's token, so this job
 # must never check out or run the pull request's code. It only comments and
 # closes.
@@ -15,14 +19,18 @@ permissions:
 
 jobs:
   close:
-    if: >-
-      github.event.pull_request.user.type != 'Bot' &&
-      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          permission=$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" --jq .permission)
+          echo "$AUTHOR has $permission access"
+          case "$permission" in
+            admin | maintain | write) exit 0 ;;
+          esac
           gh pr close "$PR" --repo "$REPO" --comment "Thanks for this! Mycel doesn't accept code contributions yet, while it decides how they will be licensed (see [CONTRIBUTING.md](https://github.com/$REPO/blob/main/CONTRIBUTING.md)). Please open an issue that describes the change instead; it may be picked up from there."
