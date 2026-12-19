@@ -9,8 +9,8 @@ The NSH app keeps Mycel's Rust and rewrites its UI:
 - **Editor**: NSH's `RichEditor` (a Rust port of ProseMirror with Tiptap's extension API) with Mycel's schema
   (`src/editor/schema.ts`), mirroring `packages/editor`. Mycel's document JSON goes in and out unchanged.
 
-Run everything through nsh-vue (it compiles the `.vue` files first): `nsh-vue dev App.tsx`, `nsh-vue check`,
-`nsh-vue test`. It needs nsh-vue 0.1.3 or later: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.1.3 nsh-vue`.
+Run everything through nsh-vue (it compiles the `.vue` files first, `App.vue` into NSH's entry `App.tsx`): `nsh-vue dev`, `nsh-vue check`,
+`nsh-vue test`. It needs nsh-vue 0.2.0 or later: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.2.0 nsh-vue`.
 
 ## Done
 
