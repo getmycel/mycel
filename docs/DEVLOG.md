@@ -1717,3 +1717,14 @@ nsh-vue 0.2.0's `<Transition>` plays NSH's motions. The block menu, the format b
 - **The rest of the inventory stays as it was:** DESIGN.md gives each instant change its reason (notices are news, editors swap at once so typing isn't held back), and toasts, menus, tooltips and dialogs already move.
 - **Error boundaries (`onErrorCaptured`), looked at and left:** without one, a throw in a listener, a binding or a child's setup is logged and only that part is missing; with one, the guarded subtree is replaced, so one press handler's throw would swap a pane's editor for the fallback. A throw after an `await` is caught by neither.
 - **Tests:** headless on nsh 0.10.1: 794 passed, 0 failed. Real window (`--target linux smoke.test.tsx`): all but "math editing works", which fails the same way on `main` with nsh 0.9.0 (`Area $pi r^2x^2$`: the typed `x^2` lands inside the math), and one run of "page list works", which passed on two reruns.
+
+## 2026-12-19 — Logic out of Workspace.vue (branch `workspace-logic`)
+
+The window's script held the state behind its panes as well as their wiring. Four composables in plain `.ts` take that state; `Workspace.vue`'s script went from 311 to 236 lines, and what stays is the wiring between the store, the pages, the linked files and the panes.
+
+- **`src/pages/noPage.ts`** (`useNoPage`): whether the first pane is blank, says "No page open", or shows the starter.
+- **`src/pane/secondPane.ts`** (`useSecondPane`): the second pane's own page or mirror, whether it takes edits, where its edits go, and which page its rail lists.
+- **`src/pane/paneFiles.ts`** (`usePaneFiles`): each pane's Files tab; a read that a newer one overtook is dropped.
+- **`src/files/saveCommands.ts`** (`useSaveCommands`): Save, Save As and Export to folder, and when the header's Save button is off.
+- **Checked:** the compiled template differs only where destructured names read as `__unref(x)` instead of `x.value`. Effects are made in the same order as before.
+- **Tests:** new `noPage.test.ts` (4) and `paneFiles.test.ts` (2): composables with `watch` run in plain `.test.ts` files, outside a component. Headless on nsh 0.10.1: 800 passed, 0 failed, 70 skipped. Not tried in a real window.

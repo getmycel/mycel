@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### Logic out of the screens (2026-12-19, branch `workspace-logic`)
+
+- **Done** (DEVLOG "Logic out of Workspace.vue"): four composables, in plain `.ts`, from `Workspace.vue`: `pages/noPage.ts` (blank, "No page open" or the starter), `pane/secondPane.ts` (the second pane's own page or mirror), `pane/paneFiles.ts` (each pane's Files tab) and `files/saveCommands.ts` (Save, Save As, Export to folder). Behaviour unchanged; `noPage` and `paneFiles` have unit tests.
+- **Next:** `Editor.vue` (scroll reporting, link editing, the bubbles, the block handle, the column), then `SourceAtom.vue` (its look, its field, its picture). Unit tests for `secondPane` and the save commands.
+- **Watch out:** keep the order the window's effects are made in (`startPanes` before the pane watches, the first pane's watch before `useSecondPane`'s). In a `.ts` file import from `"nsh-vue"`, not `"vue"`. Names destructured from a composable compile to `__unref(x)` in the template, which reads the same as `x.value`.
+
 ### nsh 0.10.1 and nsh-vue 0.2.0 (2026-12-18, branch `nsh-0.10`)
 
 - **Done** (DEVLOG "nsh 0.10.1 and nsh-vue 0.2.0"): the toolchain is pinned to nsh 0.10.1 and nsh-vue 0.2.0 in `nsh.json`/`nsh.lock`, `nsh-core` in the crate, CI, the release workflow and `apps/desktop/README.md`. The block menu's arrows and Enter work again under 0.10.
