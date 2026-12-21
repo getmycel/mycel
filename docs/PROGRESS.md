@@ -6,6 +6,12 @@ changed, what's next, and gotchas found.
 
 ## Current status (2026-12-01)
 
+### nsh-vue 0.4.1 (2026-12-21, branch `nsh-vue-0.4`)
+
+- **Done** (DEVLOG "nsh-vue 0.4.1"): nsh-vue is pinned to 0.4.1 (commit f173277) in `nsh.json`/`nsh.lock`, CI, the release workflow, `apps/desktop/README.md` and `PORT.md`. The one-item `v-for="x in [key]"`s that remade a component are `:key` on it now (`Workspace.vue`, `PaneFileView.vue`, `SourcePane.vue`, `FieldEdit.vue`). `v-if="x"` narrows `x` in its branch, so the `x?.` and `?? fallback` reads under one are plain reads; `SyncSection.vue` tests a `synced` computed for that.
+- **Next:** the maintainer's machine has nsh 0.10.1 and nsh-vue 0.4.1. In the agent container `~/.nsh` belongs to another user (uid 1001), so nsh there needs `NSH_HOME` pointed at a writable copy. Optional, not done: fixture `*App.tsx` entries through `.nsh-vue/mount.tsx`, `useTemplateRef`, `<Teleport to="body">` for the toast stack's `Overlay`.
+- **Watch out:** only a condition that is one name narrows (`v-if="user"`); `v-if="a?.b"` narrows nothing: test a computed. `:key` outside `v-for` is an error under `<Transition>`.
+
 ### App.vue as the entry (2026-12-19, branch `app-vue`)
 
 - **Done** (DEVLOG "App.vue as the entry"): `App.vue` is the app's window; nsh-vue compiles it to `App.tsx` (git-ignored), which mounts it. The theme and the placement fix start in its plain `<script>` block, which runs before the mount.
