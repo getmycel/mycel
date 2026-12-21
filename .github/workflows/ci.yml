@@ -121,9 +121,11 @@ jobs:
           path: ~/.cargo/bin/nsh-vue
           key: nsh-vue-${{ env.NSH_VUE_TAG }}
 
+      # --force: rust-cache restores ~/.cargo/bin, which can hold an older
+      # nsh-vue that cargo has no record of installing, and cargo won't overwrite it.
       - name: Install nsh-vue
         if: steps.nsh-vue.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
+        run: cargo install --force --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
 
       - name: Versions
         run: |
