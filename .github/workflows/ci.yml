@@ -63,7 +63,7 @@ jobs:
     env:
       # Pinned: `nsh --version` and `nsh-vue --version` of the port's machine.
       NSH_VERSION: v0.10.1
-      NSH_VUE_TAG: v0.2.0 # commit e541e37 of Snoozyman/nsh-vue
+      NSH_VUE_TAG: v0.4.1 # commit f173277 of Snoozyman/nsh-vue
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
       # sccache keeps each compiled crate in GitHub's cache, shared by every
