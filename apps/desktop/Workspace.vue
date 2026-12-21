@@ -241,7 +241,7 @@ const sourceB = sourceModeOf("b")
     <AppShell sidebarTitle="Pages" :blank="(pane) => !showsPage(pane.key)" :paneTitles="paneTitles">
       <!-- A page: its crumbs, title, star or file badge; the document opened on its own: its title. -->
       <template #title>
-        <HeaderTitle v-if="page" :store="store" :pageId="page?.id ?? ''" :dirty="linked.dirty" @open="(id) => showPage(id, false)" />
+        <HeaderTitle v-if="page" :store="store" :pageId="page.id" :dirty="linked.dirty" @open="(id) => showPage(id, false)" />
         <FileTitle v-else-if="!noPage" :doc="doc" />
       </template>
       <template #actions>
@@ -305,7 +305,7 @@ const sourceB = sourceModeOf("b")
               <Editor
                 :key="pages.generation.value"
                 :content="blocks"
-                :pageId="page?.id ?? null"
+                :pageId="page.id"
                 ownsOptions
                 :editable="readOnly === null"
                 pane="a"
