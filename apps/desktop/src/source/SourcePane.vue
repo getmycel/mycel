@@ -71,7 +71,7 @@ onUnmounted(() => void mode.close())
     </View>
     <!-- A new editor per opening, so its undo starts at the text it opened with. -->
     <View v-if="open" class="flex-1">
-      <SourceEditor v-for="generation in [mode.generation.value]" :key="generation" :mode="mode" :label="label" />
+      <SourceEditor :key="mode.generation.value" :mode="mode" :label="label" />
     </View>
     <View :class="open ? 'hidden' : 'flex-1'">
       <slot />

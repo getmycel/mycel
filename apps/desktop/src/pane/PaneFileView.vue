@@ -55,13 +55,13 @@ const back = () => showFile(props.pane.key, null)
         <Button testID="back-to-main" label="Back to main.typ" variant="outline" size="sm" @press="back" />
       </View>
       <!-- A new editor for each chapter, so undo stays within it. -->
-      <ChapterView v-for="p in [path ?? '']" :key="p" :pane="props.pane" :pageId="props.pageId ?? ''" :path="p" />
+      <ChapterView :key="path ?? ''" :pane="props.pane" :pageId="props.pageId ?? ''" :path="path ?? ''" />
     </View>
     <View v-else-if="kind === 'text'" class="flex-1">
-      <SourceFileView v-for="p in [path ?? '']" :key="p" :pane="props.pane" :pageId="props.pageId ?? ''" :path="p" />
+      <SourceFileView :key="path ?? ''" :pane="props.pane" :pageId="props.pageId ?? ''" :path="path ?? ''" />
     </View>
     <View v-else-if="kind === 'asset'" class="flex-1">
-      <AssetFileView v-for="p in [path ?? '']" :key="p" :pageId="props.pageId ?? ''" :path="p" />
+      <AssetFileView :key="path ?? ''" :pageId="props.pageId ?? ''" :path="path ?? ''" />
     </View>
     <View :class="kind === 'main' ? 'flex-1' : 'hidden'">
       <slot />

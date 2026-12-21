@@ -53,8 +53,6 @@ onUnmounted(() => commit.flush())
   <TextField v-if="props.mode === 'text'" :testID="props.testID" :label="props.label" :help="props.help" :modelValue="draft" @update:modelValue="typed" />
   <View v-else class="gap-1.5">
     <Text class="text-sm font-medium text-foreground">{{ props.label }}</Text>
-    <template v-for="n in [epoch]" :key="n">
-      <CodeEditor :testID="props.testID" :initial="props.value" :accessibilityLabel="props.label" variant="field" :maxRows="8" @change="typed" />
-    </template>
+    <CodeEditor :key="epoch" :testID="props.testID" :initial="props.value" :accessibilityLabel="props.label" variant="field" :maxRows="8" @change="typed" />
   </View>
 </template>

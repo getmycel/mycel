@@ -303,8 +303,7 @@ const sourceB = sourceModeOf("b")
                 <Text class="text-sm text-muted-foreground">{{ notice }}</Text>
               </View>
               <Editor
-                v-for="generation in [pages.generation.value]"
-                :key="generation"
+                :key="pages.generation.value"
                 :content="blocks"
                 :pageId="page?.id ?? null"
                 ownsOptions
@@ -319,8 +318,7 @@ const sourceB = sourceModeOf("b")
             <!-- A file: a new editor for each one opened, so undo stays within it (none while a page opens after one closed). -->
             <View v-else-if="!noPage" class="flex-1">
               <Editor
-                v-for="generation in [doc.generation.value]"
-                :key="generation"
+                :key="doc.generation.value"
                 :content="Typst.toBlocks(doc.source.value)"
                 pane="a"
                 @session="sourceA.attach"
@@ -347,8 +345,7 @@ const sourceB = sourceModeOf("b")
           <PaneFileView :pane="pane" :pageId="filesPageOf('b')" :files="filesB" :source="sourceOfB">
           <SourcePane :pane="pane" :editable="sideEditable && shownPath('b') === null" :name="pageOf('b')?.title ?? ''">
             <Editor
-              v-for="generation in [ownSide ? pagesB.generation.value : pages.generation.value]"
-              :key="generation"
+              :key="ownSide ? pagesB.generation.value : pages.generation.value"
               :content="sideBlocks()"
               :pageId="pageOf('b')?.id ?? null"
               :editable="sideEditable"
