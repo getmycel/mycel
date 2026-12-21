@@ -64,7 +64,7 @@ async function remove(key: string, fileName: string) {
       </View>
     </View>
 
-    <Text v-if="status" testID="fonts-status" :class="`text-sm ${status?.error ? 'text-destructive' : 'text-muted-foreground'}`">{{ status?.text }}</Text>
+    <Text v-if="status" testID="fonts-status" :class="`text-sm ${status.error ? 'text-destructive' : 'text-muted-foreground'}`">{{ status.text }}</Text>
     <View class="flex-row justify-end">
       <Button testID="add-fonts" label="Add fonts…" variant="primary" :disabled="busy" @press="add" />
     </View>

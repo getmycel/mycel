@@ -432,7 +432,7 @@ if (!source.value && !isImage.value && props.editor.isFocused) queueMicrotask(ed
     </View>
     <ReferenceChip v-else-if="reference" :reference="reference!" @jump="(path) => refs()?.jump(path)" @edit="edit" />
     <View v-else role="button" :accessibilityLabel="`Edit ${shown}`" @press="edit">
-      <Text v-if="note" testID="raw-note" :class="noteClass">{{ note?.text }}</Text>
+      <Text v-if="note" testID="raw-note" :class="noteClass">{{ note.text }}</Text>
       <Text v-else class="font-mono text-sm text-foreground">{{ shown }}</Text>
     </View>
     <!-- The compile's problems in this block (main's diagnostics under a block). -->

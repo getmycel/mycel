@@ -65,7 +65,7 @@ async function remove(spec: string, name: string, version: string) {
       <Button testID="upload-folder" label="Upload folder…" variant="outline" :disabled="busy" @press="addFolder" />
       <Button testID="upload-zip" label="Upload .zip…" variant="outline" :disabled="busy" @press="addArchive" />
     </View>
-    <Text v-if="status" testID="templates-status" :class="`text-sm ${status?.error ? 'text-destructive' : 'text-muted-foreground'}`">{{ status?.text }}</Text>
+    <Text v-if="status" testID="templates-status" :class="`text-sm ${status.error ? 'text-destructive' : 'text-muted-foreground'}`">{{ status.text }}</Text>
 
     <Text v-if="packages.length === 0" testID="templates-empty" class="py-6 text-center text-sm text-muted-foreground">
       {{ unavailable ? "The library isn't available yet." : "No templates of your own yet." }}

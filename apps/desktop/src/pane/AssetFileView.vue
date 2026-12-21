@@ -53,7 +53,7 @@ async function download() {
   <View testID="asset-file" class="flex-1 bg-background" role="group" accessibilityLabel="Asset file">
     <View class="h-10 flex-row items-center gap-2 border-b border-border ps-3 pe-2">
       <Text class="min-w-0 flex-1 line-clamp-1 font-mono text-sm font-semibold text-foreground">{{ props.path }}</Text>
-      <Text v-if="data" testID="asset-size" class="text-xs text-muted-foreground">{{ formatSize(data?.byteLength ?? 0) }}</Text>
+      <Text v-if="data" testID="asset-size" class="text-xs text-muted-foreground">{{ formatSize(data.byteLength) }}</Text>
       <Button testID="asset-download" label="Download" variant="outline" size="sm" :disabled="!data" @press="() => void download()" />
     </View>
     <Scroll class="flex-1" contentClass="min-h-full items-center justify-center p-4">

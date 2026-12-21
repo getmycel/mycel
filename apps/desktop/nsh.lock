@@ -19,12 +19,14 @@
     },
     {
       "name": "nsh-vue",
-      "version": "0.2.0",
+      "version": "0.4.1",
       "source": "git+https://github.com/Snoozyman/nsh-vue",
-      "commit": "e541e37bfb37354a28605580dd29a06c5421c4cd",
-      "dir": "github.com/Snoozyman/nsh-vue/0.2.0",
+      "commit": "f1732770f12a82a82d704f3566b9815d474bad83",
+      "dir": "github.com/Snoozyman/nsh-vue/0.4.1",
       "exports": {
-        "nsh-vue": "runtime/index.ts"
+        "nsh-vue": "runtime/index.ts",
+        "nsh-vue/pinia": "runtime/pinia.ts",
+        "nsh-vue/router": "runtime/router.ts"
       }
     }
   ]

@@ -24,6 +24,8 @@ const STATES: Record<string, string> = {
   offline: "Offline, retrying",
   refused: "Refused by the server",
 }
+/** The status while this workspace syncs: one name, so the template's `v-if` narrows it. */
+const synced = computed(() => (status.value?.enabled ? status.value : null))
 const stateText = computed(() => (status.value ? (STATES[status.value.state] ?? status.value.state) : ""))
 /** What the server's admin runs to let this device sync a workspace of its own. */
 const command = computed(() => `mycel-server allow-device ${status.value?.device || "<device key>"}`)
@@ -70,10 +72,10 @@ onUnmounted(() => stop?.())
 <template>
   <View testID="sync-section" class="gap-2 pt-2">
     <Text role="header" class="text-sm font-semibold">Sync</Text>
-    <template v-if="status?.enabled">
-      <Text testID="sync-state" class="text-sm">{{ stateText }} with {{ status?.server }}</Text>
-      <Text v-if="status?.error" class="text-xs text-muted-foreground">{{ status?.error }}</Text>
-      <TextField label="Id to join from another device" testID="sync-workspace-id" :modelValue="status?.workspace ?? ''" disabled />
+    <template v-if="synced">
+      <Text testID="sync-state" class="text-sm">{{ stateText }} with {{ synced.server }}</Text>
+      <Text v-if="synced.error" class="text-xs text-muted-foreground">{{ synced.error }}</Text>
+      <TextField label="Id to join from another device" testID="sync-workspace-id" :modelValue="synced.workspace" disabled />
       <Text class="text-xs text-muted-foreground">On the other device: the switcher's "Join a synced workspace…".</Text>
       <Button testID="sync-copy-id" :label="copied === 'id' ? 'Copied' : 'Copy id'" variant="outline" size="sm" @press="() => copy('id')" />
       <Button testID="sync-disable" label="Stop syncing" variant="outline" :disabled="busy" @press="disable" />

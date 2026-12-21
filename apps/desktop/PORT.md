@@ -10,7 +10,7 @@ The NSH app keeps Mycel's Rust and rewrites its UI:
   (`src/editor/schema.ts`), mirroring `packages/editor`. Mycel's document JSON goes in and out unchanged.
 
 Run everything through nsh-vue (it compiles the `.vue` files first, `App.vue` into NSH's entry `App.tsx`): `nsh-vue dev`, `nsh-vue check`,
-`nsh-vue test`. It needs nsh-vue 0.2.0 or later: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.2.0 nsh-vue`.
+`nsh-vue test`. It needs nsh-vue 0.4.1 or later: `cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag v0.4.1 nsh-vue`.
 
 ## Done
 
@@ -90,6 +90,6 @@ Run everything through nsh-vue (it compiles the `.vue` files first, `App.vue` in
 
 - A component's listener props are now its declared events (`onChange` of `defineEmits<{ change: [s: string] }>()`),
   not an index signature, so a `.vue` component fits `(props: P) => JSX.Element` (a `RichEditor` node view).
-- Gaps noticed, not changed yet: `vue` resolves only in `.vue` files (a `.ts` composable imports `nsh-vue`); `:key`
-  outside `v-for` is refused (a one-item `v-for` remakes a component); TypeScript narrowing from `v-if` doesn't reach
-  the branch's children (a `computed` of the kind instead).
+- Gaps noticed, not changed yet: `vue` resolves only in `.vue` files (a `.ts` composable imports `nsh-vue`).
+- Since nsh-vue 0.4.1, `:key` outside `v-for` makes an element again (it replaced the one-item `v-for`s), and
+  `v-if="name"` narrows `name` in its branch (only a condition that is one name: a longer one still needs a `computed`).

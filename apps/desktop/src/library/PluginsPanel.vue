@@ -122,10 +122,10 @@ async function forget(host: string) {
     <Text v-if="choices.length" class="text-xs text-muted-foreground">{{ `From the library: ${choices.join(', ')}` }}</Text>
 
     <View v-if="candidate" testID="plugin-review" class="gap-1 rounded-(--radius) border border-primary px-3 py-2" accessibilityLabel="Review plugin">
-      <Text class="font-mono text-sm text-foreground">{{ candidate?.spec }}</Text>
-      <Text v-if="candidate?.description" class="text-sm text-foreground">{{ candidate?.description }}</Text>
-      <Text class="text-sm text-foreground">{{ `It may fetch data from: ${hostsText(candidate?.permissions.http ?? [])}` }}</Text>
-      <Text class="text-sm text-foreground">{{ `Commands: ${commandsText(candidate?.commands ?? [], 'none')}` }}</Text>
+      <Text class="font-mono text-sm text-foreground">{{ candidate.spec }}</Text>
+      <Text v-if="candidate.description" class="text-sm text-foreground">{{ candidate.description }}</Text>
+      <Text class="text-sm text-foreground">{{ `It may fetch data from: ${hostsText(candidate.permissions.http ?? [])}` }}</Text>
+      <Text class="text-sm text-foreground">{{ `Commands: ${commandsText(candidate.commands ?? [], 'none')}` }}</Text>
       <View class="flex-row justify-end gap-2">
         <Button testID="cancel-plugin" label="Cancel" variant="outline" size="sm" @press="() => (candidate = null)" />
         <Button testID="install-plugin" label="Install" variant="primary" size="sm" @press="install" />
@@ -140,6 +140,6 @@ async function forget(host: string) {
       </View>
     </View>
 
-    <Text v-if="status" testID="plugins-status" :class="`text-sm ${status?.error ? 'text-destructive' : 'text-muted-foreground'}`">{{ status?.text }}</Text>
+    <Text v-if="status" testID="plugins-status" :class="`text-sm ${status.error ? 'text-destructive' : 'text-muted-foreground'}`">{{ status.text }}</Text>
   </View>
 </template>

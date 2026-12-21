@@ -1734,3 +1734,11 @@ The window's script held the state behind its panes as well as their wiring. Fou
 - **`src/files/saveCommands.ts`** (`useSaveCommands`): Save, Save As and Export to folder, and when the header's Save button is off.
 - **Checked:** the compiled template differs only where destructured names read as `__unref(x)` instead of `x.value`. Effects are made in the same order as before.
 - **Tests:** new `noPage.test.ts` (4) and `paneFiles.test.ts` (2): composables with `watch` run in plain `.test.ts` files, outside a component. Headless on nsh 0.10.1: 800 passed, 0 failed, 70 skipped. Not tried in a real window.
+
+## 2026-12-21 — nsh-vue 0.4.1 (branch `nsh-vue-0.4`)
+
+nsh-vue goes from 0.2.0 to 0.4.1. 0.4.0 alone failed `nsh-vue check` with `TS2503: Cannot find namespace '__props'` in three templates: once type-only imports stopped counting as bindings, `run(id as CommandId)` compiled to `id as __props.CommandId`. That is fixed in nsh-vue 0.4.1 (Snoozyman/nsh-vue#1), which also takes `:key` outside `v-for` and narrows `v-if="name"`.
+
+- **`:key`:** the eight one-item `v-for`s that remade an editor or a file view on a new key are `:key` on the element; it compiles to the same `<Each>` over one key.
+- **Narrowing:** reads under `v-if="x"` lose their `x?.` and fallbacks (FontsPanel, PluginsPanel, TemplatesPanel, AssetFileView, SourceAtom, Workspace). SyncSection's `v-if="status?.enabled"` is `v-if="synced"`, a computed of the status while enabled, undoing e3bdf1d's `?.`s.
+- **Tests:** headless on nsh 0.10.1: `nsh-vue check` clean; `nsh-vue test` 800 passed, 0 failed, 70 skipped. Not tried in a real window.
